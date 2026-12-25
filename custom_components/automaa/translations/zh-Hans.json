@@ -1,0 +1,117 @@
+{
+  "title": "AutoMAA",
+  "config": {
+    "step": {
+      "user": {
+        "title": "选择状态快照来源",
+        "description": "只读接入。可选用固定的模拟数据、每分钟读取一次本地快照，或配对一台开启 HTTPS 远程访问的 Mac。",
+        "menu_options": {
+          "demo": "使用内置演示",
+          "file": "读取本地 JSON 文件",
+          "remote": "配对远程 Mac（HTTPS，实验性）"
+        }
+      },
+      "remote": {
+        "title": "配对只读设备",
+        "description": "输入 Mac 上 AutoMAA 显示的 HTTPS 地址。请生成一个未勾选控制权限的配对码，并保持配对窗口打开。只保存验证后的设备凭据。",
+        "data": {
+          "origin": "HTTPS 地址，例如 https://mac.example:62480",
+          "code": "12 位一次性配对码"
+        }
+      },
+      "reauth_confirm": {
+        "title": "重新配对 AutoMAA",
+        "description": "请在 {origin} 对应的 Mac 上生成新的只读配对码。原有实体将保留。",
+        "data": {
+          "code": "12 位一次性配对码"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "已添加此来源。",
+      "invalid_snapshot": "无法读取快照。本地模式请检查 automaa/status.json 是否存在并符合 v1 格式。",
+      "reauth_successful": "已重新配对。"
+    },
+    "error": {
+      "invalid_origin": "只接受 HTTPS 地址，可带端口。请勿包含路径、账号、参数或二维码中的配对码。",
+      "invalid_code": "配对码无效或已过期。请在 Mac 重新生成 12 位只读配对码。",
+      "invalid_auth": "设备授权已失效。请生成新的只读配对码。",
+      "invalid_tls": "无法验证服务器证书。请检查证书、主机名和 HA 信任的证书链。",
+      "forbidden": "服务器拒绝访问。请核对 Mac 配置的 HTTPS 地址及代理设置。",
+      "rate_limited": "已达到配对限制。请在 Mac 检查已配对设备后再试。",
+      "control_granted": "此配对码带有控制权限，无法保存。请在 Mac 上检查并撤销该设备，再生成只读配对码。",
+      "cannot_connect": "暂时无法读取 AutoMAA。请确认 HA 能访问远程地址，必要时重新生成配对码。",
+      "invalid_response": "响应不符合 AutoMAA v1 的只读配对约定。请检查版本及代理设置。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "state": {
+        "name": "运行状态",
+        "state": {
+          "idle": "空闲",
+          "busy": "忙碌",
+          "running": "运行中",
+          "stopping": "停止中"
+        }
+      },
+      "progress": {
+        "name": "运行进度"
+      },
+      "active_plan": {
+        "name": "当前运行方案序号"
+      },
+      "next_run": {
+        "name": "下次定时"
+      },
+      "generated": {
+        "name": "快照时间"
+      },
+      "number": {
+        "name": "方案序号"
+      },
+      "outcome": {
+        "name": "上次运行结果",
+        "state": {
+          "completed": "已完成",
+          "partial": "部分完成",
+          "failed": "失败",
+          "stopped": "已停止",
+          "interrupted": "运行中断"
+        }
+      },
+      "failed": {
+        "name": "失败步骤数"
+      },
+      "unconfirmed": {
+        "name": "未确认作战数"
+      },
+      "sanity": {
+        "name": "预计理智"
+      },
+      "observed": {
+        "name": "实测理智"
+      },
+      "full_at": {
+        "name": "预计回满时间"
+      },
+      "coverage": {
+        "name": "理智读数覆盖率"
+      },
+      "schedule": {
+        "name": "方案下次定时"
+      }
+    },
+    "binary_sensor": {
+      "stale": {
+        "name": "进度更新异常"
+      },
+      "pending": {
+        "name": "有待核对的作战结果"
+      },
+      "needs_review": {
+        "name": "方案需要人工核对"
+      }
+    }
+  }
+}

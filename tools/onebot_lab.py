@@ -1,0 +1,276 @@
+"""Exercise the ZIP in AstrBot's OneBot adapter and handler without connecting to a bot."""
+
+import argparse
+import asyncio
+import importlib
+import json
+import logging
+import os
+import sys
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = "astrbot_plugin_automaa"
+ATTEMPTS = []
+
+
+def offline(event, args):
+    if event in {
+        "socket.connect",
+        "socket.bind",
+        "socket.getaddrinfo",
+        "socket.sendto",
+        "subprocess.Popen",
+        "os.system",
+    }:
+        # urllib3 tests IPv6 availability at import. Deny even this loopback probe.
+        if (
+            event == "socket.bind"
+            and args[1][:2] == ("::1", 0)
+            and sys._getframe(1).f_globals.get("__name__") == "urllib3.util.connection"
+        ):
+            raise PermissionError("IPv6 probe disabled")
+        ATTEMPTS.append(event)
+        raise PermissionError("Offline test blocked " + event)
+
+
+def payload(text, *, member=10001, group=None, bot=10000, subtype=None):
+    """All identifiers and display names in this lab are synthetic."""
+    raw = {
+        "time": 1780000000,
+        "post_type": "message",
+        "self_id": bot,
+        "message_id": 5001,
+        "user_id": member,
+        "sender": {"user_id": member, "nickname": "Lab only"},
+        "message_type": "group" if group else "private",
+        "sub_type": subtype or ("normal" if group else "friend"),
+        "message": [{"type": "text", "data": {"text": text}}],
+        "raw_message": text,
+        "font": 0,
+    }
+    if group:
+        raw["group_id"] = group
+    return raw
+
+
+async def run(directory, chat, pipe=False):
+    import astrbot
+
+    logging.disable(logging.INFO)
+
+    from aiocqhttp import Event
+    from astrbot.api import AstrBotConfig
+    from astrbot.core.config.default import DEFAULT_CONFIG
+    from astrbot.core.pipeline.context import PipelineContext
+    from astrbot.core.pipeline.process_stage.method.star_request import (
+        StarRequestSubStage,
+    )
+    from astrbot.core.pipeline.process_stage.stage import ProcessStage
+    from astrbot.core.pipeline.respond.stage import RespondStage
+    from astrbot.core.pipeline.result_decorate.stage import ResultDecorateStage
+    from astrbot.core.pipeline.scheduler import PipelineScheduler
+    from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_platform_adapter import (
+        AiocqhttpAdapter,
+    )
+    from astrbot.core.star import PluginManager
+    from astrbot.core.star.star_handler import star_handlers_registry
+    from astrbot.core.star.updater import _PluginUpdater
+
+    archive = ROOT / "dist/astrbot_plugin_automaa.zip"
+    _PluginUpdater.validate_plugin_archive(str(archive))
+    with ZipFile(archive) as z:
+        z.extractall(directory / "data/plugins")
+    folder = directory / "data/plugins" / PACKAGE
+    metadata = PluginManager._load_plugin_metadata(str(folder))
+    assert metadata.name == PACKAGE and metadata.version == "v0.1.0"
+    module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
+    schema = json.loads((folder / "_conf_schema.json").read_text())
+    cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
+    assert cfg["users"] == [] and cfg["groups"] == [] and cfg["bot_id"] == ""
+    handlers = star_handlers_registry.get_handlers_by_module_name(module.__name__)
+    assert len(handlers) == 1 and len(handlers[0].event_filters) == 2
+    handler = handlers[0]
+    adapter = AiocqhttpAdapter(
+        {"id": "local-mock", "ws_reverse_host": "127.0.0.1", "ws_reverse_port": 0},
+        {},
+        asyncio.Queue(),
+    )
+    plugin = module.AutoMAA(None, cfg)
+    original = handler.handler
+    count = 0
+
+    class OfflineProcess(ProcessStage):
+        async def initialize(self, ctx):
+            self.ctx = ctx
+            self.star_request_sub_stage = StarRequestSubStage()
+            await self.star_request_sub_stage.initialize(ctx)
+            # Any call to the model branch fails the test.
+            self.agent_sub_stage = None
+
+    class OfflinePipeline(PipelineScheduler):
+        def __init__(self):
+            config = deepcopy(DEFAULT_CONFIG)
+            config["provider_settings"]["enable"] = True
+            context = SimpleNamespace(get_using_tts_provider_async=AsyncMock(return_value=None))
+            self.ctx = PipelineContext(config, SimpleNamespace(context=context), "offline")
+            self.stages = [OfflineProcess(), ResultDecorateStage(), RespondStage()]
+
+    pipeline = OfflinePipeline()
+    for stage in pipeline.stages:
+        await stage.initialize(pipeline.ctx)
+
+    async def dispatch(raw):
+        ob = Event.from_payload(raw)
+        received = await adapter.convert_message(ob)
+        event = adapter.create_event(received)
+        accepted = all(f.filter(event, cfg) for f in handler.event_filters)
+        responses = []
+
+        async def capture(chain):
+            responses.append(chain.get_plain_text())
+
+        event.send = capture
+        if accepted:
+            handler.handler = original.__get__(plugin, type(plugin))
+            event.is_at_or_wake_command = True
+            event.set_extra("activated_handlers", [handler])
+            await pipeline.execute(event)
+            assert event.is_stopped()
+        assert len(responses) <= 1
+        assert not ATTEMPTS, ATTEMPTS
+        return accepted, "".join(responses)
+
+    async def check(raw, expected=None, matched=True):
+        nonlocal count
+        accepted, reply = await dispatch(raw)
+        assert accepted == matched, "unexpected filter outcome"
+        if expected is None:
+            assert not reply, "unauthorized content"
+        else:
+            assert expected in reply, (expected, reply)
+        count += 1
+        return reply
+
+    if pipe:
+        # Local, line-delimited JSON. This worker has no transport or access to QQ.
+        identity = json.loads(input())
+        cfg.update(
+            {
+                "bot_id": identity["bot"],
+                "users": [identity["sender"]],
+                "groups": [],
+                "source": "demo",
+            }
+        )
+        plugin = module.AutoMAA(None, cfg)
+        print("READY", flush=True)
+        for line in sys.stdin:
+            _, result = await dispatch(json.loads(line))
+            print(json.dumps({"reply": result}, ensure_ascii=False), flush=True)
+        return
+    print(f"AstrBot {astrbot.__version__} · {metadata.name} · {metadata.version}")
+    await check(payload("MAA 状态"))
+    cfg.update({"bot_id": "10000", "users": ["10001"], "groups": ["10002"]})
+    plugin = module.AutoMAA(None, cfg)
+    if chat:
+        await interact(dispatch)
+        return
+    for text, expected in [
+        ("MAA 状态", "40%"),
+        ("MAA 理智", "130/135"),
+        ("MAA 上次", "未确认 1"),
+        ("MAA 计划", "07:30"),
+    ]:
+        print("\n私聊", text)
+        print(await check(payload(text), expected))
+    group = await check(payload("MAA 状态", group=10002), "40%")
+    assert not any(word in group for word in ("方案", "理智", "账号", "未确认", "计划"))
+    print("\n群聊 MAA 状态\n" + group)
+    for query in ("理智", "上次", "计划"):
+        detail = await check(payload("MAA " + query, group=10002), "私聊")
+        assert "方案" not in detail
+    await check(payload("MAA 理智", group=10002, member=10003))
+    await check(payload("MAA 状态", group=10003))
+    await check(payload("MAA 状态", member=10003))
+    await check(payload("MAA 状态", bot=10004))
+    await check(payload("MAA 理智", subtype="group"))
+    await check(payload("MAA 状态", group=10002, subtype="anonymous"))
+    await check(payload("MAA 状态", member=10000))
+    await check(dict(payload("MAA 理智"), user_id=11111))
+    await check(payload("MAA 启动"), "只读")
+    await check(payload("MAA 状态\n停止"), "只读")
+    await check(payload("不要触发 MAA 理智"), matched=False)
+    await check(payload("/maa 状态"), "40%")
+    cfg.update({"source": "file"})
+    plugin = module.AutoMAA(None, cfg)
+    status = directory / "data/plugin_data" / PACKAGE / "status.json"
+    assert plugin.queries.file.resolve() == status.resolve()
+    await check(payload("MAA 状态"), "不可用")
+    status.write_text("broken")
+    await check(payload("MAA 状态"), "不可用")
+    status.write_bytes((folder / "demo.json").read_bytes())
+    text = await check(payload("MAA 理智"), "本地快照")
+    assert "模拟" not in text and "130/135" in text
+    assert not ATTEMPTS, ATTEMPTS
+    print(f"\n通过 {count} 条合成 OneBot 事件。消息处理期间无联网或外部进程调用。")
+
+
+async def interact(dispatch):
+    modes = {"私聊": {}, "群聊": {"group": 10002}, "访客": {"member": 10003}}
+    mode = "私聊"
+    print("\nAutoMAA 离线模拟 QQ · 仅使用虚构快照")
+    print("可输入  MAA 状态  /  MAA 理智  /  MAA 上次  /  MAA 计划")
+    print("输入 私聊、群聊、访客 切换场景，输入 退出 结束。\n")
+    while True:
+        try:
+            text = input(f"{mode} › ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if text in {"退出", "exit", "quit"}:
+            return
+        if text in modes:
+            mode = text
+        elif text:
+            _, result = await dispatch(payload(text, **modes[mode]))
+            print(result or "（插件没有回复）")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--chat", action="store_true", help="Run an offline chat loop")
+    modes.add_argument(
+        "--pipe",
+        action="store_true",
+        help="Read local OneBot JSON on stdin and write simulated replies on stdout",
+    )
+    args = parser.parse_args()
+    if not __debug__:
+        raise SystemExit("Run with assertions enabled")
+    os.umask(0o077)
+    with TemporaryDirectory(prefix="automaa-astrbot-") as work:
+        root = Path(work).resolve()
+        os.environ.clear()
+        os.environ.update(
+            HOME=work,
+            ASTRBOT_ROOT=work,
+            TMPDIR=work,
+            PATH="/usr/bin:/bin",
+            LANG="en_US.UTF-8",
+        )
+        sys.path.insert(0, work)
+        old = Path.cwd()
+        os.chdir(root)
+        try:
+            (root / "data/plugins").mkdir(parents=True)
+            sys.addaudithook(offline)
+            asyncio.run(run(root, args.chat, args.pipe))
+        finally:
+            os.chdir(old)

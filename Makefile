@@ -1,0 +1,42 @@
+PYTHON ?= .venv/bin/python
+RUFF ?= .venv/bin/ruff
+COMPONENT := custom_components/automaa
+ASTRBOT_PYTHON ?= .lab/venv/bin/python
+LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa
+
+.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot
+
+core:
+	$(PYTHON) -I -S -B -m unittest discover -s tests -v
+
+test: core
+	node --test tests/card.test.mjs
+	$(PYTHON) -I tests/ha_offline.py -v
+
+test-https:
+	$(PYTHON) -I tests/https_loopback.py -v
+
+demo:
+	$(PYTHON) -I -S -B examples/astrbot_preview.py
+
+lint:
+	$(RUFF) check $(LINT_PATHS)
+	$(RUFF) format --check $(LINT_PATHS)
+
+astrbot:
+	python3 -I -S -B tools/build_astrbot.py
+
+test-astrbot: astrbot
+	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py
+
+dist: lint test astrbot
+	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
+	$(PYTHON) -I -S -B tests/wheel_offline.py
+	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
+	$(PYTHON) -I tests/ha_offline.py --archive -v
+
+preview:
+	$(PYTHON) -I lab/manage.py start
+
+preview-stop:
+	$(PYTHON) -I lab/manage.py stop

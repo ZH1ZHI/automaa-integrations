@@ -1,0 +1,8 @@
+name: astrbot_plugin_automaa
+display_name: AutoMAA 只读查询
+author: ZH1ZHI
+version: v0.1.0
+desc: 通过 OneBot v11 查询 AutoMAA 状态、理智、最近结果和定时计划。默认拒绝访问。
+support_platforms:
+  - aiocqhttp
+astrbot_version: ">=4.29.4,<5"

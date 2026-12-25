@@ -1,0 +1,111 @@
+{
+  "active": {
+    "accountCount": 2,
+    "accountNumber": 2,
+    "completedSteps": 0,
+    "hasReport": false,
+    "id": "AE6B707E-00AC-4DA2-BFD0-A0A133EEE5BA",
+    "needsAttention": false,
+    "outcome": "running",
+    "phase": "runningTask",
+    "planID": "FF2FBB4C-85D3-4A5B-A57B-C83045540E8C",
+    "planNumber": 1,
+    "progress": 0.4,
+    "stale": false,
+    "startedAt": "2026-05-28T20:26:10Z",
+    "stopping": false,
+    "task": "理智作战",
+    "totalSteps": 2,
+    "updatedAt": "2026-05-28T20:26:10Z"
+  },
+  "busy": true,
+  "generatedAt": "2026-05-28T20:26:40Z",
+  "history": [
+    {
+      "completedSteps": 0,
+      "hasReport": false,
+      "id": "7294176C-AB7E-46D0-BDED-1880F03BDBB2",
+      "needsAttention": true,
+      "outcome": "partial",
+      "phase": "completed",
+      "planID": "9F30F970-C65F-42A7-89F8-FA0931CA1F17",
+      "planNumber": 2,
+      "progress": 1,
+      "stale": false,
+      "startedAt": "2026-05-28T19:12:00Z",
+      "stepSummary": "0/1 个步骤完成，1 个结果未确认",
+      "stopping": false,
+      "totalSteps": 1,
+      "unexecutedSteps": 0,
+      "updatedAt": "2026-05-28T19:13:00Z",
+      "failedSteps": 0,
+      "unconfirmedSteps": 1
+    },
+    {
+      "completedSteps": 2,
+      "hasReport": false,
+      "id": "3738051C-B5DC-4EA8-9A6B-C32FC8918756",
+      "needsAttention": false,
+      "outcome": "completed",
+      "phase": "completed",
+      "planID": "FF2FBB4C-85D3-4A5B-A57B-C83045540E8C",
+      "planNumber": 1,
+      "progress": 1,
+      "stale": false,
+      "startedAt": "2026-05-28T18:26:40Z",
+      "stepSummary": "2/2 个步骤完成",
+      "stopping": false,
+      "totalSteps": 2,
+      "unexecutedSteps": 0,
+      "updatedAt": "2026-05-28T18:26:40Z",
+      "failedSteps": 0,
+      "unconfirmedSteps": 0
+    }
+  ],
+  "plans": [
+    {
+      "accountCount": 2,
+      "canStart": true,
+      "id": "FF2FBB4C-85D3-4A5B-A57B-C83045540E8C",
+      "needsReview": false,
+      "nextRunAt": "2026-05-29T00:00:00Z",
+      "number": 1,
+      "ready": true,
+      "sanity": [
+        {
+          "accountNumber": 1,
+          "current": 120,
+          "maximum": 135,
+          "observedAt": "2026-05-28T20:26:40Z",
+          "estimatedCurrent": 120,
+          "fullAt": "2026-05-28T21:56:40Z"
+        },
+        {
+          "accountNumber": 2,
+          "current": 100,
+          "maximum": 135,
+          "observedAt": "2026-05-28T17:26:40Z",
+          "estimatedCurrent": 130,
+          "fullAt": "2026-05-28T20:56:40Z"
+        }
+      ],
+      "tasks": [
+        "理智作战"
+      ]
+    },
+    {
+      "accountCount": 1,
+      "canStart": false,
+      "id": "9F30F970-C65F-42A7-89F8-FA0931CA1F17",
+      "needsReview": true,
+      "nextRunAt": "2026-05-28T23:30:00Z",
+      "number": 2,
+      "ready": true,
+      "sanity": [],
+      "tasks": [
+        "理智作战"
+      ]
+    }
+  ],
+  "schemaVersion": 1
+}

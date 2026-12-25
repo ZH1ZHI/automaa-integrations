@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+.ruff_cache/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.DS_Store
+.env
+/config/
+
+# AstrBot local trials and developer credentials
+.lab/
+QQ私聊测试.command
+*.key
+*.log
+.env.*
+onebot11*.json
+webui.json
+qrcode.png
+status.json
+data/

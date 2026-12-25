@@ -1,0 +1,182 @@
+// Read-only Lovelace card. HA loads this module with the integration.
+import { discover, headline } from "./model.js";
+
+const sources = [
+  { value: "auto", label: "自动（优先远程状态）" },
+  { value: "remote", label: "远程 HTTPS" },
+  { value: "file", label: "本地快照" },
+  { value: "demo", label: "内置演示" }
+];
+
+const css = `
+:host{display:block;container-type:inline-size;--ink:#16263b;--soft:#67768b;--teal:#087f72;--line:#dce5ec;--blue:#2368cb;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f2f6f9;border-radius:var(--ha-card-border-radius,16px);overflow:hidden;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}button{background:transparent;color:inherit;border:0;padding:0;font:inherit;cursor:pointer;text-align:left}button:focus-visible{outline:3px solid #4b97ff;outline-offset:3px}button:hover{filter:brightness(.95)}button:disabled{cursor:default}ha-icon{--mdc-icon-size:18px;display:inline-flex;align-items:center;justify-content:center;flex:none}main{margin:0 auto;max-width:1110px;padding:25px clamp(18px,3.5cqw,40px) 32px}.row,.spread,.pill,.stamp,.metric{display:flex;align-items:center;gap:9px}.spread{justify-content:space-between}
+.logo{height:36px;width:36px;border-radius:12px;background:#152e42;color:#75edcf;display:grid;place-items:center}.logo ha-icon{--mdc-icon-size:25px}.brand{font-weight:750;font-size:24px;letter-spacing:-.8px}.stamp,.minor{color:var(--soft);font-size:13px}.stamp:hover{color:#186dba}.pill{border-radius:30px;font-size:12px;font-weight:550;padding:4px 10px;gap:6px;line-height:1.5;white-space:nowrap}.source{border:1px solid #c8d8e5;color:#48657b;font-weight:500;margin-left:4px}.source ha-icon{--mdc-icon-size:15px}
+.hero{margin-top:16px;background:linear-gradient(110deg,#102436 4%,#15364d 60%,#22626e);position:relative;isolation:isolate;border-radius:22px;color:#fff;overflow:hidden;padding:26px 32px 28px}.art{position:absolute;inset:0 0 0 auto;height:100%;width:78%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 52%);pointer-events:none}.hero .pill{background:#153846ba;border:1px solid #ffffff25;color:var(--accent);width:fit-content}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ffffff0d}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3.3cqw,34px);letter-spacing:.3px;line-height:1.3;margin:14px 0 6px}h2{font-size:17px;font-weight:650;letter-spacing:.2px}h3{font-size:17px;font-weight:650}.hero p{color:#b7d1de;font-size:14px}.hero .next{color:#e9f6fa;margin-top:26px;gap:7px;font-size:14px}.next ha-icon{color:#7fe2d0}.next strong{font-weight:650;font-size:16px}.ring{position:absolute;right:7%;top:50%;transform:translateY(-50%);width:148px;height:148px;display:grid;place-items:center;border-radius:50%;background:#0b263c7a;backdrop-filter:blur(4px)}.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}.ring b{font-size:38px;letter-spacing:-1.3px;line-height:1.2}.ring b small{font-size:21px;padding-left:2px}.ring span{font-size:12px;letter-spacing:2px;color:#c0dce8}.ring>div{text-align:center;display:grid;gap:4px}
+.section{margin:23px 0 12px}.count{background:#e1e8ef;padding:1px 8px;border-radius:8px;font-size:12px;color:#57687d}.plans{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan{background:#fff;border:1px solid var(--line);border-radius:19px;box-shadow:0 3px 8px #13314a05;padding:20px 22px 17px;min-width:0}.icon{display:grid;place-items:center;border-radius:11px;width:34px;height:34px;background:var(--tint);color:var(--fill)}.icon ha-icon{--mdc-icon-size:20px}
+.green{background:#e1f6ef;color:#07795d}.gray{background:#f0f4f7;color:#536a80}.amber{background:#fff3dc;color:#9a5a06}.red{background:#ffebeb;color:#b52e37}.energy{display:block;width:100%;margin-top:20px;padding:0}.energy .spread{align-items:baseline}.energy b{font-size:30px;line-height:1.25;letter-spacing:-1px;color:#152a3f}.energy small{font-size:14px;color:#6b7b90;font-weight:500}.track{height:8px;background:#eaf0f4;border-radius:8px;overflow:hidden;margin:10px 0 8px}.track i{display:block;background:var(--fill);height:100%;border-radius:8px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0 16px}.metric{min-width:0;gap:10px}.metric ha-icon{color:var(--fill);--mdc-icon-size:21px}.metric div{display:grid}.metric strong{font-size:18px;font-weight:620}.metric span,.foot,.fine{color:var(--soft);font-size:12px}.metric:hover strong,.foot button:hover{color:var(--teal)}.foot{border-top:1px solid #edf1f5;padding-top:14px;gap:5px;flex-wrap:wrap}.foot button{font-size:13px}.foot b{font-weight:600;color:#263c53}.foot .warn{color:#a96810}.fine{margin-top:15px}.fine ha-icon{--mdc-icon-size:15px}.error{color:#aa3720;margin:12px 0}.hero button:hover{filter:brightness(1.2)}
+@container (max-width:790px){main{padding:17px}.plan{padding:15px}.stamp,.minor{font-size:12px}.hero{padding:22px 24px}.metrics{gap:6px}.metric{gap:6px}.foot button{font-size:12px}.ring{right:5%;height:128px;width:128px}.ring b{font-size:33px}}
+@container (max-width:650px){.plans{grid-template-columns:1fr;gap:12px}.stamp span,.section>.minor,.metric ha-icon{display:none}.hero{padding:20px}.ring{width:94px;height:94px;right:4%;top:47%}.ring b{font-size:26px}.ring b small{font-size:16px}.ring span{font-size:10px}.hero p{font-size:12px;max-width:65%}.hero h1{font-size:21px;max-width:67%}.hero .next{margin-top:22px;font-size:12px}.next strong{font-size:14px}.plan{padding:18px}.metric ha-icon{display:inline-flex}.section{margin-top:18px}.source{padding:3px 7px}.logo{width:30px;height:30px}.brand{font-size:20px}.fine{font-size:11px}main{padding:14px}.stamp{gap:4px}.hero .pill{font-size:11px}}
+@container (max-width:380px){.stamp ha-icon,.source ha-icon{display:none}.hero{padding:16px}.ring{width:78px;height:78px}.hero h1{font-size:18px}main{padding:10px}}
+`;
+
+const icon = name => '<ha-icon icon="mdi:'+name+'"></ha-icon>';
+const esc = text => String(text).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const formatTime = (s, seconds, timeZone) => isNaN(Date.parse(s)) ? "—" : new Date(s).toLocaleTimeString("zh-CN", {
+  timeZone,hour:"2-digit",minute:"2-digit",...(seconds?{second:"2-digit"}:{})
+});
+const num = x=>x!=null && x!=="" && Number.isFinite(Number(x))?Number(x):null;
+const art = `<svg class="art" viewBox="0 0 800 235" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#adf9e4" opacity=".3"/></pattern>
+<linearGradient id="ridge" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#52c4bd" stop-opacity=".45"/><stop offset="1" stop-color="#3d9bb0" stop-opacity=".06"/></linearGradient>
+</defs>
+<rect width="800" height="235" fill="url(#dots)"/>
+<g fill="none" stroke="#83dacf" opacity=".22"><circle cx="605" cy="118" r="183"/><circle cx="605" cy="118" r="146"/><circle cx="605" cy="118" r="109" stroke-dasharray="3 7"/><path d="M605 0V235M0 118H800" stroke-dasharray="3 7"/></g>
+<path d="M0 193L140 127 190 155 277 103 307 110 382 41 430 91 476 109 501 92 615 125 676 73 700 81 778 37 800 56V235H0" fill="url(#ridge)"/>
+<path d="M0 193L140 127 190 155 277 103 307 110 382 41 430 91 476 109 501 92 615 125 676 73 700 81 778 37 800 56" fill="none" stroke="#9be4dc" opacity=".56"/>
+<path d="M185 235L382 41 356 112 389 160 279 235M382 41L430 91 476 109 489 171 425 132M676 73L690 163 776 235 800 235 800 56 778 37 700 81" fill="#0a273c" opacity=".32"/>
+<path d="M0 150L95 170 200 145 264 176 333 136 352 140 410 113 467 151 513 122 560 148 613 121 668 141 755 98 800 127V235H0" fill="#17445b"/>
+<path d="M0 215L230 209 312 157 373 202 423 172 459 179 523 137 630 209 684 170 738 185 800 134V235H0" fill="#12374d"/>
+<path d="M0 235L150 203 240 216 305 188 383 214 433 201 450 206 520 177 603 225 664 204 745 185 800 175V235" fill="#102a40"/>
+<g fill="#86f5dd"><circle cx="382" cy="41" r="3"/><circle cx="382" cy="41" r="9" opacity=".18"/><circle cx="778" cy="37" r="2"/></g></svg>`;
+
+const outcomes = {completed:"已完成",partial:"部分完成",failed:"失败",stopped:"已停止",interrupted:"已中断"};
+class AutoMAACard extends HTMLElement {
+  constructor(){
+    super();
+    this.attachShadow({mode:"open"});
+    this.shadowRoot.innerHTML="<style>"+css+"</style><main></main>";
+    this.main=this.shadowRoot.querySelector("main");
+
+    this.main.addEventListener("click", event => {
+      const entityId = event.target.closest("button")?.dataset.entity;
+      if (!entityId || !this.ha.states[entityId]) return;
+      this.dispatchEvent(new CustomEvent("hass-more-info", {
+        detail: { entityId }, bubbles: true, composed: true
+      }));
+    });
+  }
+
+  static getStubConfig() { return { source: "auto" }; }
+
+  static getConfigForm() {
+    return { schema: [{
+      name: "source", label: "数据来源", required: true,
+      selector: { select: { mode: "dropdown", options: sources } }
+    }] };
+  }
+
+  getCardSize() { return 12; }
+  getGridOptions() { return { columns: 12, rows: "auto" }; }
+
+  setConfig(config) {
+    if (config.source !== undefined && !sources.some(s => s.value === config.source)) {
+      throw new Error("请选择 auto、remote、file 或 demo 作为数据来源。");
+    }
+    this.config = config;
+    this.old = null;
+    if (this.ha) this.draw();
+  }
+
+  set hass(value) {
+    const changed = this.ha?.entities !== value.entities ||
+      this.ha?.config?.time_zone !== value.config?.time_zone;
+    this.ha = value;
+    if (!this.config) return;
+    if (changed || !this.ids) {
+      this.ids = Object.keys(value.entities ?? {}).filter(id => value.entities[id].platform === "automaa");
+      this.old = null;
+    }
+    if (this.old && this.ids.every(id => this.old[id] === value.states[id])) return;
+    this.draw();
+  }
+
+  draw() {
+    const states = this.old = this.ha.states;
+    const data = discover(this.ha.entities, states, this.config.source);
+    if (!data) {
+      this.main.innerHTML = '<h2>AutoMAA</h2><p role="status">暂未收到所选来源的状态。请检查 AutoMAA 集成及卡片的数据来源。</p>';
+      return;
+    }
+    const { hub, plans, source } = data;
+    const zone = this.ha.config?.time_zone || "UTC";
+    const time = (value, seconds = false) => formatTime(value, seconds, zone);
+    const state=id=>states[id]?.state;
+    const attr=id=>states[id]?.attributes||{};
+    const v=id=>num(state(id))??"—";
+    const index=p=>String(v(p.number)).padStart(2,"0");
+    const status=state(hub.state);
+    const online=["idle","running","busy","stopping"].includes(status);
+
+    const running = status === "running" || status === "stopping";
+    const active = running && plans.find(p => state(p.number) === state(hub.active_plan));
+    const progress = running ? num(state(hub.progress)) : null;
+    const hasFailure = p => num(state(p.failed)) > 0 || state(p.outcome) === "failed";
+    const { accent, badge, title, note, symbol, label } = headline(
+      status, active ? index(active) : null, plans.map(p => ({
+        pending: state(p.pending) === "on",
+        failed: hasFailure(p),
+        outcome: state(p.outcome)
+      }))
+    );
+    const units=(entity,ico,name)=>`<button class="metric" data-entity="${esc(entity)}">${icon(ico)}<div><span>${name}</span><strong>${time(state(entity))}</strong></div></button>`;
+    const plan=(p,i)=>{
+      const current=state(p.sanity), data=attr(p.sanity), cap=num(data.maximum);
+      const flagged=state(p.pending)==="on",bad=hasFailure(p);
+      const kind=active===p?"green":flagged?"amber":bad?"red":"gray";
+      const pct=cap && num(current)!==null ? Math.max(0,Math.min(100,100*Number(current)/cap)) : 0;
+      const coverage=attr(p.coverage);
+      const tag=active===p?badge:flagged?"待核对":bad?"有失败":online?"空闲":"离线";
+      return `<div class="plan" style="--tint:${i?"#eef2ff":"#e0f6ef"};--fill:${i?"#6276d6":"#139b85"}">
+        <div class="spread">
+          <button class="row" data-entity="${esc(p.number)}"><span class="icon">${icon(i?"layers-outline":"cube-outline")}</span><h3>方案 ${index(p)}</h3></button>
+          <button class="pill ${kind}" data-entity="${esc(p.needs_review)}"><i class="dot"></i>${tag}</button>
+        </div>
+        <button class="energy" data-entity="${esc(p.sanity)}">
+          <div class="spread"><span class="minor">预计理智${data.account_number?" · 账号 "+num(data.account_number):""}</span>
+          <div><b>${v(p.sanity)}</b><small> / ${cap??"—"}</small></div></div>
+          <div class="track"><i style="width:${pct}%"></i></div>
+        </button>
+        <div class="spread minor"><button data-entity="${esc(p.observed)}">实测 ${v(p.observed)} · ${time(data.observed_at)}</button>
+          <button data-entity="${esc(p.coverage)}">有效读数 ${num(coverage.readings)??"—"}/${num(coverage.accounts)??"—"}</button></div>
+        <div class="metrics">${units(p.full_at,"battery-clock-outline","预计回满")}${units(p.schedule,"calendar-clock-outline","下次定时")}</div>
+        <div class="foot spread"><button data-entity="${esc(p.outcome)}">上次运行 <b>${Object.hasOwn(outcomes,state(p.outcome))?outcomes[state(p.outcome)]:"未知"}</b></button>
+          <div class="row"><button data-entity="${esc(p.failed)}" class="${bad?"warn":""}">失败 ${v(p.failed)}</button>
+          <button data-entity="${esc(p.unconfirmed)}" class="${flagged?"warn":""}">未确认 ${v(p.unconfirmed)}</button></div></div>
+      </div>`;
+    };
+    this.main.innerHTML=`
+      <div class="spread">
+        <div class="row"><div class="logo">${icon("robot-outline")}</div><div class="brand">AutoMAA</div><div class="pill source">${source==="remote"?icon("cloud-lock-outline")+"远程 HTTPS":source==="demo"?icon("flask-outline")+"内置演示":icon("file-document-outline")+"本地快照"}</div></div>
+        <button class="stamp" data-entity="${esc(hub.generated)}">${icon("clock-outline")}<span>快照时间</span>${time(state(hub.generated),true)}</button>
+      </div>
+      <div class="hero" style="--accent:${accent}">${art}
+        <button class="pill" data-entity="${esc(hub.state)}"><i class="dot"></i>${badge}</button>
+        <h1 aria-live="polite">${title}</h1><p>${note}</p>
+        <button class="row next" data-entity="${esc(hub.next_run)}">${icon("calendar-clock-outline")}下次定时 <strong>${time(state(hub.next_run))}</strong></button>
+        <button class="ring" data-entity="${esc(progress===null?hub.state:hub.progress)}">
+          <svg viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="59" fill="none" stroke="#d1ffff22" stroke-width="7"/>
+          <circle cx="65" cy="65" r="59" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-width="7" pathLength="100" stroke-dasharray="${progress??100} 100"/></svg>
+          <div>${progress===null?`<b><ha-icon style="--mdc-icon-size:35px;color:var(--accent)" icon="mdi:${symbol}"></ha-icon></b><span>${label}</span>`:`<b>${progress}<small>%</small></b><span>运行进度</span>`}</div>
+        </button>
+      </div>
+      <div class="section spread"><div class="row"><h2>方案概览</h2><div class="count">${plans.length}</div></div><span class="minor">优先显示各方案中最早回满的账号</span></div>
+      <div class="plans">${plans.length ? plans.map(plan).join("") : "暂无可用方案"}</div>
+      <div class="fine row">${icon("information-outline")}点击指标查看 HA 实体 · 快照中的时间按 ${esc(zone)} 显示</div>`;
+
+    for (const button of this.main.querySelectorAll("button[data-entity]")) {
+      button.disabled = !states[button.dataset.entity];
+    }
+  }
+}
+
+if (!customElements.get("automaa-card")) {
+  customElements.define("automaa-card", AutoMAACard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "automaa-card", name: "AutoMAA", preview: true,
+    description: "自动发现方案，查看运行状态、预计理智、定时与待核对结果。"
+  });
+}

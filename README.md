@@ -1,0 +1,136 @@
+# AutoMAA Integrations
+
+为 [AutoMAA](https://github.com/Rememorio/AutoMAA) 提供第三方只读集成。在 Home Assistant 查看进度和提醒，在 AstrBot 里用文字查询，也可以直接在 Python 中读取状态。所有示例使用虚构数据，默认关闭远程访问和 QQ 查询权限。
+
+| 接入方式 | 数据来源 | 安装与使用 |
+| --- | --- | --- |
+| [Home Assistant 0.3.0](custom_components/automaa/) | 演示、本地 JSON、只读 HTTPS 配对 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
+| [AstrBot 0.1.0](astrbot_plugin_automaa/) | 演示、本地 JSON | [构建插件、配置权限并模拟 QQ 消息](astrbot_plugin_automaa/README.md) |
+| [Python 状态库 0.3.0](custom_components/automaa/automaa_status/) | JSON 对象、文件、可注入传输的 HTTPS 客户端 | [读取快照](#python-状态库) |
+
+两个集成分别安装，使用同一份状态解析代码和示例快照。它们不共享登录凭据，均不执行游戏任务。仓库包含多个项目，安装时请使用对应的构建产物。
+
+## 快速体验
+
+只需 Python 3.11+ 即可在仓库根目录运行以下命令，无需登录游戏或 QQ。
+
+```sh
+python3 -I -S -B examples/astrbot_preview.py
+python3 -I -S -B tools/build_astrbot.py
+```
+
+第一条命令打印四条聊天预览。第二条生成可上传到 AstrBot 的 `dist/astrbot_plugin_automaa.zip`。要体验仪表盘，请继续阅读下方步骤。
+
+**验证范围**　已使用隔离的 AutoMAARunner、模拟记录和本机 HTTPS 代理验证 HA 配对、状态读取、断线恢复和撤权。AstrBot 已通过合成的 OneBot 事件测试。详见[联调记录](docs/verification.md)。
+
+## 在浏览器里看模拟仪表盘
+
+已安装开发依赖后，在项目目录运行 `make preview`，打开 [AutoMAA 运行总览](http://127.0.0.1:18123/automaa-lab/overview)。关闭页面后实例仍在运行。使用 `make preview-stop` 停止。未设置开机启动。
+
+- 「运行总览」可切换模拟场景。[只读卡片](http://127.0.0.1:18123/automaa-lab/card) 显示相同的模拟数据，使用随集成打包的卡片。
+- 场景切换使用独立实例里的 HA 选择器。它只改写本地模拟快照，通过集成刷新 28 个实体。点击进度和理智可以查看原生实体详情。
+- 试试「等待核对 → 续跑中 → 已完成」。未确认数应依次为 1、1、0。切换到「作战失败」后，失败数为 1，未确认数为 0。时间按切换场景时的北京时间生成，快照保持静止。
+- 测试实例只监听 `127.0.0.1:18123`，本机访问自动进入独立的非管理员演示用户。其他本机用户也可访问模拟面板。请勿转发这个端口或将真实凭据、设备、账号数据放进演示目录。
+- `config/preview/` 只存放此实例的配置、模拟数据、日志和 HA 会话，不纳入 Git。启动时会重新生成仪表盘与模拟快照。服务端在本进程内限制非回环网络访问，只加载面板需要的默认组件。演示代码位于 [lab/](lab/)，不会随集成压缩包发布。
+- 依赖 Home Assistant Core 2026.12.3 和对应的前端版本。准备脚本使用该版本的配置流程、注册表和存储接口。升级时需要重新验证。
+
+## 在本机试用
+
+进入项目目录。有现成的 `.venv` 时直接运行下列命令。
+
+```sh
+make demo
+make test
+```
+
+`make demo` 使用固定的虚构快照，打印四条授权私聊预览，时间统一用 UTC。也可直接运行 `python3 -I -S -B examples/astrbot_preview.py`，无需安装第三方依赖。
+
+`make test` 先运行共享模块、聊天示例和卡片的测试，再在临时目录加载 Home Assistant Core。后者走真实的配置流程、实体注册、刷新、卸载与重载，拦截 Python 的网络连接、地址解析和端口绑定。测试不会修改现有 HA 配置。
+
+可选的 `make test-https` 会用临时证书在 `127.0.0.1` 上开一个随机端口，测试验证证书、配对、读取、拒绝重定向和超大响应、撤销本次配对。测试进程只信任本次生成的服务端证书，结束后删除临时文件。此项单独运行，不属于 `make test` 或 `make dist`。
+
+在另一台机器上重新准备开发环境时，先用 Python 3.14.2 或更高的 3.14 版本创建虚拟环境。第一次安装依赖需要可用的包源。当前验证环境为 macOS、Python 3.14.7 和 Home Assistant Core 2026.12.3。
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+make dist
+```
+
+`make dist` 需要 make、zip 和 Node.js 22.12+（仅开发和测试需要 Node.js）。它会运行静态检查、测试和离线打包，并验证 HA 压缩包、AstrBot 插件文件与独立 wheel。构建产物放在 `dist/`，不纳入 Git。
+
+## 在 Home Assistant 中查看
+
+1. 将 `dist/automaa-homeassistant.zip` 解压到 HA 配置目录，使 `custom_components/automaa/manifest.json` 位于配置目录下。也可以直接复制仓库内同名的组件目录。
+2. 重启 HA，在「设置 → 设备与服务 → 添加集成」中搜索 AutoMAA。HA 会提示这是自定义集成。
+3. 选择「使用内置演示」，无需准备账号或文件。示例包含两个方案，注册 6 个全局实体和每个方案 11 个实体。
+4. 如要回放本地快照，先把 [demo.json](custom_components/automaa/demo.json) 复制到 HA 配置目录的 `automaa/status.json`，再添加「读取本地 JSON 文件」。三种来源可以共存，各自限一个实例。
+
+本地模式每 60 秒统一读取一次文件。支持 Runner 输出和含 `status` 的 HTTP 响应对象。外部程序负责更新文件，建议先写临时文件再原子替换。快照上限为 2,000,000 字节。文件缺失、损坏或版本不兼容时，首次添加会提示检查文件，已加载的实体会变为不可用。恢复后下次刷新自动恢复。
+
+**时效性**　文件一直没被更新时，面板保留最后一份快照。请看「快照时间」。预计理智、定时和进度均为生成快照时的值。进度更新异常取自上游的 `active.stale`，无法判断快照提供方是否离线。
+
+### 配对远程 Mac（实验性，可选）
+
+1. 在支持 [v1 接口的 AutoMAA](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/guide/remote-access.md) 中设置可从 HA 访问的 HTTPS 地址，确保证书受 HA 信任。使用可信网络。HTTP 本机试用模式不支持此接入。
+2. 在 Mac 生成**只读**配对码，保持窗口打开。HA 添加 AutoMAA 集成时选「配对远程 Mac」，填写 HTTPS 地址和 12 位配对码。地址只含协议、主机名和可选端口，例如 `https://mac.example:62480`。不要粘贴含配对码的完整二维码链接。
+3. 只读验证通过后，HA 每 60 秒为所有远程实体共享一次状态查询。卡片数据来源选「远程 HTTPS」或设置 `source: remote`。本版限一台远程 Mac。
+
+配对只在用户提交时发起。集成核对 `device.canControl` 明确为 `false` 后才保存会话。若误用了可控制的码，会拒绝保存并尝试撤销刚配对的设备。若在配对过程中断线，请在 Mac 检查并移除残留授权。配对码不写入配置条目。会话凭据保存在 HA 的配置条目中，请保护配置目录和备份，不要分享。
+
+- 网络异常或快照无效时，远程实体变为不可用。恢复后会再次读取。不会将连接失败解释为空闲。
+- 收到 401 时，HA 提示重新配对。输入同一 Mac 的新只读码，已有实体 ID 保留。正常重载不撤权。删除远程集成时尝试撤销对应设备，离线时请到 Mac 手动移除。
+- 仅使用 `POST /api/v1/pair`、`GET /api/v1/status` 和 `POST /api/v1/logout`。不调用控制或战报接口。HTTPS 请求不跟随重定向，单次超时 10 秒，读取上限 2,000,000 字节。
+
+### 添加 AutoMAA 卡片
+
+添加集成后刷新浏览器，打开一个允许编辑的仪表盘，选择「编辑 → 添加卡片」，搜索 **AutoMAA** 并保存。集成会注册卡片资源，保留用户已有的仪表盘布局。无需单独安装前端插件、指定实体 ID 或启动测试环境。
+
+也可在仪表盘的手动卡片中填写 YAML。
+
+```yaml
+type: custom:automaa-card
+source: auto
+```
+
+- `auto` 依次选择远程状态、本地快照、内置演示。若已注册的来源暂时无法识别，卡片会提示检查来源。顶部标明当前来源。
+- `remote` 只显示远程状态。`file` 只显示本地快照。`demo` 只显示内置演示。固定来源后，缺失数据会显示提示，不会切换到另一种来源。
+- 卡片通过 HA 的设备和实体注册信息识别方案，按当前序号排列。请保持「运行状态」和「方案序号」实体启用。点击指标可打开 HA 原生详情。时间按 HA 配置的时区显示。
+- 若卡片没有出现在列表中，确认已复制整个 `custom_components/automaa` 目录（含 `www`），集成加载成功后重新加载页面。
+
+## 实体与提醒
+
+| 范围 | 实体 |
+| --- | --- |
+| 全局 | 运行状态、运行进度、当前方案序号、下次定时、快照时间、进度更新异常 |
+| 每个方案 | 方案序号、上次运行结果、失败步骤数、未确认作战数、预计理智、实测理智、预计回满时间、理智读数覆盖率、方案下次定时、待核对作战提醒、方案需要人工核对 |
+
+- **身份**　实体按来源和方案 UUID 关联。方案设备名包含 UUID 前八位，当前顺序见「方案序号」。账号序号可能因配置改变而重排，仅作为当前读数的属性。新增方案自动发现，移除的方案在当前会话中显示不可用。
+- **理智**　优先选择最早回满的账号。实测、估算、上限、采集时间与回满时间始终来自同一条记录。旧快照没有回满时间时显示最近实测，未给出的值保持未知。覆盖率属性另含有效读数和启用账号数量。
+- **历史**　只看上游历史窗口中每个方案的最新记录。失败与未确认分别取自 `failedSteps` 和 `unconfirmedSteps`。缺失表示未知，零表示明确没有。无需执行的步骤也可能未计入完成数。
+- **续跑**　未确认数大于零时打开「有待核对的作战结果」，明确为零时关闭。缺失计数时，原有开启状态在同一次加载中保留，属性 `count_known` 会标记为假。「方案需要人工核对」独立显示当前 `needsReview`。重载、重启或方案被移除后不保留记忆。
+- **通知**　可在 HA 中按提醒实体从关闭变为开启触发自动化，续跑仍为开启时不会因运行 ID 变化再次触发。这种规则会忽略首次加载已经开启以及从未知变为开启的情况。需要时可另设初始化规则。集成本身不向外发送消息。
+
+## Python 状态库
+
+[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.3.0-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库，可以单独解析对象或文件。
+
+```python
+from pathlib import Path
+from automaa_status import read_snapshot
+
+snapshot = read_snapshot(Path("custom_components/automaa/demo.json"))
+print(snapshot.state, snapshot.progress)
+for plan in snapshot.plans.values():
+    print(plan.number, plan.outcome, plan.unconfirmed, plan.pending)
+```
+
+下一次读取同一来源时传入 `previous=snapshot`，以保留待核对状态。已解码的对象用 `project(payload, previous=snapshot)`。无效数据会抛出 `InvalidStatus`。
+
+[共享 HTTPS 客户端](custom_components/automaa/automaa_status/remote.py) 负责请求格式、只读权限检查和状态解析。传输由调用方注入，HA 使用 [独立的适配模块](custom_components/automaa/transport.py)。未来 AstrBot 可提供自己的传输和凭据存储，单独配对设备，避免共享 HA 的凭据。
+
+[聊天预览](examples/astrbot_preview.py) 只负责格式化，默认拒绝查询，授权群聊只显示全局状态。[AstrBot 插件](astrbot_plugin_automaa/main.py) 还会校验接收方、发送者、消息类型和群号。聊天预览使用 UTC，插件显示北京时间。
+
+## 上游依据
+
+使用 [AutoMAA v1 接口文档](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/development/remote-status.md) 和[维护者对计数语义的说明](https://github.com/Rememorio/AutoMAA/pull/12#issuecomment-8061186404)。实体共用 [Home Assistant 的 DataUpdateCoordinator](https://contributors.home-assistant.io/core/integrations/fetching-data/)。配对和授权逻辑见 [上游 RemoteServer.swift](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/Sources/AutoMAAKit/RemoteServer.swift)。

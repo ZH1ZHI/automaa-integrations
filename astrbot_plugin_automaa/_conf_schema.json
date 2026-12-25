@@ -1,0 +1,27 @@
+{
+  "bot_id": {
+    "type": "string",
+    "description": "机器人 QQ 号",
+    "hint": "必须与收到消息的机器人一致。留空时关闭所有查询。",
+    "default": ""
+  },
+  "users": {
+    "type": "list",
+    "description": "允许查询的 QQ 号",
+    "hint": "每项一个数字字符串。群聊也需要成员在此列表中。",
+    "default": []
+  },
+  "groups": {
+    "type": "list",
+    "description": "允许查询整体状态的群号",
+    "hint": "每项一个数字字符串。留空时关闭群聊查询。",
+    "default": []
+  },
+  "source": {
+    "type": "string",
+    "description": "状态来源",
+    "options": ["demo", "file"],
+    "hint": "demo 使用内置虚构快照。file 读取 data/plugin_data/astrbot_plugin_automaa/status.json。",
+    "default": "demo"
+  }
+}

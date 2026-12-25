@@ -1,0 +1,117 @@
+{
+  "title": "AutoMAA",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose a snapshot source",
+        "description": "Read-only. Use sample data, read a local snapshot every minute, or pair a Mac with HTTPS remote access.",
+        "menu_options": {
+          "demo": "Try the built-in demo",
+          "file": "Read a local JSON file",
+          "remote": "Pair a remote Mac (HTTPS, experimental)"
+        }
+      },
+      "remote": {
+        "title": "Pair a read-only device",
+        "description": "Enter the HTTPS address shown in AutoMAA. Generate a read-only pairing code on the Mac and keep the pairing window open. Only the verified device credential is stored.",
+        "data": {
+          "origin": "HTTPS address, e.g. https://mac.example:62480",
+          "code": "12-digit one-time pairing code"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Pair AutoMAA again",
+        "description": "Generate a new read-only code on the Mac for {origin}. Existing entities will be retained.",
+        "data": {
+          "code": "12-digit one-time pairing code"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This source is already configured.",
+      "invalid_snapshot": "Cannot read the snapshot. For file mode, check automaa/status.json and the v1 format.",
+      "reauth_successful": "Pairing renewed."
+    },
+    "error": {
+      "invalid_origin": "Use an HTTPS origin with an optional port. Omit paths, credentials, parameters and QR fragments.",
+      "invalid_code": "Invalid or expired code. Generate a new 12-digit read-only code on your Mac.",
+      "invalid_auth": "The device authorization has expired or was revoked. Generate a new read-only code.",
+      "invalid_tls": "Cannot verify the server certificate. Check the hostname and the certificate chain trusted by HA.",
+      "forbidden": "Access denied. Check the configured HTTPS origin and reverse proxy.",
+      "rate_limited": "Pairing limit reached. Check paired devices on the Mac before trying again.",
+      "control_granted": "This code grants control. Check and revoke the pairing on the Mac, then generate a read-only code.",
+      "cannot_connect": "Cannot read AutoMAA. Check connectivity from HA and generate a fresh code if needed.",
+      "invalid_response": "Unexpected AutoMAA v1 pairing or status response. Check your version and proxy."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "state": {
+        "name": "Run state",
+        "state": {
+          "idle": "Idle",
+          "busy": "Busy",
+          "running": "Running",
+          "stopping": "Stopping"
+        }
+      },
+      "progress": {
+        "name": "Progress"
+      },
+      "active_plan": {
+        "name": "Active plan number"
+      },
+      "next_run": {
+        "name": "Next run"
+      },
+      "generated": {
+        "name": "Snapshot time"
+      },
+      "number": {
+        "name": "Plan number"
+      },
+      "outcome": {
+        "name": "Last outcome",
+        "state": {
+          "completed": "Completed",
+          "partial": "Partially completed",
+          "failed": "Failed",
+          "stopped": "Stopped",
+          "interrupted": "Interrupted"
+        }
+      },
+      "failed": {
+        "name": "Failed steps"
+      },
+      "unconfirmed": {
+        "name": "Unconfirmed battles"
+      },
+      "sanity": {
+        "name": "Estimated sanity"
+      },
+      "observed": {
+        "name": "Measured sanity"
+      },
+      "full_at": {
+        "name": "Estimated full time"
+      },
+      "coverage": {
+        "name": "Reading coverage"
+      },
+      "schedule": {
+        "name": "Scheduled run"
+      }
+    },
+    "binary_sensor": {
+      "stale": {
+        "name": "Stale progress"
+      },
+      "pending": {
+        "name": "Unconfirmed battle reminder"
+      },
+      "needs_review": {
+        "name": "Plan requires review"
+      }
+    }
+  }
+}

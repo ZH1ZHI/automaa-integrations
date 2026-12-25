@@ -1,0 +1,5 @@
+homeassistant==2026.12.3
+home-assistant-frontend==20261125.7
+ruff==0.17.8
+setuptools==84.2.1
+wheel==0.48.0

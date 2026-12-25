@@ -1,0 +1,163 @@
+"""Public interface shared by Home Assistant and standalone consumers."""
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+
+class InvalidStatus(ValueError):
+    """Unsupported or malformed status data."""
+
+
+@dataclass(frozen=True)
+class Reading:
+    number: int
+    observed: int
+    maximum: int
+    observed_at: datetime
+    estimated: int | None
+    full_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Plan:
+    number: int
+    accounts: int
+    covered: int
+    reading: Reading | None
+    next_run: datetime | None
+    needs_review: bool
+    outcome: str | None
+    failed: int | None
+    unconfirmed: int | None
+    pending: bool | None
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    generated: datetime
+    state: str
+    active_plan: str | None
+    progress: float | None
+    stale: bool | None
+    plans: dict[str, Plan]
+
+    @property
+    def next_run(self) -> datetime | None:
+        return min((p.next_run for p in self.plans.values() if p.next_run), default=None)
+
+
+def _require(valid: bool) -> None:
+    if not valid:
+        raise InvalidStatus("Invalid AutoMAA v1 status")
+
+
+def _number(value: object, minimum: int = 0) -> int:
+    _require(type(value) is int and value >= minimum)
+    return value
+
+
+def _flag(value: object) -> bool:
+    _require(type(value) is bool)
+    return value
+
+
+def _utc(value: str) -> datetime:
+    stamp = datetime.fromisoformat(
+        value.removesuffix("Z") + "+00:00" if value.endswith("Z") else value
+    )
+    _require(stamp.utcoffset() == timedelta(0))
+    return stamp
+
+
+def _reading(data: dict) -> Reading:
+    return Reading(
+        _number(data["accountNumber"], 1),
+        _number(data["current"]),
+        _number(data["maximum"], 1),
+        _utc(data["observedAt"]),
+        _number(data["estimatedCurrent"]) if "estimatedCurrent" in data else None,
+        _utc(data["fullAt"]) if "fullAt" in data else None,
+    )
+
+
+def _plan(raw: dict, latest: dict, prior: Plan | None) -> Plan:
+    count = _number(raw["accountCount"])
+    _require(isinstance(raw["sanity"], list))
+    rows = [_reading(r) for r in raw["sanity"]]
+    _require(len({r.number for r in rows}) == len(rows) and all(r.number <= count for r in rows))
+    # Both platforms show a single account consistently. Legacy readings can lack ETAs.
+    dated = [r for r in rows if r.full_at is not None]
+    first = (
+        min(dated, key=lambda r: (r.full_at, r.number))
+        if dated
+        else max(rows, key=lambda r: r.observed_at, default=None)
+    )
+    failed = _number(latest["failedSteps"]) if "failedSteps" in latest else None
+    uncertain = _number(latest["unconfirmedSteps"]) if "unconfirmedSteps" in latest else None
+    # No summary or an evicted history item cannot clear an existing reminder.
+    pending = (True if prior and prior.pending else None) if uncertain is None else uncertain > 0
+    return Plan(
+        number=_number(raw["number"], 1),
+        accounts=count,
+        covered=len(rows),
+        reading=first,
+        next_run=_utc(raw["nextRunAt"]) if "nextRunAt" in raw else None,
+        needs_review=_flag(raw["needsReview"]),
+        outcome=latest.get("outcome"),
+        failed=failed,
+        unconfirmed=uncertain,
+        pending=pending,
+    )
+
+
+def _parse(data: dict, previous: Snapshot | None) -> Snapshot:
+    _require(_number(data["schemaVersion"]) == 1)
+    stamp = _utc(data["generatedAt"])
+    busy = _flag(data["busy"])
+    state = "busy" if busy else "idle"
+    active_plan = progress = stale = None
+    active = data.get("active")
+    if active is not None:
+        _require(busy and active["outcome"] == "running")
+        state = "stopping" if _flag(active["stopping"]) else "running"
+        active_plan = str(UUID(active["planID"]))
+        value = active["progress"]
+        _require(type(value) in (int, float) and 0 <= value <= 1)
+        progress = round(100 * value, 1)
+        stale = _flag(active["stale"])
+    _require(isinstance(data["history"], list) and isinstance(data["plans"], list))
+    recent = {}
+    for entry in data["history"]:
+        _require(entry["outcome"] in {"completed", "partial", "failed", "stopped", "interrupted"})
+        recent.setdefault(str(UUID(entry["planID"])), entry)
+    plans = {}
+    for raw in data["plans"]:
+        key = str(UUID(raw["id"]))
+        _require(key not in plans)
+        prior = previous.plans.get(key) if previous else None
+        plans[key] = _plan(raw, recent.get(key, {}), prior)
+    return Snapshot(stamp, state, active_plan, progress, stale, plans)
+
+
+def project(payload: dict[str, Any], previous: Snapshot | None = None) -> Snapshot:
+    """Accept Runner JSON or the paired HTTP envelope. Retain only public metrics."""
+    try:
+        status = payload if "schemaVersion" in payload else payload["status"]
+        return _parse(status, previous)
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+        raise InvalidStatus("Missing, incompatible or invalid AutoMAA status") from None
+
+
+def read_snapshot(path: Path, previous: Snapshot | None = None) -> Snapshot:
+    """Read one local export. Never launch a subprocess or perform a network request."""
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(2_000_001)
+        _require(len(data) <= 2_000_000)
+        return project(json.loads(data), previous)
+    except (ValueError, RecursionError, OSError):
+        raise InvalidStatus("Unable to read AutoMAA snapshot") from None

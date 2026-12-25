@@ -1,0 +1,8 @@
+{
+  "domain": "automaa_lab",
+  "name": "AutoMAA local scenario switch",
+  "version": "0.1.0",
+  "dependencies": ["input_select"],
+  "codeowners": [],
+  "requirements": []
+}
