@@ -7,7 +7,15 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "astrbot_plugin_automaa"
 PLUGIN = ROOT / NAME
 COMPONENT = ROOT / "custom_components" / "automaa"
-PLUGIN_FILES = ("main.py", "queries.py", "metadata.yaml", "_conf_schema.json", "README.md")
+PLUGIN_FILES = (
+    "main.py",
+    "queries.py",
+    "notifications.py",
+    "receiver.py",
+    "metadata.yaml",
+    "_conf_schema.json",
+    "README.md",
+)
 SHARED_FILES = ("automaa_status/__init__.py", "demo.json")
 
 
@@ -17,6 +25,8 @@ def build(output: Path) -> Path:
         for source, files in ((PLUGIN, PLUGIN_FILES), (COMPONENT, SHARED_FILES)):
             for file in files:
                 archive.write(source / file, f"{NAME}/{file}")
+        archive.write(ROOT / "automaa_watch/messages.py", f"{NAME}/messages.py")
+        archive.write(ROOT / "examples/verify_webhook.py", f"{NAME}/verify_webhook.py")
     return output
 
 

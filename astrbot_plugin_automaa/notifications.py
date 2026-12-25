@@ -1,0 +1,279 @@
+"""Signed Watch messages to explicitly subscribed OneBot friends. No network or SDK imports."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import re
+import sqlite3
+import stat
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from .messages import summary
+from .queries import Caller, authorized, local
+from .verify_webhook import verify_event
+
+COMMAND = re.compile(r"(?i)/?maa[ \t]+(订阅|退订|取消订阅|订阅状态)")
+MODES = ("proxy", "https")
+RETENTION = 7 * 86400
+LIMIT = 4096
+Sender = Callable[[str, str, str, str], Awaitable[bool]]
+FIELDS = {
+    "run.failed": "plan failed_steps",
+    "run.interrupted": "plan failed_steps",
+    "run.partial": "plan failed_steps",
+    "run.stale": "plan",
+    "run.progress_resumed": "plan",
+    "plan.review_required": "plan needs_review unconfirmed_steps",
+    "plan.review_cleared": "plan needs_review unconfirmed_steps",
+    "source.auth_required": "",
+    "source.unavailable": "reason failures",
+    "source.recovered": "reason",
+    "schedule.unobserved": "plan scheduled_at",
+    "schedule.observed": "plan scheduled_at",
+    "sanity.near_full": "plan full_at covered total",
+}
+
+
+def _stamp(value: str) -> datetime:
+    dt = datetime.fromisoformat(value)
+    if dt.utcoffset() != timedelta(0):
+        raise ValueError
+    return dt
+
+
+def format_notice(event: dict) -> str:
+    """Only format recognized Watch data. Never interpolate arbitrary webhook text."""
+    data = event["data"]
+    kind = event["type"]
+    if set(event) != {"version", "id", "time", "type", "data"} or set(data) != set(
+        FIELDS[kind].split()
+    ):
+        raise ValueError
+    for name, value in data.items():
+        if name == "needs_review":
+            valid = type(value) is bool
+        elif name == "reason":
+            valid = value in ("auth", "unavailable", "invalid", "stale") and (
+                value != "auth" or kind == "source.recovered"
+            )
+        elif name in ("scheduled_at", "full_at"):
+            _stamp(value)
+            continue
+        elif value is None:
+            valid = name in ("failed_steps", "unconfirmed_steps")
+        else:
+            minimum = 1 if name in ("plan", "failures", "total", "covered") else 0
+            valid = type(value) is int and minimum <= value <= 2_147_483_647
+        if not valid:
+            raise ValueError
+    if "covered" in data and data["covered"] > data["total"]:
+        raise ValueError
+    when = local(_stamp(event["time"]))
+    plan = f"方案 {data['plan']} · " if "plan" in data else ""
+    return f"【AutoMAA 提醒 · 北京时间 {when}】\n{plan}{summary(event)}"
+
+
+def _now(now: int | None) -> int:
+    return int(time.time()) if now is None else now
+
+
+class NotificationQueue:
+    """Single plugin instance. Receipts, subscribers and deliveries share atomic transactions."""
+
+    def __init__(self, folder: Path, config: dict, secret: str):
+        if not secret.strip():
+            raise ValueError("missing signing key")
+        self.config = config
+        self._secret = secret
+        self.lock = asyncio.Lock()
+        path = folder / "notifications.sqlite3"
+        if path.is_symlink():
+            raise ValueError("refusing symlink")
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(path, flags, 0o600)
+        try:
+            info = os.fstat(fd)
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1
+                or (os.name == "posix" and info.st_mode & 0o077)
+            ):
+                raise ValueError("expected a private database")
+        finally:
+            os.close(fd)
+        self.db = sqlite3.connect(path, timeout=0.25)
+        try:
+            self._initialize()
+        except sqlite3.Error:
+            self.db.close()
+            raise
+
+    def _initialize(self):
+        self.db.executescript("""
+            PRAGMA foreign_keys=ON;
+            CREATE TABLE IF NOT EXISTS subscribers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT, user TEXT, platform TEXT,
+                since REAL, UNIQUE(bot,user)
+            );
+            CREATE TABLE IF NOT EXISTS receipts (
+                id TEXT PRIMARY KEY, digest BLOB, received INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS pending (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                subscriber INTEGER REFERENCES subscribers(id) ON DELETE CASCADE,
+                event TEXT REFERENCES receipts(id) ON DELETE CASCADE,
+                text TEXT, retry_at INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0,
+                UNIQUE(subscriber,event)
+            );
+            CREATE INDEX IF NOT EXISTS by_user ON pending(subscriber,seq);
+            CREATE INDEX IF NOT EXISTS by_event ON pending(event);
+        """)
+        with self.db:
+            self._prune_users()
+
+    def close(self):
+        self.db.close()
+
+    def subscribed_count(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM subscribers").fetchone()[0]
+
+    def subscribed(self, platform: str, bot: str, user: str) -> bool:
+        return (
+            self.db.execute(
+                "SELECT 1 FROM subscribers WHERE platform=? AND bot=? AND user=?",
+                (platform, bot, user),
+            ).fetchone()
+            is not None
+        )
+
+    def _prune_users(self):
+        for sid, bot, user in self.db.execute("SELECT id,bot,user FROM subscribers").fetchall():
+            if not authorized(self.config, Caller("aiocqhttp", bot, user, "private")):
+                self.db.execute("DELETE FROM subscribers WHERE id=?", (sid,))
+
+    def command(
+        self, who: Caller, platform: str, message: str, *, now: int | None = None
+    ) -> str | None:
+        match = COMMAND.fullmatch(message.strip())
+        if not match or not authorized(self.config, who):
+            return None
+        if who.kind != "private":
+            return "提醒只支持已授权的好友私聊。"
+        if not isinstance(platform, str) or not platform.strip() or not platform.isprintable():
+            return None
+        if self.config.get("notify_mode") not in MODES:
+            return "管理员尚未开启主动提醒。"
+        action = match[1]
+        identity = (who.bot, who.user)
+        with self.db:
+            row = self.db.execute(
+                "SELECT id,platform FROM subscribers WHERE bot=? AND user=?", identity
+            ).fetchone()
+            if action == "订阅状态":
+                if row is None:
+                    return "尚未订阅 AutoMAA 提醒。发送 MAA 订阅 开启。"
+                count = self.db.execute(
+                    "SELECT COUNT(*) FROM pending WHERE subscriber=?", (row[0],)
+                ).fetchone()[0]
+                return f"已订阅 AutoMAA 私聊提醒，待送达 {count} 条。"
+            if action in ("退订", "取消订阅"):
+                self.db.execute("DELETE FROM subscribers WHERE bot=? AND user=?", identity)
+                return "已退订 AutoMAA 提醒，待发消息已清除。"
+            if row is None:
+                self.db.execute(
+                    "INSERT INTO subscribers(bot,user,platform,since) VALUES(?,?,?,?)",
+                    (*identity, platform, time.time() if now is None else now),
+                )
+            elif row[1] != platform:
+                return "此账号已在其他适配器订阅。请先发送 MAA 退订。"
+        return "已订阅 AutoMAA 私聊提醒。发送 MAA 退订 可关闭。"
+
+    def accept(self, raw: bytes, headers: Mapping[str, str], *, now: int | None = None) -> int:
+        """Only acknowledge new events after committing per-user work and a deduplication receipt."""
+        if self.config.get("notify_mode") not in MODES:
+            return 503
+        clock = _now(now)
+        try:
+            event = verify_event(raw, headers, self._secret, now=clock)
+        except ValueError:
+            return 401
+        try:
+            notice = format_notice(event)
+            observed = _stamp(event["time"]).timestamp()
+            if observed > clock + 60:
+                return 400
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            return 400
+        key = event["id"]
+        digest = hashlib.sha256(raw).digest()
+        with self.db:
+            self.db.execute("DELETE FROM receipts WHERE received<?", (clock - RETENTION,))
+            existing = self.db.execute("SELECT digest FROM receipts WHERE id=?", (key,)).fetchone()
+            if existing:
+                return 204 if existing[0] == digest else 409
+            self._prune_users()
+            if self.db.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] >= LIMIT:
+                return 503
+            self.db.execute("INSERT INTO receipts VALUES(?,?,?)", (key, digest, clock))
+            self.db.execute(
+                """INSERT INTO pending(subscriber,event,text)
+                SELECT id,?,? FROM subscribers WHERE since<=?""",
+                (key, notice, observed),
+            )
+        return 202
+
+    async def deliver(self, send: Sender, *, now: int | None = None) -> int:
+        """One head per recipient, so an unreachable friend cannot block the others."""
+        async with self.lock:
+            if self.config.get("notify_mode") not in MODES:
+                return 0
+            clock = _now(now)
+            with self.db:
+                self._prune_users()
+                self.db.execute("DELETE FROM receipts WHERE received<?", (clock - RETENTION,))
+                rows = self.db.execute(
+                    """SELECT p.seq,s.platform,s.bot,s.user,p.text,p.attempts
+                    FROM pending p JOIN subscribers s ON s.id=p.subscriber
+                    WHERE p.seq IN (SELECT MIN(seq) FROM pending GROUP BY subscriber)
+                    AND p.retry_at<=? ORDER BY p.seq LIMIT 16""",
+                    (clock,),
+                ).fetchall()
+            await asyncio.gather(*(self._one(send, clock, *row) for row in rows))
+            return len(rows)
+
+    async def _one(
+        self,
+        send: Sender,
+        now: int,
+        seq: int,
+        platform: str,
+        bot: str,
+        user: str,
+        text: str,
+        attempts: int,
+    ):
+        if (
+            self.config.get("notify_mode") not in MODES
+            or not authorized(self.config, Caller("aiocqhttp", bot, user, "private"))
+            or not self.db.execute("SELECT 1 FROM pending WHERE seq=?", (seq,)).fetchone()
+        ):
+            return
+        try:
+            ok = await asyncio.wait_for(send(platform, bot, user, text), timeout=8)
+        except Exception:
+            # SDK exceptions can contain account IDs and message content.
+            ok = False
+        with self.db:
+            if ok is True:
+                self.db.execute("DELETE FROM pending WHERE seq=?", (seq,))
+            else:
+                delay = min(30 * 2 ** min(attempts, 5), 900)
+                self.db.execute(
+                    "UPDATE pending SET retry_at=?, attempts=attempts+1 WHERE seq=?",
+                    (now + delay, seq),
+                )

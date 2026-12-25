@@ -81,22 +81,29 @@ def render(status: Snapshot, query: str, group: bool) -> str:
     return "\n".join(lines) or "暂无方案。"
 
 
+def authorized(config: dict, who: Caller) -> bool:
+    """Apply the same current allowlists to queries, subscriptions and every delivery."""
+    if who.platform != "aiocqhttp" or not isinstance(who.bot, str) or not ID.fullmatch(who.bot):
+        return False
+    if (
+        who.bot != config.get("bot_id")
+        or who.user not in ids(config.get("users"))
+        or who.bot == who.user
+    ):
+        return False
+    if who.kind == "private":
+        return not who.group
+    return who.kind == "group" and who.group in ids(config.get("groups"))
+
+
 class Queries:
     def __init__(self, config: dict, path: Path):
-        self.bot = config.get("bot_id")
-        self.users = ids(config.get("users"))
-        self.groups = ids(config.get("groups"))
+        self.config = config
         self.source = config.get("source", "demo")
         self.file = path
 
     def authorized(self, who: Caller) -> bool:
-        if who.platform != "aiocqhttp" or not isinstance(who.bot, str) or not ID.fullmatch(who.bot):
-            return False
-        if who.bot != self.bot or who.user not in self.users or who.bot == who.user:
-            return False
-        if who.kind == "private":
-            return not who.group
-        return who.kind == "group" and who.group in self.groups
+        return authorized(self.config, who)
 
     async def answer(self, who: Caller, message: str) -> str | None:
         if not self.authorized(who):

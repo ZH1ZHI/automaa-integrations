@@ -4,7 +4,7 @@ COMPONENT := custom_components/automaa
 ASTRBOT_PYTHON ?= .lab/venv/bin/python
 LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa automaa_watch
 
-.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook
+.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook notify-demo
 
 core:
 	$(PYTHON) -I -S -B -m unittest discover -s tests -v
@@ -26,8 +26,12 @@ lint:
 astrbot:
 	python3 -I -S -B tools/build_astrbot.py
 
-test-astrbot: astrbot
+notify-demo: astrbot watch
+	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py --notify
+
+test-astrbot: astrbot watch
 	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py
+	$(ASTRBOT_PYTHON) -I -B tests/notify_https.py -v
 
 watch:
 	python3 -I -S -B tools/build_watch.py

@@ -1,6 +1,27 @@
-# AutoMAA 只读查询
+# AutoMAA 查询与提醒
 
-AstrBot 的 OneBot v11 插件，使用 aiocqhttp 适配器。命令通过固定规则处理，不需要模型或 API Key。默认没有授权用户。安装插件不会连接 QQ、配对 Mac 或启动游戏。
+通过 AstrBot 的 aiocqhttp 适配器使用 OneBot v11，在 QQ 查询状态或订阅 [AutoMAA Watch](../docs/webhook.md) 的异常和恢复提醒。插件用固定规则处理命令，不调用模型，不执行游戏任务。**默认没有授权用户，主动提醒关闭。** 升级不会自动订阅已有查询者。
+
+## 先用模拟数据体验
+
+在仓库根目录准备好[离线测试环境](#本地开发)后，运行 `make notify-demo`，或在 macOS 双击 `模拟QQ.command` 手动体验。双击入口会重新打包本地插件和 Watch。两种方式都使用临时数据，不需要真实 QQ 号、密钥或 AutoMAA，也不会启动 NapCat、游戏或监听端口。
+
+在交互式模拟器中逐行输入，默认身份是虚构的授权好友。
+
+```text
+MAA 订阅
+模拟异常
+模拟异常
+模拟恢复
+MAA 订阅状态
+MAA 退订
+模拟异常
+退出
+```
+
+第一次异常应收到「方案 2 · 有 1 步结果未确认」，第二次只显示状态未变。恢复时收到「核对提醒已解除」。退订后没有新消息。`模拟异常` 和 `模拟恢复` 只在本机演示脚本中生效。输入 `群聊`、`访客` 或 `私聊` 切换模拟身份。
+
+## 消息与权限
 
 | 消息 | 授权好友私聊 | 同时授权的群和成员 |
 | --- | --- | --- |
@@ -8,65 +29,58 @@ AstrBot 的 OneBot v11 插件，使用 aiocqhttp 适配器。命令通过固定�
 | `MAA 理智` | 每个方案优先回满的账号、预计理智、回满时间及覆盖数 | 提示使用私聊 |
 | `MAA 上次` | 最新结果、失败数、未确认数、待核对提示 | 提示使用私聊 |
 | `MAA 计划` | 各方案下次定时 | 提示使用私聊 |
+| `MAA 订阅` | 开启自己的私聊提醒，重复订阅不增加副本 | 提示使用私聊 |
+| `MAA 订阅状态` | 查看自己的订阅状态及待发送数量 | 提示使用私聊 |
+| `MAA 退订` 或 `MAA 取消订阅` | 清除自己的订阅和待发消息 | 提示使用私聊 |
 
-支持 `/maa 状态` 等写法，时间为北京时间。未授权的消息、临时私聊、匿名群消息和机器人自己的消息均不回复。匹配到的 MAA 命令不会交给 AstrBot 的默认大模型处理。其他消息沿用原来的处理流程。
+支持 `/maa 状态` 等写法，时间为北京时间。匹配到的 MAA 命令不会交给默认大模型。未授权用户、临时会话、匿名群消息和机器人自己的消息均不回复。群聊无法订阅，也不会收到主动推送。已交给 OneBot 的消息无法通过退订撤回。
 
-## 构建安装包
+## 安装和查询
 
-在整合仓库根目录使用 Python 3.11+ 运行 `python3 -I -S -B tools/build_astrbot.py`，或运行 `make astrbot`。在 AstrBot 插件管理页上传生成的 `dist/astrbot_plugin_automaa.zip`。打包脚本自动加入共享的状态解析模块和演示数据，运行时无需安装 Home Assistant。
+从整合仓库根目录执行 `make astrbot` 或 `python3 -I -S -B tools/build_astrbot.py`。在 AstrBot 插件管理页上传 `dist/astrbot_plugin_automaa.zip`。安装包已包含共享解析、中文消息和签名验证模块，运行时不需要 Home Assistant。
 
-## 本机模拟 QQ
-
-先按照下方「本地开发」一节准备测试环境并打包。在 macOS 上双击 `模拟QQ.command`，或在终端里运行 `./模拟QQ.command`。默认模拟授权好友。依次输入以下内容，每行回车一次。
-
-```text
-MAA 理智
-群聊
-MAA 状态
-MAA 理智
-访客
-MAA 状态
-私聊
-MAA 上次
-退出
-```
-
-私聊可看到虚构账号读数，群聊只应看到总进度或私聊提示，访客应显示「插件没有回复」。启动器只加载本目录的 ZIP 和隔离环境，与安装到 AstrBot 的插件配置相互独立。修改源码后请先重新打包。
-
-## 配置
-
-通过 AstrBot 插件管理页上传插件 ZIP，按实际需要设置以下字段。测试可直接使用下文的离线脚本，无需登录 QQ。
-
-| 字段 | 含义 |
+| 设置 | 含义 |
 | --- | --- |
-| `bot_id` | 接收消息的机器人 QQ 号，必须匹配输入事件 |
-| `users` | 允许查询的发送者 QQ 号列表，每项为数字字符串 |
-| `groups` | 允许查询的群号列表。留空只允许授权私聊 |
-| `source` | `demo` 使用内置虚构数据，`file` 读取本地快照 |
+| `bot_id` | 机器人自己的 QQ 号，必须与收到的事件一致 |
+| `users` | 允许查询及申请订阅的好友 QQ 号列表，每项为数字字符串。单纯加入列表不会推送 |
+| `groups` | 可查询整体状态的群号列表，群成员也须在 `users` 中。默认关闭 |
+| `source` | 仅控制查询数据源。`demo` 使用内置虚构快照，`file` 读取插件数据目录的 `status.json` |
+| `notify_mode` | `off` 默认不监听。`https` 直接接收 HTTPS。`proxy` 仅允许本机代理转发 |
+| `notify_host` | HTTPS 监听 IPv4 地址，默认 `127.0.0.1`。代理模式只接受这个地址 |
+| `notify_port` | 监听端口，默认 `18419`。仅在开启提醒时使用 |
 
-`file` 模式只读 AstrBot 数据目录中的 `plugin_data/astrbot_plugin_automaa/status.json`。文件可以是 AutoMAA v1 的 Runner 输出或带有 `status` 的响应对象。请由独立的数据提供方更新文件，建议先写临时文件再原子替换。本版没有联网配对、后台轮询、群推送或任务控制功能。
+插件数据目录通常为 `data/plugin_data/astrbot_plugin_automaa/`。文件模式支持 Runner 输出或带 `status` 的响应对象。由外部程序定期更新，建议原子替换。读取失败不会切回模拟数据。查询与提醒相互独立。只开启提醒不会自动更新查询用的 `status.json`，请注意查询结果的来源和时间。
 
-回复标明来源。私聊显示快照时间，读数和计划均为生成快照时的值。文件缺失、损坏或版本不兼容时显示不可用。不会自动切换到模拟数据。账号序号只代表当前方案的排列。
+## 可选的实际投递
+
+以下步骤供正式部署使用。只体验离线演示时跳过整节。一个接收端应对应一个可信 Watch 来源。所有订阅者看到同一来源的方案提醒，请只授权可以查看全部提醒的好友。
+
+1. 配置 `bot_id` 和 `users`。在插件数据目录创建 `watch.secret`，写入双方约定的高熵单行密钥，至少 32 字节，文件不超过 1024 字节。建议由密码管理器生成。macOS 或 Linux 下文件权限设为 `0600`。不要把密钥写入聊天消息、仓库或命令行参数。
+2. 选用一种监听方式，保存配置后重载插件。配置错误会关闭接收端，查询仍可用。
+   - `https` 模式在同一目录提供 `watch.crt` 证书链和 `watch.key` 对应的未加密私钥，私钥权限为 `0600`。Watch 需要信任证书且主机名匹配。跨设备部署请使用受保护的私网地址，并限制访问范围。
+   - `proxy` 模式由同机反向代理提供 HTTPS，仅转发 `POST /automaa/events` 到 `http://127.0.0.1:18419/automaa/events`。保留原始请求体、`Content-Type`、`Idempotency-Key`、`X-AutoMAA-Timestamp`、`X-AutoMAA-Signature`。容器中的回环地址属于容器自身。Watch 只连接代理的 HTTPS 地址。
+3. 从授权好友私聊发送 `MAA 订阅`，再用 `MAA 订阅状态` 确认。接收端按订阅时的适配器实例、机器人和好友绑定。切换适配器前先退订再订阅。
+4. 在 Watch 环境中设置 `AUTOMAA_WEBHOOK_URL` 为对应的 HTTPS 地址，例如 `https://alerts.example:18419/automaa/events`，设置 `AUTOMAA_WEBHOOK_SECRET` 为同一密钥。按照 [Watch 投递说明](../docs/webhook.md#开启-https-投递) 为发送端单独指定 `--state-dir` 并启用 `--send`。两台设备需要校准时钟。
+5. 默认接收运行异常、进度恢复、人工核对及其解除、状态源失联、恢复和配对异常。计划与理智提醒分别由 Watch 的 `--schedule-grace-minutes`、`--sanity-lead-minutes` 开启。完整列表见 [13 种事件](../docs/webhook.md#收到哪些事件)。
+
+### 送达、重试和隐私
+
+- 接收路径固定为 `POST /automaa/events`。只接受不超过 64 KiB 的签名 JSON，验签窗口为前后 300 秒。事件不能指定收件人或提供任意 QQ 消息正文。插件仅使用受支持的字段生成纯文本。
+- `202` 表示已持久化接收结果，`204` 表示该 ID 和正文已经处理。无订阅者时同样确认接收，不补发给新订阅者。`401` 表示签名、时间窗或请求头无效，`400` 表示事件数据不符，`409` 表示已使用相同 ID 发送不同内容。接收端暂不可用或容量耗尽时返回 `503`。
+- 私聊按收件人分别排队。OneBot 需返回消息 ID，失败或 8 秒超时会重试，等待从 30 秒逐步增长到 15 分钟。每次发送前核对当前权限和订阅，撤权会清理相应待发项。OneBot 确认不代表用户已读。若消息实际发出但回执丢失，重试可能重复到达。
+- 本机 `notifications.sqlite3` 保存订阅者、机器人和适配器标识、待发提醒文本、事件 ID 和摘要。成功后移除对应待发文本。去重记录和未送达项最多保留 7 天，最多 4096 个事件。正常重载保留队列。停用插件只暂停处理，永久取消请先退订。不要分享数据库或把它随插件一起打包。
 
 ## 本地开发
 
-打包脚本从仓库内的 `custom_components/automaa/` 读取 `automaa_status/__init__.py` 和 `demo.json`。更新共享代码后请重新构建 ZIP。
-
-在项目根目录运行单元测试和打包。
-
-```sh
-python3 -I -S -B -m unittest discover -s tests -v
-python3 -I -B tools/build_astrbot.py
-```
-
-要测试 OneBot 消息处理流程，在项目根目录准备一个独立的 Python 3.12+ 环境。以下命令适用于 macOS 和 Linux。首次安装依赖需要联网，运行测试无需登录 QQ。
+在项目根目录准备隔离的 Python 3.12+ 环境。以下示例使用 Python 3.14。首次安装依赖需要可用的包源。
 
 ```sh
 python3.14 -m venv .lab/venv
-.lab/venv/bin/python -m pip install 'astrbot==4.29.4' 'aiocqhttp==1.4.4' pycryptodome
-.lab/venv/bin/python -I -B tools/onebot_lab.py
+.lab/venv/bin/python -m pip install 'astrbot==4.29.4' 'aiocqhttp==1.4.4' pycryptodome cryptography
+make notify-demo
+make test-astrbot
 ```
 
-在最后一条命令后追加 `--chat` 可手动输入。
+`make test-astrbot` 使用实际打包的 ZIP 和 Watch 程序。测试把 OneBot 反向 WebSocket 的最后一跳替换为两个本地收件箱，并在内存里完成 TLS 握手和 HTTP 解析。没有真实 QQ、网络连接或外部进程调用。正式环境的全局白名单、唤醒规则、限流、证书部署和 NapCat 仍需另行验证。
 
-脚本在临时目录里校验并解包 ZIP，使用 OneBot 适配器转换合成事件，用已注册的过滤器筛选消息。AstrBot 调度器执行插件、回复装饰和回复阶段，脚本把事件发送函数替换为本地收件箱。脚本不启动 WebSocket、NapCat 或 QQ，也不加载原有服务、其他插件、模型或会话数据库。正式环境的全局白名单、唤醒规则、限流及其他插件仍需另行联调。`--pipe` 模式只从标准输入读取一行包含 `bot`、`sender` 字符串的 JSON 和后续逐行的 OneBot 事件，输出 `READY` 和 JSON 回复。此模式固定使用模拟数据，不允许群聊。
+也可在打包后执行 `.lab/venv/bin/python -I -B tools/onebot_lab.py --chat`。原来的 `--pipe` 仅从标准输入读取一行包含 `bot`、`sender` 字符串的 JSON 和后续逐行 OneBot 事件，输出 `READY` 和 JSON 查询回复。此模式固定使用演示数据，不订阅、不监听、不允许群聊。

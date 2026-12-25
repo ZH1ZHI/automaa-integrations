@@ -27,3 +27,8 @@ data/
 .watch.lock
 .watch-*
 state.json
+
+# AstrBot local Watch receiver
+watch.secret
+watch.crt
+notifications.sqlite3*

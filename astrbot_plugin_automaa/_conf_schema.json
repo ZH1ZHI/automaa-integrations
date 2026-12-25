@@ -23,5 +23,24 @@
     "options": ["demo", "file"],
     "hint": "demo 使用内置虚构快照。file 读取 data/plugin_data/astrbot_plugin_automaa/status.json。",
     "default": "demo"
+  },
+  "notify_mode": {
+    "type": "string",
+    "description": "Watch 私聊提醒",
+    "options": ["off", "https", "proxy"],
+    "hint": "默认 off。https 需要 watch.crt 和 watch.key。proxy 只监听本机回环地址，由本地代理提供 HTTPS。两者都需要 watch.secret 和好友私聊订阅。",
+    "default": "off"
+  },
+  "notify_host": {
+    "type": "string",
+    "description": "HTTPS 监听 IPv4 地址",
+    "hint": "默认仅本机。proxy 模式固定为 127.0.0.1。",
+    "default": "127.0.0.1"
+  },
+  "notify_port": {
+    "type": "int",
+    "description": "Watch 接收端口",
+    "hint": "仅开启提醒时使用，路径为 /automaa/events。",
+    "default": 18419
   }
 }

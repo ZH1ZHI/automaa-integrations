@@ -94,7 +94,7 @@ python3 -I -S -B dist/automaa-watch.pyz logout \
 
 ## 开启 HTTPS 投递
 
-接收端需要理解下面的通用事件格式。接 QQ、其他聊天平台或自定义通知服务时，可在接收端把 `type` 和 `data` 转换成相应平台的消息。这个工具不会登录 QQ，也不会自动向已有的 AstrBot 用户发私聊。
+接 QQ 可使用 [AstrBot 0.2.0 的私聊订阅功能](../astrbot_plugin_automaa/README.md#可选的实际投递)，将事件发到插件的 HTTPS 接收地址 `/automaa/events`。该插件要求签名，且只给授权后主动订阅的好友推送。其他平台可以按下文协议处理 `type` 和 `data`。
 
 只有 `watch --send` 会向 Webhook 发请求。请使用独立的状态目录。下面的 macOS zsh 示例在当前终端临时读取地址和密钥，输入时不回显。接收端不支持验签时可省略密钥那一行，并确保环境中未设置 `AUTOMAA_WEBHOOK_SECRET`。
 

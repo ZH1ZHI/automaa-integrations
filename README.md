@@ -1,11 +1,11 @@
 # AutoMAA Integrations
 
-为 [AutoMAA](https://github.com/Rememorio/AutoMAA) 提供第三方只读集成。在 Home Assistant 查看进度，在 AstrBot 里用文字查询，用 AutoMAA Watch 把异常和恢复事件发到 Webhook，也可以直接在 Python 中读取状态。离线演示使用虚构数据，默认不向外发送消息。
+为 [AutoMAA](https://github.com/Rememorio/AutoMAA) 提供第三方只读集成。在 Home Assistant 查看进度，通过 AstrBot 查询状态或订阅私聊提醒，用 AutoMAA Watch 把异常和恢复事件发到 Webhook，也可以直接在 Python 中读取状态。离线演示使用虚构数据，默认不向外发送消息。
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.3.0](custom_components/automaa/) | 演示、本地 JSON、只读 HTTPS 配对 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.1.0](astrbot_plugin_automaa/) | 演示、本地 JSON | [构建插件、配置权限并模拟 QQ 消息](astrbot_plugin_automaa/README.md) |
+| [AstrBot 0.2.0](astrbot_plugin_automaa/) | 演示、本地 JSON、Watch 签名事件 | [模拟私聊、订阅和退订](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | 演示、Runner、JSON、只读 HTTPS 配对 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.4.0](custom_components/automaa/automaa_status/) | JSON 对象、文件、可注入传输的 HTTPS 客户端 | [读取快照](#python-状态库) |
 
@@ -25,6 +25,12 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 第一条命令打印四条聊天预览。第二条生成可上传到 AstrBot 的 `dist/astrbot_plugin_automaa.zip`。最后两条构建并运行独立的事件演示。要体验仪表盘，请继续阅读下方步骤。
 
 **验证范围**　已使用隔离的 AutoMAARunner、模拟记录和本机 HTTPS 代理验证 HA 配对、状态读取、断线恢复和撤权。AstrBot 已通过合成的 OneBot 事件测试。AutoMAA Watch 已用隔离的原版 Runner 和本机 HTTPS 模拟接收端分别验证。详见[联调记录](docs/verification.md)。
+
+## 在本机体验 QQ 主动提醒
+
+按 [AstrBot 本地开发](astrbot_plugin_automaa/README.md#本地开发) 准备隔离环境后运行 `make notify-demo`。也可以在 macOS 双击 `模拟QQ.command`，依次输入 `MAA 订阅`、`模拟异常`、`模拟恢复`、`MAA 退订`。演示使用临时数据和模拟收件箱，不监听网络，也不需要登录 QQ。
+
+正式安装后提醒默认关闭。管理员需先配置签名接收端，指定的好友还要私聊订阅。Webhook 无法指定收件人，群聊只提供原有的状态查询。
 
 ## 无人值守的 Mac
 
@@ -136,7 +142,7 @@ for plan in snapshot.plans.values():
 
 下一次读取同一来源时传入 `previous=snapshot`，以保留待核对状态。已解码的对象用 `project(payload, previous=snapshot)`。无效数据会抛出 `InvalidStatus`。
 
-[共享 HTTPS 客户端](custom_components/automaa/automaa_status/remote.py) 负责请求格式、只读权限检查和状态解析。传输由调用方注入，HA 使用 [独立的适配模块](custom_components/automaa/transport.py)。未来 AstrBot 可提供自己的传输和凭据存储，单独配对设备，避免共享 HA 的凭据。
+[共享 HTTPS 客户端](custom_components/automaa/automaa_status/remote.py) 负责请求格式、只读权限检查和状态解析。传输由调用方注入，HA 使用 [独立的适配模块](custom_components/automaa/transport.py)。AstrBot 的查询读取本地快照，主动提醒由 Watch 独立配对并发送签名事件，无需共享 HA 的凭据。
 
 [聊天预览](examples/astrbot_preview.py) 只负责格式化，默认拒绝查询，授权群聊只显示全局状态。[AstrBot 插件](astrbot_plugin_automaa/main.py) 还会校验接收方、发送者、消息类型和群号。聊天预览使用 UTC，插件显示北京时间。
 

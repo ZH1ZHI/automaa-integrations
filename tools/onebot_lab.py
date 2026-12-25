@@ -59,7 +59,7 @@ def payload(text, *, member=10001, group=None, bot=10000, subtype=None):
     return raw
 
 
-async def run(directory, chat, pipe=False):
+async def run(directory, chat, pipe=False, notify=False):
     import astrbot
 
     logging.disable(logging.INFO)
@@ -88,11 +88,12 @@ async def run(directory, chat, pipe=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.1.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.2.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
     assert cfg["users"] == [] and cfg["groups"] == [] and cfg["bot_id"] == ""
+    assert cfg["notify_mode"] == "off" and cfg["notify_host"] == "127.0.0.1"
     handlers = star_handlers_registry.get_handlers_by_module_name(module.__name__)
     assert len(handlers) == 1 and len(handlers[0].event_filters) == 2
     handler = handlers[0]
@@ -178,9 +179,40 @@ async def run(directory, chat, pipe=False):
     await check(payload("MAA 状态"))
     cfg.update({"bot_id": "10000", "users": ["10001"], "groups": ["10002"]})
     plugin = module.AutoMAA(None, cfg)
-    if chat:
-        await interact(dispatch)
+    await plugin.initialize()
+    assert plugin.receiver is None
+    await check(payload("MAA 订阅"), "尚未开启")
+    await check(payload("MAA 订阅", member=10003))
+    await plugin.terminate()
+
+    async def use_notifications(interactive=False):
+        nonlocal plugin
+        sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "dist/automaa-watch.pyz")]
+        from notify_lab import preview
+
+        def install(current):
+            nonlocal plugin
+            plugin = current
+
+        await preview(
+            module,
+            cfg,
+            adapter,
+            directory,
+            folder,
+            install,
+            dispatch,
+            check,
+            payload,
+            interact if interactive else None,
+            extended=not (notify or chat),
+        )
+        assert not ATTEMPTS, ATTEMPTS
+
+    if notify or chat:
+        await use_notifications(chat)
         return
+    plugin = module.AutoMAA(None, cfg)
     for text, expected in [
         ("MAA 状态", "40%"),
         ("MAA 理智", "130/135"),
@@ -218,14 +250,17 @@ async def run(directory, chat, pipe=False):
     text = await check(payload("MAA 理智"), "本地快照")
     assert "模拟" not in text and "130/135" in text
     assert not ATTEMPTS, ATTEMPTS
+    await use_notifications()
     print(f"\n通过 {count} 条合成 OneBot 事件。消息处理期间无联网或外部进程调用。")
 
 
-async def interact(dispatch):
+async def interact(dispatch, simulate):
     modes = {"私聊": {}, "群聊": {"group": 10002}, "访客": {"member": 10003}}
     mode = "私聊"
     print("\nAutoMAA 离线模拟 QQ · 仅使用虚构快照")
     print("可输入  MAA 状态  /  MAA 理智  /  MAA 上次  /  MAA 计划")
+    print("私聊输入 MAA 订阅、MAA 订阅状态 或 MAA 退订。")
+    print("输入 模拟异常 或 模拟恢复 产生本地测试事件。")
     print("输入 私聊、群聊、访客 切换场景，输入 退出 结束。\n")
     while True:
         try:
@@ -237,6 +272,8 @@ async def interact(dispatch):
             return
         if text in modes:
             mode = text
+        elif text in ("模拟异常", "模拟恢复"):
+            await simulate(text)
         elif text:
             _, result = await dispatch(payload(text, **modes[mode]))
             print(result or "（插件没有回复）")
@@ -245,6 +282,11 @@ async def interact(dispatch):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--notify",
+        action="store_true",
+        help="Replay signed Watch events to an offline OneBot inbox",
+    )
     modes.add_argument("--chat", action="store_true", help="Run an offline chat loop")
     modes.add_argument(
         "--pipe",
@@ -271,6 +313,6 @@ if __name__ == "__main__":
         try:
             (root / "data/plugins").mkdir(parents=True)
             sys.addaudithook(offline)
-            asyncio.run(run(root, args.chat, args.pipe))
+            asyncio.run(run(root, args.chat, args.pipe, args.notify))
         finally:
             os.chdir(old)

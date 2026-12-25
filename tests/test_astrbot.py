@@ -32,6 +32,10 @@ class PackageTests(unittest.TestCase):
             files = {
                 "main.py",
                 "queries.py",
+                "notifications.py",
+                "receiver.py",
+                "verify_webhook.py",
+                "messages.py",
                 "metadata.yaml",
                 "_conf_schema.json",
                 "README.md",
@@ -39,6 +43,13 @@ class PackageTests(unittest.TestCase):
                 "automaa_status/__init__.py",
             }
             self.assertCountEqual(archive.namelist(), [f"{NAME}/{file}" for file in files])
+            for file, source in (
+                ("verify_webhook.py", "examples"),
+                ("messages.py", "automaa_watch"),
+            ):
+                self.assertEqual(
+                    archive.read(f"{NAME}/{file}"), (ROOT / source / file).read_bytes()
+                )
             for path in ("automaa_status/__init__.py", "demo.json"):
                 self.assertEqual(archive.read(f"{NAME}/{path}"), (COMPONENT / path).read_bytes())
 
