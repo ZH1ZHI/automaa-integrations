@@ -53,3 +53,14 @@ preview:
 
 preview-stop:
 	$(PYTHON) -I lab/manage.py stop
+
+# Explicit opt-in only. These targets manage the isolated macOS simulator.
+.PHONY: resident-install resident-start resident-stop resident-status resident-check resident-soak
+resident-install: astrbot watch
+	$(ASTRBOT_PYTHON) -I -B lab/resident/resident.py install
+
+resident-start resident-stop resident-status resident-check:
+	python3 -I -S -B lab/resident/resident.py $(patsubst resident-%,%,$@)
+
+resident-soak:
+	"$(HOME)/Library/Application Support/AutoMAA-Local-Lab/venv/bin/python" -I -B -u lab/resident/soak.py --run

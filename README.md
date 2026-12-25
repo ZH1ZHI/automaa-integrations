@@ -32,6 +32,8 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 
 正式安装后提醒默认关闭。管理员需先配置签名接收端，指定的好友还要私聊订阅。Webhook 无法指定收件人，群聊只提供原有的状态查询。
 
+需要观察断线重试和进程恢复时，可单独安装 [macOS 常驻模拟环境](lab/resident/README.md)。它运行真实的 AstrBot 核心、插件和 Watch，两个外部端点均由本机模拟。运行 `make resident-status` 查看状态，`make resident-stop` 停用常驻服务。
+
 ## 无人值守的 Mac
 
 - 和 AutoMAA 在同一台 Mac 上时，Watch 可直接调用指定的 `AutoMAARunner --status`。如果还要发现整机离线，在另一台常在线设备上运行 Watch，使用独立的只读 HTTPS 配对。
