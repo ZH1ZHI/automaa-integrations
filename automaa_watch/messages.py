@@ -1,0 +1,47 @@
+"""Readable summaries built only from the public event envelope."""
+
+from datetime import datetime
+from math import ceil
+
+LABELS = {
+    "plan.review_required": "请在 Mac 上核对作战结果",
+    "plan.review_cleared": "核对提醒已解除",
+    "run.failed": "本次运行失败",
+    "run.partial": "本次运行仅部分完成，请检查结果",
+    "run.interrupted": "运行中断，缺少结束记录",
+    "run.stale": "连续两次观察到进度停滞",
+    "run.progress_resumed": "进度已恢复更新",
+    "source.auth_required": "只读授权失效或权限不符，请检查配对",
+    "source.recovered": "已恢复读取状态",
+    "schedule.unobserved": "已过宽限期，尚未观察到本次运行",
+    "schedule.observed": "已观察到该方案开始运行",
+}
+
+
+def summary(message: dict) -> str:
+    kind = message["type"]
+    data = message["data"]
+    if kind == "plan.review_required" and data.get("unconfirmed_steps"):
+        return f"有 {data['unconfirmed_steps']} 步结果未确认，请在 Mac 上核对"
+    if kind == "run.failed" and data.get("failed_steps"):
+        return f"本次运行有 {data['failed_steps']} 步失败"
+    if kind == "source.unavailable":
+        reason = {
+            "invalid": "无法读取有效状态",
+            "stale": "状态时间异常或过期",
+            "unavailable": "无法连接状态源",
+        }[data["reason"]]
+        return f"连续 {data['failures']} 次{reason}"
+    if kind == "sanity.near_full":
+        full = datetime.fromisoformat(data["full_at"])
+        now = datetime.fromisoformat(message["time"])
+        minutes = ceil((full - now).total_seconds() / 60)
+        when = f"预计 {minutes} 分钟后回满理智" if minutes > 0 else "理智预计已满"
+        return f"{when}，有读数的账号 {data['covered']}/{data['total']}"
+    return LABELS[kind]
+
+
+def format_event(message: dict) -> str:
+    stamp = datetime.fromisoformat(message["time"])
+    label = f"方案 {message['data']['plan']}" if "plan" in message["data"] else "AutoMAA"
+    return f"{stamp:%Y-%m-%d %H:%M:%S} UTC  {label}  {summary(message)}"

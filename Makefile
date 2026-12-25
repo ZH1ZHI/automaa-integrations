@@ -2,9 +2,9 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 COMPONENT := custom_components/automaa
 ASTRBOT_PYTHON ?= .lab/venv/bin/python
-LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa
+LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa automaa_watch
 
-.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot
+.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook
 
 core:
 	$(PYTHON) -I -S -B -m unittest discover -s tests -v
@@ -29,7 +29,16 @@ astrbot:
 test-astrbot: astrbot
 	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py
 
-dist: lint test astrbot
+watch:
+	python3 -I -S -B tools/build_watch.py
+
+watch-demo: watch
+	python3 -I -S -B dist/automaa-watch.pyz demo
+
+test-webhook: watch
+	$(PYTHON) -I -B tests/webhook_loopback.py -v
+
+dist: lint test astrbot watch
 	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
 	$(PYTHON) -I -S -B tests/wheel_offline.py
 	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js

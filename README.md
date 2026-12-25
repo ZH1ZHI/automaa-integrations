@@ -1,14 +1,15 @@
 # AutoMAA Integrations
 
-为 [AutoMAA](https://github.com/Rememorio/AutoMAA) 提供第三方只读集成。在 Home Assistant 查看进度和提醒，在 AstrBot 里用文字查询，也可以直接在 Python 中读取状态。所有示例使用虚构数据，默认关闭远程访问和 QQ 查询权限。
+为 [AutoMAA](https://github.com/Rememorio/AutoMAA) 提供第三方只读集成。在 Home Assistant 查看进度，在 AstrBot 里用文字查询，用 AutoMAA Watch 把异常和恢复事件发到 Webhook，也可以直接在 Python 中读取状态。离线演示使用虚构数据，默认不向外发送消息。
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.3.0](custom_components/automaa/) | 演示、本地 JSON、只读 HTTPS 配对 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
 | [AstrBot 0.1.0](astrbot_plugin_automaa/) | 演示、本地 JSON | [构建插件、配置权限并模拟 QQ 消息](astrbot_plugin_automaa/README.md) |
-| [Python 状态库 0.3.0](custom_components/automaa/automaa_status/) | JSON 对象、文件、可注入传输的 HTTPS 客户端 | [读取快照](#python-状态库) |
+| [AutoMAA Watch](automaa_watch/) | 演示、Runner、JSON、只读 HTTPS 配对 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
+| [Python 状态库 0.4.0](custom_components/automaa/automaa_status/) | JSON 对象、文件、可注入传输的 HTTPS 客户端 | [读取快照](#python-状态库) |
 
-两个集成分别安装，使用同一份状态解析代码和示例快照。它们不共享登录凭据，均不执行游戏任务。仓库包含多个项目，安装时请使用对应的构建产物。
+各集成分别安装，使用同一份状态解析代码和示例快照。它们不共享登录凭据，均不执行游戏任务。仓库包含多个项目，安装时请使用对应的构建产物。
 
 ## 快速体验
 
@@ -17,11 +18,19 @@
 ```sh
 python3 -I -S -B examples/astrbot_preview.py
 python3 -I -S -B tools/build_astrbot.py
+python3 -I -S -B tools/build_watch.py
+python3 -I -S -B dist/automaa-watch.pyz demo
 ```
 
-第一条命令打印四条聊天预览。第二条生成可上传到 AstrBot 的 `dist/astrbot_plugin_automaa.zip`。要体验仪表盘，请继续阅读下方步骤。
+第一条命令打印四条聊天预览。第二条生成可上传到 AstrBot 的 `dist/astrbot_plugin_automaa.zip`。最后两条构建并运行独立的事件演示。要体验仪表盘，请继续阅读下方步骤。
 
-**验证范围**　已使用隔离的 AutoMAARunner、模拟记录和本机 HTTPS 代理验证 HA 配对、状态读取、断线恢复和撤权。AstrBot 已通过合成的 OneBot 事件测试。详见[联调记录](docs/verification.md)。
+**验证范围**　已使用隔离的 AutoMAARunner、模拟记录和本机 HTTPS 代理验证 HA 配对、状态读取、断线恢复和撤权。AstrBot 已通过合成的 OneBot 事件测试。AutoMAA Watch 已用隔离的原版 Runner 和本机 HTTPS 模拟接收端分别验证。详见[联调记录](docs/verification.md)。
+
+## 无人值守的 Mac
+
+- 和 AutoMAA 在同一台 Mac 上时，Watch 可直接调用指定的 `AutoMAARunner --status`。如果还要发现整机离线，在另一台常在线设备上运行 Watch，使用独立的只读 HTTPS 配对。
+- 默认关注运行失败、中断、部分完成、进度停滞、人工核对、失联和恢复。可选开启计划未观察到开跑和理智回满预警。按运行和方案分别去重，避免续跑时重复提醒。
+- `make watch-demo` 在终端预览中文提醒。实际监控默认输出逐行 JSON。只有显式加 `--send` 并配置接收端才开始投递。详见[使用指南](docs/webhook.md)和[接收端验签示例](examples/verify_webhook.py)。
 
 ## 在浏览器里看模拟仪表盘
 
@@ -47,7 +56,7 @@ make test
 
 `make test` 先运行共享模块、聊天示例和卡片的测试，再在临时目录加载 Home Assistant Core。后者走真实的配置流程、实体注册、刷新、卸载与重载，拦截 Python 的网络连接、地址解析和端口绑定。测试不会修改现有 HA 配置。
 
-可选的 `make test-https` 会用临时证书在 `127.0.0.1` 上开一个随机端口，测试验证证书、配对、读取、拒绝重定向和超大响应、撤销本次配对。测试进程只信任本次生成的服务端证书，结束后删除临时文件。此项单独运行，不属于 `make test` 或 `make dist`。
+可选的 `make test-https` 会用临时证书在 `127.0.0.1` 上开一个随机端口，测试验证证书、配对、读取、拒绝重定向和超大响应、撤销本次配对。测试进程只信任本次生成的服务端证书，结束后删除临时文件。`make test-webhook` 使用两个本机 HTTPS 服务测试实际打包的监控程序。这两项单独运行，不属于 `make test` 或 `make dist`。
 
 在另一台机器上重新准备开发环境时，先用 Python 3.14.2 或更高的 3.14 版本创建虚拟环境。第一次安装依赖需要可用的包源。当前验证环境为 macOS、Python 3.14.7 和 Home Assistant Core 2026.12.3。
 
@@ -57,7 +66,7 @@ python3.14 -m venv .venv
 make dist
 ```
 
-`make dist` 需要 make、zip 和 Node.js 22.12+（仅开发和测试需要 Node.js）。它会运行静态检查、测试和离线打包，并验证 HA 压缩包、AstrBot 插件文件与独立 wheel。构建产物放在 `dist/`，不纳入 Git。
+`make dist` 需要 make、zip 和 Node.js 22.12+（仅开发和测试需要 Node.js）。它会运行静态检查、测试和离线打包，并验证 HA 压缩包、AstrBot 插件文件、Watch 独立程序与 Python wheel。构建产物放在 `dist/`，不纳入 Git。
 
 ## 在 Home Assistant 中查看
 
@@ -113,7 +122,7 @@ source: auto
 
 ## Python 状态库
 
-[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.3.0-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库，可以单独解析对象或文件。
+[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.4.0-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库，可以单独解析对象或文件。0.4.0 的快照新增当前运行 `active`、最近记录 `history` 和是否具有完整关联字段的 `history_complete`。这些记录供本地去重，不能直接作为通知正文。
 
 ```python
 from pathlib import Path

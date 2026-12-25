@@ -1,0 +1,272 @@
+"""Convert v1 observations into changes. This module performs no I/O."""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from automaa_status import Plan, Run, Snapshot
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: str
+    data: dict[str, int | bool | str | None]
+
+
+@dataclass(frozen=True)
+class Policy:
+    failure_threshold: int = 3
+    max_age_seconds: int = 300
+    schedule_grace: int | None = None  # seconds, optional
+    sanity_lead: int | None = None
+
+    def __post_init__(self):
+        if self.max_age_seconds < 1 or self.failure_threshold < 1:
+            raise ValueError("Expected positive polling thresholds")
+        for seconds in (self.schedule_grace, self.sanity_lead):
+            if seconds is not None and seconds < 1:
+                raise ValueError("Expected positive optional thresholds")
+
+
+DEFAULT_POLICY = Policy()
+
+
+@dataclass
+class PlanState:
+    last_result: str | None = None
+    unconfirmed: bool = False
+    review: bool = False
+    due: float | None = None
+    overdue: bool = False
+    near_full: bool = False
+
+
+@dataclass
+class State:
+    last_generated: float | None = None
+    failures: int = 0
+    incident: str | None = None
+    seen: list[str] = field(default_factory=list)
+    stale_id: str | None = None
+    stale_count: int = 0
+    plans: dict[str, PlanState] = field(default_factory=dict)
+
+
+def _problem(run: Run) -> str | None:
+    if run.outcome == "failed" or run.failed:
+        return "run.failed"
+    if run.outcome == "interrupted":
+        return "run.interrupted"
+    if run.outcome == "partial" and not run.unconfirmed:
+        return "run.partial"
+    return None
+
+
+def _review_steps(snapshot: Snapshot, key: str, memory: PlanState, seen: set[str]) -> int | None:
+    """v1 timestamps have second precision. Ties may reorder between Runner invocations."""
+    runs = [run for run in snapshot.history if run.plan_id == key]
+    if not runs or not snapshot.history_complete:
+        return snapshot.plans[key].unconfirmed
+    latest = max((run.started_at, run.updated_at) for run in runs)
+    tied = [run for run in runs if (run.started_at, run.updated_at) == latest]
+    fresh = [run for run in tied if run.id not in seen]
+    previous = [run for run in tied if run.id == memory.last_result]
+    # A single new ID at the same time is stronger evidence than the array order.
+    # If the first observation is ambiguous, prefer a pending count over an all-clear.
+    choices = fresh or previous or tied
+
+    def priority(run: Run) -> tuple[int, str]:
+        count = run.unconfirmed
+        return (count + 1 if count else int(count is None), run.id)
+
+    selected = max(choices, key=priority)
+    memory.last_result = selected.id
+    return selected.unconfirmed
+
+
+class Monitor:
+    """One instance per status source. Identity is never based on display order."""
+
+    def __init__(self, policy: Policy = DEFAULT_POLICY, state: State | None = None):
+        self.policy = policy
+        self.state = state or State()
+
+    def observe(
+        self, snapshot: Snapshot | None, now: datetime, *, error: str = "unavailable"
+    ) -> list[Event]:
+        if snapshot is None:
+            return self._failure(error)
+        state = self.state
+        stamp = snapshot.generated.timestamp()
+        age = (now - snapshot.generated).total_seconds()
+        if not -60 <= age <= self.policy.max_age_seconds or (
+            state.last_generated is not None and stamp < state.last_generated
+        ):
+            return self._failure("stale")
+
+        events = []
+        gap = bool(state.failures) or (
+            state.last_generated is not None
+            and stamp - state.last_generated > self.policy.max_age_seconds
+        )
+        if state.incident:
+            events.append(Event("source.recovered", {"reason": state.incident}))
+        state.incident = None
+        state.failures = 0
+        seen = set(state.seen)
+        events.extend(self._results(snapshot))
+        if (gap or snapshot.active is None) and state.stale_count == 1:
+            state.stale_count = 0
+            state.stale_id = None
+        events.extend(self._progress(snapshot))
+        current = {}
+        for key, plan in snapshot.plans.items():
+            memory = state.plans.get(key, PlanState())
+            steps = _review_steps(snapshot, key, memory, seen)
+            if steps is not None:
+                memory.unconfirmed = steps > 0
+            review = memory.unconfirmed or plan.needs_review
+            if review != memory.review:
+                kind = "plan.review_required" if review else "plan.review_cleared"
+                events.append(
+                    Event(
+                        kind,
+                        {
+                            "plan": plan.number,
+                            "needs_review": plan.needs_review,
+                            "unconfirmed_steps": steps,
+                        },
+                    )
+                )
+            memory.review = review
+            if self.policy.schedule_grace is not None:
+                events.extend(self._schedule(snapshot, key, memory, gap))
+            else:
+                memory.due, memory.overdue = None, False
+            if self.policy.sanity_lead is None:
+                memory.near_full = False
+            elif snapshot.active_plan != key:
+                events.extend(self._sanity(snapshot.generated, plan, memory))
+            current[key] = memory
+        state.plans = current
+        state.last_generated = stamp
+        return events
+
+    def _failure(self, reason: str) -> list[Event]:
+        state = self.state
+        state.failures = min(self.policy.failure_threshold, state.failures + 1)
+        if reason == "auth" and state.incident != "auth":
+            state.incident = "auth"
+            return [Event("source.auth_required", {})]
+        if state.incident or state.failures < self.policy.failure_threshold:
+            return []
+        state.incident = reason if reason in ("stale", "invalid") else "unavailable"
+        return [Event("source.unavailable", {"reason": state.incident, "failures": state.failures})]
+
+    def _results(self, snapshot: Snapshot) -> list[Event]:
+        # v1 publishes the most recent 20 runs, newest first. Establish a baseline
+        # before announcing any completions. Never replay old results on start.
+        events = []
+        state = self.state
+        for run in reversed(snapshot.history):
+            if run.id in state.seen:
+                continue
+            state.seen.append(run.id)
+            if state.last_generated is None or run.plan_id not in snapshot.plans:
+                continue
+            if run.updated_at.timestamp() < state.last_generated:
+                continue
+            if kind := _problem(run):
+                plan = snapshot.plans[run.plan_id]
+                events.append(Event(kind, {"plan": plan.number, "failed_steps": run.failed}))
+        state.seen = state.seen[-40:]
+        return events
+
+    def _progress(self, snapshot: Snapshot) -> list[Event]:
+        state = self.state
+        run = snapshot.active
+        if run is None and snapshot.state != "idle":
+            return []  # An occupied lock without details is not a recovery.
+        if run is None or run.id != state.stale_id:
+            state.stale_count = 0
+            state.stale_id = None
+        if run is None or run.plan_id not in snapshot.plans:
+            return []
+        number = snapshot.plans[run.plan_id].number
+        if snapshot.stale:
+            if state.last_generated == snapshot.generated.timestamp():
+                return []
+            state.stale_id = run.id
+            state.stale_count += 1
+            if state.stale_count == 2:
+                return [Event("run.stale", {"plan": number})]
+        else:
+            alerted = state.stale_count >= 2
+            state.stale_count = 0
+            state.stale_id = None
+            if alerted:
+                return [Event("run.progress_resumed", {"plan": number})]
+        return []
+
+    def _schedule(self, snapshot: Snapshot, key: str, memory: PlanState, gap: bool) -> list[Event]:
+        """Look for *any* observed start. v1 cannot distinguish scheduled from manual runs."""
+        now = snapshot.generated.timestamp()
+        plan = snapshot.plans[key]
+        upcoming = plan.next_run.timestamp() if plan.next_run else None
+        future = upcoming if upcoming is not None and upcoming > now else None
+        due = memory.due
+        if due is None or now < due:
+            memory.due = future
+            return []
+
+        data = {
+            "plan": plan.number,
+            "scheduled_at": datetime.fromtimestamp(due, timezone.utc).isoformat(),
+        }
+        runs = snapshot.history + ((snapshot.active,) if snapshot.active else ())
+        if any(r.plan_id == key and due <= r.started_at.timestamp() <= now for r in runs):
+            recovered = memory.overdue
+            memory.due, memory.overdue = future, False
+            return [Event("schedule.observed", data)] if recovered else []
+
+        truncated = (
+            len(snapshot.history) >= 20 and snapshot.history[-1].started_at.timestamp() > due
+        )
+        if gap or truncated or not snapshot.history_complete or upcoming is None:
+            # We lack enough evidence, or the schedule was cancelled. Do not infer a failure.
+            memory.due, memory.overdue = future, False
+            return []
+        if (
+            not memory.overdue
+            and snapshot.state == "idle"
+            and now >= due + self.policy.schedule_grace
+        ):
+            memory.overdue = True
+            return [Event("schedule.unobserved", data)]
+        return []
+
+    def _sanity(self, now: datetime, plan: Plan, memory: PlanState) -> list[Event]:
+        reading = plan.reading
+        if (
+            not reading
+            or not reading.full_at
+            or not 0 <= (now - reading.observed_at).total_seconds() < 86400
+        ):
+            return []
+        risk = (reading.full_at - now).total_seconds() <= self.policy.sanity_lead and (
+            plan.next_run is None or reading.full_at < plan.next_run
+        )
+        notify = risk and not memory.near_full
+        memory.near_full = risk
+        if not notify:
+            return []
+        return [
+            Event(
+                "sanity.near_full",
+                {
+                    "plan": plan.number,
+                    "full_at": reading.full_at.isoformat(),
+                    "covered": plan.covered,
+                    "total": plan.accounts,
+                },
+            )
+        ]

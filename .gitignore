@@ -20,3 +20,10 @@ webui.json
 qrcode.png
 status.json
 data/
+
+# AutoMAA Watch private session and local checkpoint
+.automaa-watch/
+*.session.json
+.watch.lock
+.watch-*
+state.json

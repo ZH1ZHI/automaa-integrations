@@ -1,0 +1,141 @@
+# AutoMAA Watch
+
+AutoMAA Watch 在前台读取 [AutoMAA v1 状态](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/development/remote-status.md)，发现变化时输出中文、逐行 JSON 或向一个 HTTPS 地址投递事件。它独立于 Home Assistant 和 AstrBot，只用 Python 标准库。在 macOS 上开发和验证，文件锁依赖 POSIX。
+
+如果要发现家里 Mac 断电或休眠，**把监控进程放在另一台常在线设备上，用只读 HTTPS 配对**。同机运行时，整台 Mac 离线也会让监控一起停下。投递端自身无法上网时，消息会留在本机，恢复后才能送到。
+
+## 先离线看效果
+
+在仓库根目录使用 Python 3.11 或更新版本。只有第一条命令需要源码。也可用 `make watch-demo` 完成构建和中文预览。
+
+```sh
+python3 -I -S -B tools/build_watch.py
+python3 -I -S -B dist/automaa-watch.pyz demo
+python3 -I -S -B dist/automaa-watch.pyz demo --json
+```
+
+演示把 12 次模拟轮询压缩成 8 条变化。它不读用户配置、不配对、不启动程序，也不使用任何 Webhook 环境变量。下面是其中 3 条。
+
+```text
+2026-05-28 20:26:40 UTC  方案 2  有 1 步结果未确认，请在 Mac 上核对
+2026-05-28 20:28:40 UTC  方案 2  核对提醒已解除
+2026-05-28 20:29:40 UTC  方案 1  本次运行有 1 步失败
+```
+
+## 选择一种读取方式
+
+下方的 `watch` 命令会实际读取指定的数据源。默认每轮结束后等待 60 秒，按 Ctrl+C 退出，不安装后台服务。先用 `--once --text` 检查一次。返回 0 且没有输出，表示当前没有新的提醒。去掉 `--once` 持续观察，去掉 `--text` 改为每行一个 JSON 对象。`--text` 和 `--send` 互斥。
+
+### 和 AutoMAA 在同一台 Mac
+
+填入自己信任的 AutoMAARunner 可执行文件的绝对路径。路径取决于安装位置。
+
+```sh
+python3 -I -S -B dist/automaa-watch.pyz watch \
+  --runner "/Applications/AutoMAA.app/Contents/MacOS/AutoMAARunner" \
+  --state-dir "$HOME/.automaa-watch/local" --once --text
+```
+
+只执行指定程序的 `--status`。默认由 Runner 读取当前用户的 AutoMAA 数据。隔离测试时补上 `--data-directory "/绝对路径/模拟数据"`，只可用于 `--runner`。不经 shell 拼接命令，执行超时为 10 秒，不传递 Webhook 地址和密钥。监控不执行游戏任务。
+
+### 已有程序持续导出 JSON
+
+```sh
+python3 -I -S -B dist/automaa-watch.pyz watch \
+  --file "/绝对路径/status.json" --state-dir "$HOME/.automaa-watch/file" --text
+```
+
+支持 Runner 输出或含 `status` 字段的响应，单次上限 2,000,000 字节。建议导出程序先写临时文件再原子替换。时间固定的旧文件会过期，体验功能请用 `demo`。
+
+### 从另一台设备读取 Mac
+
+先在 Mac 开启远程访问，使用监控程序所在设备的 Python 信任、主机名匹配的 HTTPS 证书。在 AutoMAA 生成**只读**配对码，保持配对窗口打开。把示例地址换成实际地址。
+
+```sh
+python3 -I -S -B dist/automaa-watch.pyz pair \
+  --origin https://mac.example:62480 \
+  --session "$HOME/.automaa-watch/mac.session.json"
+
+python3 -I -S -B dist/automaa-watch.pyz watch \
+  --session "$HOME/.automaa-watch/mac.session.json" \
+  --state-dir "$HOME/.automaa-watch/remote" --text
+```
+
+配对码在提示时输入，或用 `--code-stdin` 从可信的标准输入读取一行。工具在 AutoMAA 中显示为 `AutoMAA Webhook`。新配对如果带控制权限，工具会尝试撤销它并拒绝保存。只使用配对、状态、退出三个接口，不共享 HA 的会话。不要将链接、配对码或 Cookie 放到 Git 中。
+
+撤权前先停止监控。运行下列命令撤销指定的独立配对，成功或会话已失效后移除本地文件。网络不可达时保留文件，必要时在 Mac 手动撤销。重新配对后重启监控，同一来源和目的地可继续使用原状态目录。
+
+```sh
+python3 -I -S -B dist/automaa-watch.pyz logout \
+  --session "$HOME/.automaa-watch/mac.session.json"
+```
+
+## 收到哪些事件
+
+第一次读取会记录已有运行，避免补发旧失败。仍需要人工核对的方案和已开启的理智预警会立即判断。去重使用本地运行和方案 UUID。对外的 `plan` 是事件发生时的显示序号，重新排序后可能变化，不能用作长期标识。
+
+| 事件类型 | 触发条件 |
+| --- | --- |
+| `run.failed` | 新运行明确失败或 `failedSteps` 大于 0。`failed_steps` 可能为空 |
+| `run.interrupted` | 新运行中断，缺少结束记录 |
+| `run.partial` | 仅部分完成，未给出正数失败或未确认计数。不会将它算作确定的作战失败 |
+| `run.stale` / `run.progress_resumed` | 同一运行在两份不同时间的连续快照中均标为停滞。只有同一运行恢复更新才报恢复 |
+| `plan.review_required` / `plan.review_cleared` | `needsReview` 为真或存在未确认步骤。续跑不重复提醒，缺失汇总保留已知未确认状态，明确清零且无人工核对标记后解除 |
+| `source.unavailable` / `source.recovered` | 默认连续 3 次无法读取、数据无效或过期才报警。重新得到有效快照时恢复 |
+| `source.auth_required` | 会话被撤销、被拒绝或权限不合要求时立即提醒。恢复也使用 `source.recovered` |
+| `schedule.unobserved` / `schedule.observed` | 可选。提前记住的开跑时间已过宽限期，空闲且找不到运行证据时提醒。后续观察到运行再通知 |
+| `sanity.near_full` | 可选。方案内最早的有效回满时间进入预警范围，且早于下次运行或未安排运行。按方案合并，附带有读数的账号数和总数 |
+
+- `--interval 60`、`--max-age 300` 单位均为秒。超过最大快照年龄、时间倒退或未来超过 60 秒视为不可用。`--failure-threshold 3` 指连续失败次数。单次读取失败会使 `--once` 返回非零，事件仍遵循阈值。
+- `--schedule-grace-minutes 15` 开启计划提醒。v1 只提供最近 20 次历史，且无法区分手动与定时开跑。忙碌时暂缓判断，监控中断、排程取消或记录不足时跳过。提醒只表示在观察窗口内没有看到该方案启动。它不证明任务一定漏跑，也不会补跑。
+- `--sanity-lead-minutes 30` 开启预计回满提醒。当前正在执行的方案、缺失读数、未来读数和超过 24 小时的读数都跳过。理智是按自然恢复速度估计的，不能代表手机端最新消耗。
+- 多个运行同秒开始、同秒结束时，监控优先采用新出现的运行 ID，之后记住该次选择。首次遇到冲突且无法区分先后时，保留未确认提醒。只有摘要的旧数据仍可提供方案计数，不能可靠识别每一次运行。
+- 上游只保留有限历史。长时间离线或两次读取间出现过多运行时，已经移出历史的结果无法补回。
+
+## 开启 HTTPS 投递
+
+接收端需要理解下面的通用事件格式。接 QQ、其他聊天平台或自定义通知服务时，可在接收端把 `type` 和 `data` 转换成相应平台的消息。这个工具不会登录 QQ，也不会自动向已有的 AstrBot 用户发私聊。
+
+只有 `watch --send` 会向 Webhook 发请求。请使用独立的状态目录。下面的 macOS zsh 示例在当前终端临时读取地址和密钥，输入时不回显。接收端不支持验签时可省略密钥那一行，并确保环境中未设置 `AUTOMAA_WEBHOOK_SECRET`。
+
+```zsh
+read -rs 'AUTOMAA_WEBHOOK_URL?Webhook HTTPS 地址 ' && export AUTOMAA_WEBHOOK_URL
+read -rs 'AUTOMAA_WEBHOOK_SECRET?双方约定的签名密钥 ' && export AUTOMAA_WEBHOOK_SECRET
+
+python3 -I -S -B dist/automaa-watch.pyz watch \
+  --session "$HOME/.automaa-watch/mac.session.json" \
+  --state-dir "$HOME/.automaa-watch/delivery" \
+  --schedule-grace-minutes 15 --sanity-lead-minutes 30 --send
+
+unset AUTOMAA_WEBHOOK_URL AUTOMAA_WEBHOOK_SECRET
+```
+
+也可以把上例的 `--session` 换为 `--file` 或 `--runner`。地址仅支持 HTTPS 域名或 IPv4、可选端口、路径和查询串。拒绝用户信息、片段、未编码的非 ASCII 字符和重定向。两个 HTTPS 连接互相独立，不转发 Cookie、配对码、方案名、运行 UUID、原始日志、截图或账号标识。
+
+### 接收协议
+
+每次 POST 一个 JSON 对象。`time` 为监控观察到变化的 UTC 时间，重试不变。示例为便于阅读进行了缩进。
+
+```json
+{
+  "version": 1,
+  "id": "a792d431-c620-4cb6-90e0-9ad8785348c4",
+  "time": "2026-05-28T20:26:40+00:00",
+  "type": "plan.review_required",
+  "data": {"plan": 2, "needs_review": true, "unconfirmed_steps": 1}
+}
+```
+
+- `Content-Type` 为 `application/json`。`Idempotency-Key` 等于正文的 `id`。接收端应持久化已处理的 ID，对重复 ID 直接返回 2xx。
+- 配置签名时，`X-AutoMAA-Timestamp` 为本次尝试的 Unix 秒数。`X-AutoMAA-Signature` 是 `sha256=` 加小写十六进制 HMAC-SHA256。密钥用 UTF-8 编码，签名输入依次为时间戳 ASCII 字节、一个英文句点和**未经重新序列化的原始请求体**。
+- 可复用 [Python 验签示例](../examples/verify_webhook.py)。示例校验时间窗为前后 300 秒，校验签名及事件 ID。接入 HTTP 框架时应拒绝重复的签名、时间戳或幂等请求头，并将三个请求头按示例名称传入。验签通过后仍需按事件 ID 去重。
+
+### 重试和本地文件
+
+- 本地输出未指定 `--state-dir` 时仅在当前进程去重。多次启动 `--once` 需要相同的状态目录才能累计失败次数和跟踪变化。`--send` 必须指定该目录。
+- 每个目录同时只允许一个进程使用。使用专用目录，权限 `0700`，文件 `0600`。会话文件含地址和凭据，须妥善保存。`state.json` 含本地关联 UUID、时间、计数、目的地与来源的摘要及待发事件。它不含 Webhook 网址、密钥或 AutoMAA 会话令牌。
+- 先原子保存事件，再按先进先出的顺序投递。2xx 确认后移出队列。连接出错、408、425、429 和 5xx 会在之后的轮询重试，最短等待从 30 秒逐步增加到 15 分钟。请求可能已经被接收，重试沿用同一个事件 ID 和正文，签名时间会更新。
+- 其他 HTTP 响应会停止程序，保留待发队列。修复接收端后用原命令重启。更换数据来源、输出方式、接收 URL 或启停签名时需换目录，防止积压事件误投。签名密钥可以轮换。队列上限 256 条，满时停止而不覆盖旧记录。请先恢复投递，再重启处理积压。
+- `watch --once` 返回 `0` 表示读取成功且队列已清空，`1` 表示本次读取失败或仍有待发事件，`2` 表示配置、存储或投递被拒绝。前台进程按 Ctrl+C 退出时返回 `130`。
+
+有关测试范围和复测命令，见[联调记录](verification.md)。

@@ -18,8 +18,19 @@
 
 使用 AstrBot 4.29.4 与 aiocqhttp 1.4.4，在临时目录解包插件。24 条合成事件覆盖授权与未授权私聊、群聊、匿名及临时消息、控制命令、文件缺失和损坏等情况。回复由本地函数接收。此测试不连接 QQ，也不依赖 Home Assistant。
 
+## AutoMAA Watch
+
+使用本机保存的 [PR #12 源码](https://github.com/Rememorio/AutoMAA/commit/3e586317915afcb0a6aaa569b0a47aad7c8be98f) 离线构建 AutoMAARunner。临时用户目录内只写入合成记录。Swift 测试夹具和 Runner 的沙盒禁止访问用户目录、启动其他进程、发送 Apple Events 及主动对外连接。监控程序通过测试包装器执行原版 Runner 的 `--status --data-directory`。每次检查都重新启动单文件监控程序，共用一个临时状态目录。
+
+- 11 次检查覆盖空闲、运行、未确认、方案顺序互换、续跑仍未确认、完成清零、作战失败及重复读取。共得到 3 条事件，依次为方案 1 待核对、换序后的方案 2 解除核对、方案 2 作战失败。
+- 观察到开始时间与结束时间均落在同一秒的两次运行可能交换历史顺序。测试覆盖新 ID 优先、再次读取仍保持选择，以及首次遇到冲突保留未确认。
+- 另一组测试通过两个独立的本机 HTTPS 模拟服务验证打包程序的配对、权限拒绝、凭据隔离、签名、重试、拒绝重定向及会话撤销。测试只使用临时证书，无需真实账号和外部接收端。
+
+上述两组分别验证 Runner 输入和 HTTPS 通路。没有向真实聊天平台送达消息，也没有验证跨设备网络、真实游戏任务或开机启动。
+
 ## 在本仓库复测
 
-- `make dist` 检查代码、运行共享模块与集成测试，构建两个 ZIP 和 Python wheel。
+- `make dist` 检查代码、运行共享模块与集成测试，构建两个 ZIP、Watch 的单文件 Python 程序和 Python wheel。
 - `make test-https` 使用临时证书和本机模拟服务器验证 HTTPS 客户端。此测试无需编译 Swift，不会执行上面的 Runner 联调。
+- `make watch-demo` 只播放内置快照。`make test-webhook` 以临时证书在 IPv4 回环地址启动两个服务，运行实际打包的程序。两项均不会调用真实 Runner。Swift 隔离测试依赖另存的源码和夹具，不包含在此仓库。
 - 按 [AstrBot 测试说明](../astrbot_plugin_automaa/README.md) 准备 SDK 环境后运行 `make test-astrbot`，使用刚打包的 ZIP 复测 OneBot 消息。

@@ -35,6 +35,38 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual((result.state, result.progress, result.active_plan), ("running", 40, A))
         self.assertEqual(result.next_run.isoformat(), "2026-05-28T23:30:00+00:00")
 
+    def test_recent_runs_keep_only_the_fields_needed_for_event_correlation(self):
+        self.latest.update(reason="secret", stepSummary="private")
+        self.data["active"]["task"] = "user-defined"
+        self.data["history"].append(dict(self.latest, id="0b9eda07-06ef-44d9-801e-8f06698170e1"))
+        snapshot = project(self.data)
+        self.assertTrue(snapshot.history_complete)
+        self.assertEqual(len(snapshot.history), 3)
+        self.assertEqual(snapshot.active.id, "ae6b707e-00ac-4da2-bfd0-a0a133eee5ba")
+        self.assertEqual(snapshot.active.plan_id, A)
+        self.assertEqual(snapshot.active.started_at.minute, 26)
+        run = snapshot.history[0]
+        self.assertEqual(run.plan_id, B)
+        self.assertEqual(run.updated_at.minute, 13)
+        self.assertEqual((run.outcome, run.failed, run.unconfirmed), ("partial", 0, 1))
+        for word in ("secret", "private", "user-defined"):
+            self.assertNotIn(word, repr((snapshot.active, snapshot.history)))
+
+    def test_legacy_entries_without_ids_still_contribute_counts(self):
+        del self.latest["id"]
+        self.data["active"].pop("startedAt")
+        snapshot = project(self.data)
+        self.assertEqual(snapshot.plans[B].unconfirmed, 1)
+        self.assertFalse(snapshot.history_complete)
+        self.assertEqual(len(snapshot.history), 1)
+        self.assertIsNone(snapshot.active)
+        self.assertEqual(snapshot.state, "running")
+
+    def test_bad_run_identifiers_and_non_utc_timestamps_are_invalid(self):
+        for update in ({"id": "secret"}, {"startedAt": "n/a"}, {"updatedAt": "2026-01-01"}):
+            with self.subTest(change=update), self.assertRaises(InvalidStatus):
+                project(dict(self.data, history=[dict(self.latest, **update)]))
+
     def test_stopping_and_stale_do_not_mean_finished(self):
         self.data["active"].update(stopping=True, stale=True)
         s = project(self.data)

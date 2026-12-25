@@ -72,6 +72,11 @@ class Contract(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(poll[2]["Cookie"], COOKIE)
         self.assertIsNone(poll[3])
 
+    async def test_standalone_pairing_has_a_distinct_device_name(self):
+        self.send.side_effect = [PAIR, status()]
+        await self.client.pair("012345678901", name="AutoMAA Webhook")
+        self.assertEqual(self.send.await_args_list[0].args[3]["name"], "AutoMAA Webhook")
+
     async def test_invalid_input_or_cookie(self):
         for bad in ["123", "abcdefghijkl", "１２３４５６７８９０１２", "012345678 901"]:
             with self.assertRaisesRegex(RemoteError, "invalid_code"):

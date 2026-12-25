@@ -37,6 +37,19 @@ class Plan:
 
 
 @dataclass(frozen=True)
+class Run:
+    """Minimal local correlation data. Never forward a Run as a notification."""
+
+    id: str
+    plan_id: str
+    started_at: datetime
+    updated_at: datetime
+    outcome: str
+    failed: int | None
+    unconfirmed: int | None
+
+
+@dataclass(frozen=True)
 class Snapshot:
     generated: datetime
     state: str
@@ -44,6 +57,9 @@ class Snapshot:
     progress: float | None
     stale: bool | None
     plans: dict[str, Plan]
+    active: Run | None = None
+    history: tuple[Run, ...] = ()
+    history_complete: bool = True
 
     @property
     def next_run(self) -> datetime | None:
@@ -71,6 +87,21 @@ def _utc(value: str) -> datetime:
     )
     _require(stamp.utcoffset() == timedelta(0))
     return stamp
+
+
+def _run(entry: dict, plan_id: str) -> Run | None:
+    # Older exports can still provide a summary without a usable run identity.
+    if not all(key in entry for key in ("id", "startedAt", "updatedAt")):
+        return None
+    return Run(
+        str(UUID(entry["id"])),
+        plan_id,
+        _utc(entry["startedAt"]),
+        _utc(entry["updatedAt"]),
+        entry["outcome"],
+        _number(entry["failedSteps"]) if "failedSteps" in entry else None,
+        _number(entry["unconfirmedSteps"]) if "unconfirmedSteps" in entry else None,
+    )
 
 
 def _reading(data: dict) -> Reading:
@@ -120,27 +151,43 @@ def _parse(data: dict, previous: Snapshot | None) -> Snapshot:
     busy = _flag(data["busy"])
     state = "busy" if busy else "idle"
     active_plan = progress = stale = None
+    active_run = None
     active = data.get("active")
     if active is not None:
         _require(busy and active["outcome"] == "running")
         state = "stopping" if _flag(active["stopping"]) else "running"
         active_plan = str(UUID(active["planID"]))
+        active_run = _run(active, active_plan)
         value = active["progress"]
         _require(type(value) in (int, float) and 0 <= value <= 1)
         progress = round(100 * value, 1)
         stale = _flag(active["stale"])
     _require(isinstance(data["history"], list) and isinstance(data["plans"], list))
     recent = {}
+    history = []
     for entry in data["history"]:
         _require(entry["outcome"] in {"completed", "partial", "failed", "stopped", "interrupted"})
-        recent.setdefault(str(UUID(entry["planID"])), entry)
+        plan_id = str(UUID(entry["planID"]))
+        recent.setdefault(plan_id, entry)
+        if run := _run(entry, plan_id):
+            history.append(run)
     plans = {}
     for raw in data["plans"]:
         key = str(UUID(raw["id"]))
         _require(key not in plans)
         prior = previous.plans.get(key) if previous else None
         plans[key] = _plan(raw, recent.get(key, {}), prior)
-    return Snapshot(stamp, state, active_plan, progress, stale, plans)
+    return Snapshot(
+        stamp,
+        state,
+        active_plan,
+        progress,
+        stale,
+        plans,
+        active_run,
+        tuple(history),
+        history_complete=len(history) == len(data["history"]),
+    )
 
 
 def project(payload: dict[str, Any], previous: Snapshot | None = None) -> Snapshot:

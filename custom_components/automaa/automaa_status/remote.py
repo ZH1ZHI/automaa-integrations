@@ -91,10 +91,10 @@ class Client:
             raise RemoteError("invalid_response")
         return response
 
-    async def pair(self, code: str) -> str:
+    async def pair(self, code: str, *, name: str = "Home Assistant") -> str:
         if not re.fullmatch(r"[0-9]{12}", code):
             raise RemoteError("invalid_code")
-        response = await self._request("pair", None, {"name": "Home Assistant", "code": code})
+        response = await self._request("pair", None, {"name": name, "code": code})
         token = _session(response.cookies)
         try:
             await self.status(token)
