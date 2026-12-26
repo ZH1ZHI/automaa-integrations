@@ -1,8 +1,8 @@
 name: astrbot_plugin_automaa
 display_name: AutoMAA 查询与提醒
 author: ZH1ZHI
-version: v0.5.2
-desc: OneBot v11 只读查询 MAA 与 AutoMAA 状态，支持私聊指令卡。可选 Watch 私聊提醒。默认仅用演示数据，未授权时不回复。
+version: v0.6.0
+desc: OneBot v11 只读查询 MAA 与 AutoMAA 状态，支持私聊指令卡、账号别名和后台连接自检。可选 Watch 私聊提醒。默认仅用演示数据，未授权时不回复。
 support_platforms:
   - aiocqhttp
 astrbot_version: ">=4.29.4,<5"

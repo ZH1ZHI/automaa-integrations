@@ -1,0 +1,98 @@
+"""Create a local preview with the packaged diagnostics page and only mock OneBot calls."""
+
+import asyncio
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from zipfile import ZipFile
+
+DIST = Path(__file__).resolve().parents[1] / "dist"
+PACKAGE = "astrbot_plugin_automaa"
+BRIDGE = '<script src="/api/plugin/page/bridge-sdk.js"></script>'
+BANNER = """
+<style>
+.sim{padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;
+background:var(--surface);color:var(--quiet);border-bottom:1px solid var(--line);
+font-size:13px;justify-content:center}
+.sim label{display:flex;align-items:center;gap:6px}
+.sim select{font:inherit;background:var(--bg);color:var(--tone);border:1px solid var(--line);padding:6px;border-radius:7px}
+</style>
+<nav class="sim" aria-label="离线模拟">
+<strong>离线模拟</strong>
+<label>场景 <select id="scenario"></select></label>
+<label><input type="checkbox" id="theme">深色模式</label>
+</nav>
+<script>
+const reports=/*REPORTS*/;
+const select=document.getElementById("scenario");
+for(const key of Object.keys(reports))select.append(new Option(key,key));
+select.onchange=()=>document.getElementById("retry").click();
+document.getElementById("theme").onchange=e=>document.documentElement.dataset.theme=e.target.checked?"dark":"light";
+window.AstrBotPluginView={
+  ready:async()=>{},
+  apiGet:async path=>{if(path!=="diagnostics")throw Error();return reports[select.value]}
+};
+</script>
+"""
+
+
+async def scenarios(root: Path):
+    from astrbot_plugin_automaa.diagnostics import inspect_connections
+    from astrbot_plugin_automaa.queries import Queries
+
+    base = dict(bot_id="10000", users=["10001"], account_aliases=["1.2=副号"], source="file")
+    path = root / "status.json"
+    snapshot = json.loads((root / PACKAGE / "demo.json").read_bytes())
+    now = datetime.now(timezone.utc)
+    cases = {}
+    for title, cfg, online, age in [
+        ("连接正常", base, True, 25),
+        ("首次安装", {}, None, 0),
+        ("QQ 离线", base, False, 45),
+        ("快照过期", base, True, 900),
+        ("别名冲突", dict(base, account_aliases=["1.1=测试", "1.2=测试"]), True, 15),
+    ]:
+        client = SimpleNamespace(
+            get_login_info=AsyncMock(return_value={"user_id": 10000}),
+            get_status=AsyncMock(return_value={"online": online}),
+        )
+        adapter = SimpleNamespace(
+            meta=lambda: SimpleNamespace(name="aiocqhttp"), get_client=lambda c=client: c
+        )
+        snapshot["generatedAt"] = (now - timedelta(seconds=age)).isoformat()
+        path.write_text(json.dumps(snapshot), encoding="utf-8")
+        q = Queries(cfg, path)
+        try:
+            cases[title] = await inspect_connections(
+                q, [adapter] if online is not None else [], None
+            )
+        finally:
+            await q.close()
+    return cases
+
+
+def main():
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        with ZipFile(DIST / f"{PACKAGE}.zip") as z:
+            z.extractall(root)
+        sys.path.insert(0, tmp)
+        raw = (root / PACKAGE / "views/diagnostics/index.html").read_text(encoding="utf-8")
+        reports = asyncio.run(scenarios(root))
+        encoded = json.dumps(reports, ensure_ascii=False).replace("<", r"\u003c")
+        if BRIDGE not in raw or any(s in encoded for s in ("10000", "10001", "副号")):
+            raise ValueError("Unexpected plugin input")
+        csp = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">"""
+        html = raw.replace(BRIDGE, "").replace("<head>", "<head>" + csp)
+        html = html.replace("<body>", "<body>" + BANNER.replace("/*REPORTS*/", encoded))
+        output = DIST / "astrbot-diagnostics-demo.html"
+        output.write_text(html, encoding="utf-8")
+        print(output)
+
+
+if __name__ == "__main__":
+    main()

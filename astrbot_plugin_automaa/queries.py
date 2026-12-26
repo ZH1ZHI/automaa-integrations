@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import pairing
+from .aliases import LOOKUP, Aliases
 from .automaa_status import InvalidStatus, Snapshot, read_snapshot
 from .automaa_status.ecosystem import SOURCES, Observation, read_observation
 from .automaa_status.mxu import read_mxu
@@ -256,13 +257,18 @@ class Queries:
         finally:
             self.reads.pop(kind, None)
 
+    async def observation(self, kind: str) -> Observation | str:
+        if self.closed or kind not in self.extras:
+            return "来源未启用"
+        if kind not in self.reads:
+            self.reads[kind] = asyncio.create_task(self._observe(kind))
+        return await asyncio.shield(self.reads[kind])
+
     async def _extra(self, kind: str, query: str, group: bool) -> str:
         label = SOURCE_NAMES[kind]
         if query not in ("上次", "状态", "异常", "来源"):
             return f"{label}\n不提供这项查询。"
-        if kind not in self.reads:
-            self.reads[kind] = asyncio.create_task(self._observe(kind))
-        obs = await asyncio.shield(self.reads[kind])
+        obs = await self.observation(kind)
         if isinstance(obs, str):
             reason = "状态暂不可用" if group else obs
             return f"{label}\n⚪ {reason}"
@@ -299,6 +305,13 @@ class Queries:
             message = "MAA " + SHORTCUTS[choice]
         if REMINDER.fullmatch(message):
             return "提醒只支持已授权的好友私聊。" if group else NOTIFY_OFF
+        if alias := LOOKUP.fullmatch(message):
+            if group:
+                return "请在授权私聊中查询。"
+            slot = self.aliases().resolve(alias[1])
+            if slot is None:
+                return "未找到该别名\n发送 MAA 账号 查看"
+            message = f"MAA 账号 {slot[0]} {slot[1]}"
         match = QUERY.fullmatch(message)
         if not match:
             return (
@@ -327,32 +340,52 @@ class Queries:
             raise
         if not self._allowed(who) or None in replies:
             return None
+        if alias and self.aliases().resolve(alias[1]) != slot:
+            return None
         if query == "来源" and (self.extras or self.source != "demo"):
             replies.insert(0, f"北京时间\n有效期 {self.max_age} 秒")
         return "\n\n".join(replies)
 
-    async def _native(self, who: Caller, query: str, group: bool) -> str | None:
+    def aliases(self) -> Aliases:
+        return Aliases.parse(self.config.get("account_aliases", []))
+
+    async def native_snapshot(self) -> Snapshot | str:
+        """Shared read for authorized queries and dashboard diagnostics, without a chat reply."""
+        if self.closed:
+            return "closed"
         if self.source == "https":
             # Concurrent callers share the read, never the rendered reply or permissions.
             if self.pending is None:
                 self.pending = asyncio.create_task(self._remote())
-            try:
-                status = await asyncio.shield(self.pending)
-            except asyncio.CancelledError:
-                if self.closed:
-                    return None
-                raise
-        elif self.source in ("demo", "file"):
+            return await asyncio.shield(self.pending)
+        if self.source in ("demo", "file"):
             path = Path(__file__).with_name("demo.json") if self.source == "demo" else self.file
             try:
-                status = await asyncio.to_thread(read_snapshot, path)
+                return await asyncio.to_thread(read_snapshot, path)
             except InvalidStatus:
-                return "AutoMAA\n⚪ 状态不可用\n请检查快照"
-        else:
-            return "AutoMAA\n⚪ 数据源不可用"
+                return "invalid_file"
+        return "disabled"
 
+    def snapshot_problem(self, status: Snapshot, now: datetime) -> str | None:
+        if self.source == "demo":
+            return None
+        age = (now - status.generated).total_seconds()
+        if age < -60:
+            return "快照时间异常\n请检查设备时钟"
+        if age > self.max_age:
+            return "快照已过期"
+        if self.last and status.generated < self.last.generated:
+            return "快照时间倒退"
+        return None
+
+    async def _native(self, who: Caller, query: str, group: bool) -> str | None:
+        status = await self.native_snapshot()
         if not self._allowed(who):
             return None
+        if status == "invalid_file":
+            return "AutoMAA\n⚪ 状态不可用\n请检查快照"
+        if status == "disabled":
+            return "AutoMAA\n⚪ 数据源不可用"
         if isinstance(status, str):
             return self._unavailable(status, query, group)
         if self.source == "demo":
@@ -363,13 +396,9 @@ class Queries:
         else:
             now = datetime.now(timezone.utc)
             age = (now - status.generated).total_seconds()
-            if age < -60:
-                return "AutoMAA\n⚪ 快照时间异常\n请检查设备时钟"
-            if age > self.max_age:
-                detail = "" if group else f"\n{ago(age)}生成"
-                return f"AutoMAA\n⚪ 快照已过期{detail}"
-            if self.last and status.generated < self.last.generated:
-                return "AutoMAA\n⚪ 快照时间倒退"
+            if problem := self.snapshot_problem(status, now):
+                detail = f"\n{ago(age)}生成" if not group and age > self.max_age else ""
+                return f"AutoMAA\n⚪ {problem}{detail}"
             # Cached replies are labelled historical and never carry a live status dot or bar.
             plan = status.plans.get(status.active_plan)
             summary = (f"方案 {plan.number} · " if plan else "") + STATES[status.state]
@@ -387,13 +416,19 @@ class Queries:
             if remote:
                 time = "在线" if group else f"{time}\n在线 · {ago(age)}生成"
 
+        names = Aliases({}) if group else self.aliases().for_snapshot(status)
         if query in ("状态", "进度"):
             text = native_status(
-                status, group, time, compact=self.config.get("compact_progress") is True
+                status,
+                group,
+                time,
+                aliases=names,
+                compact=self.config.get("compact_progress") is True,
             )
             if query == "进度":
                 timing = details(status, query)
                 if timing:
                     text += "\n" + timing
             return prefix + text
-        return f"{prefix}AutoMAA · {query.split()[0]}\n{time}\n\n{details(status, query)}"
+        report = details(status, query, names)
+        return f"{prefix}AutoMAA · {query.split()[0]}\n{time}\n\n{report}"

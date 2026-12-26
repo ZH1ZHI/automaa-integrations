@@ -9,6 +9,16 @@ LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa 
 core:
 	$(PYTHON) -I -S -B -m unittest discover -s tests -v
 
+.PHONY: release prerelease download
+release:
+	python3 -I -S -B tools/release.py build
+
+prerelease:
+	python3 -I -S -B tools/release.py prerelease
+
+download:
+	python3 -I -S -B tools/release.py download
+
 test: core
 	node --test tests/card.test.mjs
 	$(PYTHON) -I tests/ha_offline.py -v
@@ -34,9 +44,12 @@ test-astrbot: astrbot watch
 	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py
 	$(ASTRBOT_PYTHON) -I -B tests/notify_https.py -v
 
-.PHONY: test-astrbot-menu
+.PHONY: test-astrbot-menu test-astrbot-dashboard
 test-astrbot-menu: astrbot
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_menu_loopback.py
+
+test-astrbot-dashboard: astrbot
+	$(ASTRBOT_PYTHON) -I -B tests/astrbot_dashboard.py
 
 .PHONY: test-retry
 test-retry:
@@ -55,7 +68,10 @@ test-webhook: watch
 test-ecosystem: astrbot watch
 	$(PYTHON) -I -B tests/ecosystem_loopback.py -v
 
-.PHONY: ecosystem-demo
+.PHONY: ecosystem-demo diagnostics-demo
+diagnostics-demo: astrbot
+	python3 -I -S -B lab/diagnostics_preview.py
+
 ecosystem-demo: astrbot
 	$(PYTHON) -I -B lab/export.py
 	$(PYTHON) -I -B tests/preview_offline.py
@@ -67,6 +83,7 @@ dist: lint test astrbot watch
 	$(PYTHON) -I tests/ha_offline.py --archive -v
 	$(PYTHON) -I -B lab/export.py --archive
 	$(PYTHON) -I -B tests/preview_offline.py
+	python3 -I -S -B lab/diagnostics_preview.py
 
 preview:
 	$(PYTHON) -I lab/manage.py start

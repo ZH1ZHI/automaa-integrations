@@ -43,6 +43,9 @@ QUERIES = (
     "MAA 账号 1 1",
     "MAA 账号 1 2",
     "MAA 账号 2 1",
+    "MAA 账号 主号",
+    "MAA 账号 副号",
+    "MAA 账号 备用",
 )
 SAFE_ATTRS = ("automaa_source", "account_number", "maximum", "observed_at", "readings", "accounts")
 
@@ -106,6 +109,7 @@ async def preview(root):
             "bot_id": "10000",
             "users": ["10001"],
             "source": "file",
+            "account_aliases": ["1.1=主号", "1.2=副号", "2.1=备用"],
             "extra_sources": [kind for kind in SOURCES if kind != "mxu"],
         },
         root / "automaa/status.json",

@@ -63,6 +63,9 @@ for name, scene in scenes.items():
     assert "方案 2" in scene["answers"]["MAA 方案 2"]
     assert "120/135" in scene["answers"]["MAA 账号 1"]
     assert "实测 100" in scene["answers"]["MAA 账号 1 2"]
+    for alias, slot in (("主号", "1 1"), ("副号", "1 2"), ("备用", "2 1")):
+        assert scene["answers"]["MAA 账号 " + alias] == scene["answers"]["MAA 账号 " + slot]
+        assert alias in scene["answers"]["MAA 账号 " + alias]
     assert "尚未开启" in scene["answers"]["MAA 16"]
     caption = scene["answers"]["MAA 卡片"]
     assert "MAA 1" in caption and "120 秒" in caption and len(caption.splitlines()) == 3
@@ -73,6 +76,7 @@ for name, scene in scenes.items():
         assert "🟢 完成 3 项" in scene["answers"]["MAA 1"]
     if name == "运行中":
         for command in ("MAA 1", "MAA 6", "MAA 11"):
+            assert "副号" in scene["answers"][command]
             assert "🟩" * 4 + "🟥" * 6 in scene["answers"][command].splitlines()
             assert "🟩" * 2 + "🟥" * 3 in scene["compact"][command].splitlines()
     if name == "作战失败":

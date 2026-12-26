@@ -33,6 +33,7 @@ class ProjectionTests(unittest.TestCase):
         for private in ("private-device", "sensitive", "secret"):
             self.assertNotIn(private, repr(result))
         self.assertEqual((result.state, result.progress, result.active_plan), ("running", 40, A))
+        self.assertEqual(result.active_account, 2)
         self.assertEqual(result.next_run.isoformat(), "2026-05-28T23:30:00+00:00")
 
     def test_recent_runs_keep_only_the_fields_needed_for_event_correlation(self):

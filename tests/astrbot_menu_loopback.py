@@ -46,6 +46,7 @@ def prepare(root):
             "bot_id": str(lab.BOT),
             "users": [str(lab.FRIEND)],
             "groups": [],
+            "account_aliases": ["1.1=主号", "1.2=副号"],
             "source": "demo",
             "notify_mode": "https",
             "notify_host": lab.HOST,
@@ -128,6 +129,9 @@ async def exercise(root, settings, process):
         await ask("13")
         await ask("MAA 方案 2", "需核对")
         await ask("MAA 账号 1 2", "实测 100")
+        await ask("MAA 账号 副号", "副号")
+        await ask("MAA 账号 主号", "120/135")
+        await ask("MAA 账号 副号", sender=10003)
         await ask("MAA 7", "早于定时")
         await ask("MAA 16", "尚未订阅")
         await ask("MAA 订阅状态", "尚未订阅")
@@ -137,7 +141,7 @@ async def exercise(root, settings, process):
         await ask("MAA 16", "尚未订阅")
         await ask("MAA 卡片", sender=10003)
     print(
-        "AstrBot Core + OneBot loopback verified: 16 private replies including two PNGs, 7 ignored inputs"
+        "AstrBot Core + OneBot loopback verified: 18 private replies including two PNGs, 8 ignored inputs"
     )
 
 

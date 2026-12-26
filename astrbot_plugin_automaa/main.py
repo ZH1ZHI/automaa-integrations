@@ -1,5 +1,6 @@
 """OneBot queries and opt-in friend notifications. Never call an LLM or game controls."""
 
+import asyncio
 import re
 import sqlite3
 from pathlib import Path
@@ -11,6 +12,7 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.api.platform import MessageType
 from astrbot.api.star import Context, Star, StarTools
 
+from .diagnostics import inspect_connections
 from .notifications import COMMAND, MODES
 from .queries import (
     MENU,
@@ -25,6 +27,8 @@ from .queries import (
     card_caption,
 )
 from .receiver import Receiver
+
+HEALTH_ROUTE = "/astrbot_plugin_automaa/diagnostics"
 
 
 def identify(event: AstrMessageEvent) -> Caller | None:
@@ -127,9 +131,13 @@ class AutoMAA(Star):
         self.home = StarTools.get_data_dir("astrbot_plugin_automaa")
         self.queries = Queries(config, self.home / "status.json")
         self.receiver = None
+        self._inspection = None
         self.menu_png = menu_image()
 
     async def initialize(self):
+        register = getattr(self.context, "register_web_api", None)
+        if callable(register):
+            register(HEALTH_ROUTE, self.diagnostics, ["GET"], "MAA 连接自检")
         if self.config.get("notify_mode") not in MODES or self.receiver is not None:
             return
         try:
@@ -139,7 +147,40 @@ class AutoMAA(Star):
         except (OSError, ValueError, sqlite3.Error):
             self.logger.error("AutoMAA 主动提醒未启动，请检查签名密钥、监听设置、证书和数据目录。")
 
+    async def diagnostics(self):
+        """Use only the logged-in dashboard owner and the plugin's saved configuration."""
+        from astrbot.api import web
+
+        headers = {"Cache-Control": "no-store"}
+        username = web.request.username
+        owner = self.context.get_config().get("dashboard", {}).get("username")
+        if (
+            not username
+            or username != owner
+            or username.startswith("api_key:")
+            or self.queries.closed
+        ):
+            return web.error_response("仅供后台管理员使用", status_code=403, headers=headers)
+        if self._inspection is None or self._inspection.done():
+            adapters = list(self.context.platform_manager.get_insts())
+            self._inspection = asyncio.create_task(
+                inspect_connections(self.queries, adapters, self.receiver)
+            )
+        try:
+            report = await asyncio.shield(self._inspection)
+        except Exception:
+            return web.error_response("自检未完成，请重试", status_code=503, headers=headers)
+        return web.json_response({"status": "ok", "data": report}, headers=headers)
+
     async def terminate(self):
+        if self.context is not None:
+            # AstrBot 4.29 keeps a shared registry. Never remove a replacement's route.
+            registry = getattr(self.context, "registered_web_apis", [])
+            registry[:] = [api for api in registry if api[1] != self.diagnostics]
+        if self._inspection is not None:
+            self._inspection.cancel()
+            await asyncio.gather(self._inspection, return_exceptions=True)
+            self._inspection = None
         for key, (owner, _) in tuple(MenuMessage.pending.items()):
             if owner is self.queries:
                 del MenuMessage.pending[key]

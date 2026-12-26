@@ -2,7 +2,9 @@
 
 在 Home Assistant 和 AstrBot 中查看 [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) 与 [AutoMAA](https://github.com/Rememorio/AutoMAA) 的只读状态。MAA 支持 maa-cli 日志、MaaCore 回调和 Windows 通知。AutoMAA 支持方案、进度、理智估算和计划查询。可用 Watch 采集本机状态、订阅异常与恢复提醒，或直接在 Python 中使用共享解析库。离线演示使用虚构数据，默认不向外发送消息。
 
-**第一次体验**　准备好开发依赖后运行 `make ecosystem-demo`，打开 `dist/maa-ecosystem-demo.html`。可以切换 6 个模拟场景，对照 HA 卡片和插件生成的私聊回复。所有结果都在文件内，指令输入框仅供回放。预览分两页展示 16 项查询。点选填入指令，按回车再查询。[各来源的能力与设置](docs/ecosystem.md)
+**安装包**　从 [GitHub Releases](https://github.com/ZH1ZHI/automaa-integrations/releases) 选择对应版本。AstrBot 用户只需 `astrbot_plugin_automaa.zip`。还没有发布对应版本时，在仓库根目录执行 `make release`，即可用 Python 标准库构建三个独立安装包。[下载、校验与发布](docs/release.md)
+
+**第一次体验**　`make diagnostics-demo` 生成 `dist/astrbot-diagnostics-demo.html`，可以离线模拟五种连接状态。准备好开发依赖后，运行 `make ecosystem-demo` 并打开 `dist/maa-ecosystem-demo.html`，对照同一批数据下的 HA 卡片与 16 项 QQ 查询。两个网页都不连接真实服务。[各来源的能力与设置](docs/ecosystem.md)
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
@@ -12,9 +14,10 @@
 | 哪个方案需要核对，哪些来源数据已过期 | `MAA 8`、`MAA 12` |
 | 今天结束了几次，最近五次结果如何 | `MAA 9`、`MAA 10` |
 | 方案 1 的第 2 个账号上次实测多少、现在预计多少 | `MAA 账号 1 2` |
+| 已经给第 2 个账号起名叫副号，怎么直接查 | `MAA 账号 副号`，先[设置账号别名](astrbot_plugin_automaa/README.md#设置账号别名) |
 | 有多少条提醒待送达 | `MAA 16`，需已启用提醒并订阅 |
 
-[完整菜单与权限](astrbot_plugin_automaa/README.md#私聊指令卡)　个人号显示图片和文字。所有编号均只读，订阅和退订要另发文字指令。
+[完整菜单与权限](astrbot_plugin_automaa/README.md#私聊指令卡) · [后台连接自检](astrbot_plugin_automaa/README.md#后台连接自检)　个人号显示图片和文字。所有编号均只读，订阅和退订要另发文字指令。
 
 **手机版状态消息**　每个来源各占一段，名称、北京时间和状态分行显示。🟠 运行中、🟢 完成、🔴 失败。默认十格，每格 10%。若大字号导致进度条折行，可在插件设置中开启「使用五格进度条」。[查看两种排版](astrbot_plugin_automaa/README.md#手机私聊排版) · [排查收发问题](astrbot_plugin_automaa/README.md#常见问题)
 
@@ -22,10 +25,10 @@
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
-| [Home Assistant 0.4.1](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.5.2](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [Home Assistant 0.4.2](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
+| [AstrBot 0.6.0](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
-| [Python 状态库 0.6.0](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
+| [Python 状态库 0.6.1](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 
 各集成分别安装，使用同一份状态解析代码和示例快照。它们不共享登录凭据，均不执行游戏任务。仓库包含多个项目，安装时请使用对应的构建产物。
 
@@ -164,7 +167,7 @@ source: auto
 
 ## Python 状态库
 
-[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.6.0-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库。`Plan.reading` 保留单个优先回满账号的摘要，`Plan.readings` 按账号编号保存该方案的全部有效读数。AutoMAA 快照的 `active`、`history` 和 `history_complete` 用于本地关联和去重，不能直接作为通知正文。其他客户端使用独立的 [Observation](docs/ecosystem.md)，不虚构方案、账号或理智。
+[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.6.1-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库。`Plan.reading` 保留单个优先回满账号的摘要，`Plan.readings` 按账号编号保存该方案的全部有效读数。AutoMAA 快照的 `active`、`history` 和 `history_complete` 用于本地关联和去重，不能直接作为通知正文。其他客户端使用独立的 [Observation](docs/ecosystem.md)，不虚构方案、账号或理智。
 
 ```python
 from pathlib import Path

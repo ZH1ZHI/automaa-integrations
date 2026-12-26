@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+from .aliases import Aliases
 from .automaa_status import Snapshot
 from .automaa_status.ecosystem import Observation
 from .messages import SOURCE_NAMES
@@ -71,9 +72,12 @@ def state_line(status: Snapshot) -> str:
     return line
 
 
-def native_status(status: Snapshot, group: bool, time: str, *, compact: bool = False) -> str:
+def native_status(
+    status: Snapshot, group: bool, time: str, *, aliases: Aliases, compact: bool = False
+) -> str:
     title = "AutoMAA"
-    if not group and (plan := status.plans.get(status.active_plan)):
+    plan = status.plans.get(status.active_plan)
+    if not group and plan:
         title += f" · 方案 {plan.number}"
     rows = [title]
     if time:
@@ -81,6 +85,9 @@ def native_status(status: Snapshot, group: bool, time: str, *, compact: bool = F
     rows.append(state_line(status))
     if status.progress is not None:
         rows.append(progress_bar(status.progress, compact=compact))
+    if not group and plan and status.active_account:
+        if label := aliases.account_title(plan.number, status.active_account):
+            rows.append(label)
     if status.stale:
         rows.append("🟡 进度长时间未更新")
     if not group and status.state == "idle":

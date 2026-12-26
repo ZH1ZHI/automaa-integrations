@@ -160,7 +160,7 @@ for(const [i,label] of ["常用与异常 1–8","记录与详情 9–16"].entrie
   option(".pages",label,()=>showPage(i));
 }
 showPage(0);
-for(const name of ["MAA 方案 2","MAA 账号 1 2","MAA 卡片","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
+for(const name of ["MAA 方案 2","MAA 账号 副号","MAA 账号 1 2","MAA 卡片","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
   option(".commands",name,()=>prefill(name)).dataset.command=name;
 }
 function run(){command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}

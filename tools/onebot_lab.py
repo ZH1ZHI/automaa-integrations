@@ -113,13 +113,14 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.5.2"
+    assert metadata.name == PACKAGE and metadata.version == "v0.6.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
     assert cfg["users"] == [] and cfg["groups"] == [] and cfg["bot_id"] == ""
     assert cfg["source"] == "demo" and cfg["max_age"] == 300
     assert cfg["compact_progress"] is False
+    assert cfg["account_aliases"] == []
     assert (
         cfg["extra_sources"] == [] and cfg["mxu_port"] == 0 and "off" in schema["source"]["options"]
     )
@@ -217,7 +218,13 @@ async def run(directory, chat, pipe=False, notify=False):
         )
         sample_arknights = identity.get("scenario") == "arknights"
         if sample_arknights:
-            cfg.update({"source": "file", "extra_sources": ["maa-cli", "maa-core", "maa-wpf"]})
+            cfg.update(
+                {
+                    "source": "file",
+                    "extra_sources": ["maa-cli", "maa-core", "maa-wpf"],
+                    "account_aliases": ["1.1=主号", "1.2=副号", "2.1=备用"],
+                }
+            )
             obs = importlib.import_module(
                 f"data.plugins.{PACKAGE}.automaa_status.ecosystem"
             ).Observation
@@ -304,6 +311,13 @@ async def run(directory, chat, pipe=False, notify=False):
     assert "🟩" * 2 + "🟥" * 3 in compact.splitlines()
     cfg["compact_progress"] = False
     assert await check(payload("MAA 1"), "40%") == summary
+    cfg["account_aliases"] = ["1.2=主号"]
+    assert await check(payload("MAA 账号 主号"), "主号") == await check(
+        payload("MAA 账号 1 2"), "主号"
+    )
+    await check(payload("MAA 账号 主号", group=10002), "私聊")
+    await check(payload("MAA 账号 主号", member=10003))
+    cfg["account_aliases"] = []
     await check(payload("MAA 2"), "130/135")
     await check(payload("MAA 3"), "未确认 1")
     await check(payload("MAA 4"), "07:30")

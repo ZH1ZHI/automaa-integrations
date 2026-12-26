@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import timedelta
 from math import ceil
 
+from .aliases import Aliases
 from .automaa_status import Plan, Run, Snapshot
 from .mobile import BEIJING, OUTCOMES, dot, local, short_time
 
@@ -27,13 +28,13 @@ def _duration(delta: timedelta, *, round_up: bool = False) -> str:
     return f"{hours} 小时 {minutes} 分钟" if minutes else f"{hours} 小时"
 
 
-def _full(status: Snapshot, plans: list[Plan]) -> str:
+def _full(status: Snapshot, plans: list[Plan], aliases: Aliases) -> str:
     rows = [
         (r.full_at, p.number, r.number, p.next_run) for p in plans for r in p.readings if r.full_at
     ]
     blocks = []
     for when, plan, account, scheduled in sorted(rows, key=lambda row: row[:3]):
-        lines = [f"方案 {plan} · 账号 {account}"]
+        lines = [f"方案 {plan} · 账号 {account}" + aliases.line(plan, account)]
         if when <= status.generated:
             lines.append("预计已回满")
         else:
@@ -49,7 +50,7 @@ def _full(status: Snapshot, plans: list[Plan]) -> str:
     return result
 
 
-def _accounts(plans: list[Plan], number: int | None) -> str:
+def _accounts(plans: list[Plan], number: int | None, aliases: Aliases) -> str:
     groups = []
     shown = 0
     total = 0
@@ -66,9 +67,13 @@ def _accounts(plans: list[Plan], number: int | None) -> str:
             shown += 1
             value = f"预计 {r.estimated}" if r.estimated is not None else f"实测 {r.observed}"
             if number is None:
-                lines.append(f"账号 {r.number}　{value}/{r.maximum}")
+                label = aliases.account_title(plan.number, r.number)
+                if label:
+                    lines.extend([label, f"{value}/{r.maximum}"])
+                else:
+                    lines.append(f"账号 {r.number}　{value}/{r.maximum}")
             else:
-                lines[0] += f" · 账号 {number}"
+                lines[0] += f" · 账号 {number}" + aliases.line(plan.number, number)
                 if r.estimated is not None:
                     lines.append(f"预计 {r.estimated}/{r.maximum}")
                 lines.extend([f"实测 {r.observed}/{r.maximum}", local(r.observed_at)])
@@ -77,7 +82,8 @@ def _accounts(plans: list[Plan], number: int | None) -> str:
                 else:
                     lines.append("回满时间未知")
         if number is not None and len(lines) == 1:
-            return f"方案 {plan.number} · 账号 {number}\n⚪ 无读数"
+            label = aliases.line(plan.number, number)
+            return f"方案 {plan.number} · 账号 {number}{label}\n⚪ 无读数"
         if number is None and plan.accounts > plan.covered:
             total += 1
             if shown < 10:
@@ -116,7 +122,7 @@ def _review(plan: Plan) -> list[str]:
     return flags
 
 
-def _plans(plans: list[Plan], *, single: bool) -> str:
+def _plans(plans: list[Plan], aliases: Aliases, *, single: bool) -> str:
     blocks = []
     for plan in plans:
         timing = f"下次 {local(plan.next_run)}" if plan.next_run else "暂无定时"
@@ -128,7 +134,8 @@ def _plans(plans: list[Plan], *, single: bool) -> str:
             *_review(plan),
         ]
         if single and (first := plan.reading) and first.full_at:
-            lines.extend([f"最早回满 · 账号 {first.number}", local(first.full_at)])
+            label = aliases.line(plan.number, first.number)
+            lines.extend([f"最早回满 · 账号 {first.number}{label}", local(first.full_at)])
         blocks.append("\n".join(lines))
     if not blocks:
         return "暂无方案。"
@@ -147,7 +154,7 @@ def _issues(status: Snapshot, plans: list[Plan]) -> str:
     return _lines(rows) or "未报告异常"
 
 
-def _overview(plans: list[Plan], query: str) -> str:
+def _overview(plans: list[Plan], query: str, aliases: Aliases) -> str:
     blocks = []
     for plan in plans:
         lines = [f"方案 {plan.number}"]
@@ -165,7 +172,7 @@ def _overview(plans: list[Plan], query: str) -> str:
             if plan.needs_review:
                 lines.append("需在 Mac 核对")
         elif r := plan.reading:
-            lines[0] += f" · 账号 {r.number}"
+            lines[0] += f" · 账号 {r.number}" + aliases.line(plan.number, r.number)
             value = f"预计 {r.estimated}" if r.estimated is not None else f"实测 {r.observed}"
             lines.append(f"{value}/{r.maximum}")
             if r.full_at:
@@ -233,7 +240,8 @@ def _progress(status: Snapshot) -> str:
     return "运行时间未知" if status.state == "running" else ""
 
 
-def details(status: Snapshot, query: str) -> str:
+def details(status: Snapshot, query: str, aliases: Aliases | None = None) -> str:
+    aliases = aliases or Aliases({})
     name, *args = query.split()
     plans = sorted(status.plans.values(), key=lambda plan: plan.number)
     if args:
@@ -243,13 +251,13 @@ def details(status: Snapshot, query: str) -> str:
         if len(plans) != 1:
             return "方案编号重复\n请在 Mac 核对"
     if name in ("上次", "计划", "理智"):
-        return _overview(plans, name)
+        return _overview(plans, name, aliases)
     if name == "账号":
-        return _accounts(plans, int(args[1]) if len(args) == 2 else None)
+        return _accounts(plans, int(args[1]) if len(args) == 2 else None, aliases)
     if name == "方案":
-        return _plans(plans, single=bool(args))
+        return _plans(plans, aliases, single=bool(args))
     if name == "回满":
-        return _full(status, plans)
+        return _full(status, plans, aliases)
     if name == "异常":
         return _issues(status, plans)
     if name in ("历史", "今日"):

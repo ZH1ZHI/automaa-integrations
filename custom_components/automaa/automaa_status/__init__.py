@@ -62,6 +62,7 @@ class Snapshot:
     active: Run | None = None
     history: tuple[Run, ...] = ()
     history_complete: bool = True
+    active_account: int | None = None
 
     @property
     def next_run(self) -> datetime | None:
@@ -180,6 +181,22 @@ def _parse(data: dict, previous: Snapshot | None) -> Snapshot:
         _require(key not in plans)
         prior = previous.plans.get(key) if previous else None
         plans[key] = _plan(raw, recent.get(key, {}), prior)
+    active_account = None
+    if active is not None and (plan := plans.get(active_plan)):
+        # Optional position hints must agree with the current plan. A missing or
+        # contradictory hint never invalidates an otherwise usable snapshot.
+        number = active.get("accountNumber")
+        count = active.get("accountCount", plan.accounts)
+        plan_number = active.get("planNumber", plan.number)
+        if (
+            type(number) is int
+            and 1 <= number <= plan.accounts
+            and type(count) is int
+            and count == plan.accounts
+            and type(plan_number) is int
+            and plan_number == plan.number
+        ):
+            active_account = number
     return Snapshot(
         stamp,
         state,
@@ -190,6 +207,7 @@ def _parse(data: dict, previous: Snapshot | None) -> Snapshot:
         active_run,
         tuple(history),
         history_complete=len(history) == len(data["history"]),
+        active_account=active_account,
     )
 
 

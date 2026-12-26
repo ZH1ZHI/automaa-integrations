@@ -7,7 +7,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +87,9 @@ class PackageTests(unittest.TestCase):
                 "queries.py",
                 "reports.py",
                 "mobile.py",
+                "aliases.py",
+                "diagnostics.py",
+                "views/diagnostics/index.html",
                 "notifications.py",
                 "receiver.py",
                 "verify_webhook.py",
@@ -124,6 +128,104 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.bot = Queries(CONFIG, self.path)
         self.clock = self.enterContext(patch("astrbot_plugin_automaa.queries.datetime"))
         self.clock.now.return_value = NOW
+
+    async def test_account_aliases_keep_numbers_and_support_direct_lookup(self):
+        config = dict(CONFIG, account_aliases=["1.1=日常", "1.2=主号", "2.1=备用"])
+        bot = Queries(config, self.path)
+        for command in (
+            "MAA 1",
+            "MAA 2",
+            "MAA 7",
+            "MAA 11",
+            "MAA 13",
+            "MAA 方案 1",
+            "MAA 账号 1 2",
+        ):
+            text = await bot.answer(PRIVATE, command)
+            self.assertIn("主号", text)
+            self.assertIn("账号 2", text)
+            for line in text.splitlines():
+                self.assertLessEqual(sum(1 if c.isascii() else 2 for c in line), 24)
+        detail = await bot.answer(PRIVATE, "MAA 账号 1 2")
+        self.assertEqual(await bot.answer(PRIVATE, "MAA 账号 主号"), detail)
+        self.assertIn("130/135", detail)
+        self.assertNotIn("日常", detail)
+        missing = await bot.answer(PRIVATE, "MAA 账号 备用")
+        self.assertIn("无读数", missing)
+        self.assertIn("备用", missing)
+        self.assertNotIn("主号", await self.bot.answer(PRIVATE, "MAA 13"))
+        self.assertNotIn("主号", await bot.answer(GROUP, "MAA 状态"))
+        with patch("astrbot_plugin_automaa.queries.read_snapshot") as read:
+            self.assertIn("私聊", await bot.answer(GROUP, "MAA 账号 主号"))
+            outsider = Caller("aiocqhttp", "10000", "10003", "private")
+            self.assertIsNone(await bot.answer(outsider, "MAA 账号 主号"))
+            config["account_aliases"] = []
+            self.assertIn("未找到", await bot.answer(PRIVATE, "MAA 账号 主号"))
+            read.assert_not_called()
+        await bot.close()
+
+    async def test_aliases_ignore_invalid_or_ambiguous_mappings_without_echoing_input(self):
+        from astrbot_plugin_automaa.aliases import Aliases
+
+        entries = [
+            "1.1=主号",
+            "1.2=主号",
+            "2.1=别名",
+            "2.1=重复",
+            "3.1=12345",
+            "4.3=[CQ:at]",
+            "4.4=换\n行",
+            "4.5=测试号太长超过八个字",
+            None,
+            "1.0=零",
+            "1.1=手机号123456",
+            "1.3=链接.com",
+            "1.3=abc\u202e",
+            " 3.2=小号_A ",
+        ]
+        aliases = Aliases.parse(entries)
+        self.assertEqual(aliases.names, {(3, 2): "小号_A"})
+        self.assertEqual(aliases.invalid, len(entries) - 1)
+        self.assertEqual(Aliases.parse("1.1=主号").names, {})
+        self.assertEqual(Aliases.parse(["1.1=abcd", "1.2=ABCD"]).names, {})
+        bot = Queries(dict(CONFIG, account_aliases=entries), self.path)
+        self.assertEqual(
+            await bot.answer(PRIVATE, "MAA 13"), await self.bot.answer(PRIVATE, "MAA 13")
+        )
+        self.assertNotIn("主号", await bot.answer(PRIVATE, "MAA 账号 主号"))
+        self.assertNotIn("小号", await bot.answer(PRIVATE, "MAA 账号 小号_a"))
+        await bot.close()
+
+    async def test_active_alias_requires_a_reliable_plan_and_account(self):
+        bot = Queries(
+            dict(CONFIG, source="file", account_aliases=["1.2=副号", "1.1=主号"]), self.path
+        )
+        for patch_row in (
+            {"accountNumber": None},
+            {"accountNumber": True},
+            {"accountNumber": 3},
+            {"accountCount": 3},
+            {"accountCount": 2.0},
+            {"planNumber": 2},
+            {"planNumber": True},
+        ):
+            doc = snapshot()
+            doc["active"].update(patch_row)
+            self.path.write_text(json.dumps(doc))
+            text = await bot.answer(PRIVATE, "MAA 11")
+            self.assertIn("40%", text)
+            self.assertNotIn("副号", text)
+            self.assertNotIn("主号", text)
+        await bot.close()
+
+    async def test_duplicate_plan_numbers_hide_aliases_and_keep_numeric_fallback(self):
+        bot = Queries(dict(CONFIG, source="file", account_aliases=["1.1=主号"]), self.path)
+        doc = snapshot()
+        doc["plans"][1]["number"] = 1
+        self.path.write_text(json.dumps(doc))
+        self.assertNotIn("主号", await bot.answer(PRIVATE, "MAA 13"))
+        self.assertIn("重复", await bot.answer(PRIVATE, "MAA 账号 主号"))
+        await bot.close()
 
     async def test_menu_and_numbered_commands_are_private_and_read_only(self):
         for query in ("MAA 菜单", "/maa 卡片"):
@@ -736,6 +838,127 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("过期", answer)
             self.assertIn("30 分钟", answer)
             self.assertNotIn("空闲", answer)
+
+
+class DashboardChecks(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from astrbot_plugin_automaa.diagnostics import inspect_connections
+
+        self.inspect = inspect_connections
+        self.folder = Path(self.enterContext(TemporaryDirectory()))
+        self.path = self.folder / "status.json"
+        self.client = SimpleNamespace(
+            get_login_info=AsyncMock(return_value={"user_id": 10000, "nickname": "private-value"}),
+            get_status=AsyncMock(return_value={"online": True, "good": True}),
+        )
+        self.adapter = SimpleNamespace(
+            meta=lambda: SimpleNamespace(name="aiocqhttp"), get_client=lambda: self.client
+        )
+        self.adapters = [self.adapter]
+
+    async def check(self, config=None, receiver=None):
+        q = Queries(config if config is not None else dict(CONFIG), self.path)
+        try:
+            result = await self.inspect(q, self.adapters, receiver)
+            self.assertIsNone(q.last)
+            text = json.dumps(result, ensure_ascii=False)
+            for private in (
+                "10000",
+                "10001",
+                "10002",
+                "private-value",
+                "测试别名",
+                str(self.folder),
+                "https:",
+                "130/135",
+                "demo.json",
+                "16942",
+            ):
+                self.assertNotIn(private, text)
+            checks = {r["key"]: r for r in result["checks"]}
+            self.assertEqual(len(checks), len(result["checks"]))
+            return checks
+        finally:
+            await q.close()
+
+    async def test_read_only_self_check_scopes_onebot_and_marks_demo(self):
+        rows = await self.check(dict(CONFIG, account_aliases=["1.2=测试别名"]))
+        self.client.get_login_info.assert_awaited_once_with(self_id=10000)
+        self.client.get_status.assert_awaited_once_with(self_id=10000)
+        for key in ("bot", "connection", "users", "aliases"):
+            self.assertEqual(rows[key]["level"], "ok")
+        self.assertEqual(rows["automaa"]["level"], "info")
+        self.assertIn("演示", rows["automaa"]["detail"])
+        self.assertEqual(rows["watch"]["level"], "info")
+
+    async def test_setup_errors_never_probe_unconfigured_or_wrong_qq(self):
+        rows = await self.check({})
+        self.assertEqual(rows["bot"]["level"], "error")
+        self.assertEqual(rows["users"]["level"], "error")
+        self.client.get_login_info.assert_not_awaited()
+        self.client.get_login_info.return_value = {"user_id": 16942}
+        rows = await self.check(dict(CONFIG, users=["10000", "invalid"], notify_mode="proxy"))
+        self.assertEqual(rows["connection"]["level"], "error")
+        self.assertEqual(rows["users"]["level"], "error")
+        self.assertEqual(rows["watch"]["level"], "error")
+        self.client.get_status.assert_not_awaited()
+        self.client.get_login_info.side_effect = OSError("private-value")
+        self.assertEqual((await self.check())["connection"]["level"], "error")
+        self.adapters.clear()
+        rows = await self.check(dict(CONFIG, source="off"))
+        self.assertEqual(rows["connection"]["level"], "error")
+        self.assertEqual(rows["sources"]["level"], "error")
+
+    async def test_live_status_checks_are_bounded_and_handle_mixed_sources(self):
+        from astrbot_plugin_automaa.automaa_status.ecosystem import Observation
+
+        now = datetime.now(timezone.utc)
+        self.path.write_text(json.dumps(dict(snapshot(), generatedAt=now.isoformat())))
+        (self.folder / "sources").mkdir()
+        (self.folder / "sources/maa-cli.json").write_bytes(
+            Observation("maa-cli", now, "idle", completed=0, failed=0).encode()
+        )
+        cfg = dict(
+            CONFIG,
+            source="file",
+            extra_sources=["maa-cli", "maa-core"],
+            account_aliases=["1.2=测试别名", "4.5=槽位", "oops"],
+            notify_mode="https",
+        )
+        self.client.get_status.return_value = {"online": False}
+        receiver = SimpleNamespace(closing=False, worker=SimpleNamespace(done=lambda: False))
+        rows = await self.check(cfg, receiver)
+        self.assertEqual(rows["connection"]["level"], "error")
+        for item in ("automaa", "maa-cli", "watch"):
+            self.assertEqual(rows[item]["level"], "ok")
+        self.assertEqual(rows["maa-core"]["level"], "error")
+        self.assertEqual(rows["aliases"]["level"], "warn")
+        for offset in (-301, 80):
+            stamp = now + timedelta(seconds=offset)
+            self.path.write_text(json.dumps(dict(snapshot(), generatedAt=stamp.isoformat())))
+            self.assertEqual((await self.check(cfg))["automaa"]["level"], "error")
+
+    async def test_inactive_extra_sources_are_visible_without_reading_or_echoing_them(self):
+        with patch.object(Queries, "observation") as observe:
+            rows = await self.check(dict(CONFIG, source="demo", extra_sources=["maa-cli"]))
+            self.assertEqual(rows["extra_settings"]["level"], "warn")
+            self.assertIn("演示", rows["extra_settings"]["action"])
+            rows = await self.check(dict(CONFIG, source="off", extra_sources=["private-value"]))
+            self.assertEqual(rows["extra_settings"]["level"], "warn")
+            self.assertEqual(rows["sources"]["level"], "error")
+            observe.assert_not_called()
+        self.assertNotIn("extra_settings", await self.check())
+
+    async def test_no_false_success_on_missing_pairing_or_remote_errors(self):
+        cfg = dict(CONFIG, source="https")
+        with patch("astrbot_plugin_automaa.pairing.exchange") as call:
+            rows = await self.check(cfg)
+            call.assert_not_called()
+            self.assertIn("配对", rows["automaa"]["detail"])
+        with patch.object(Queries, "_remote", return_value="control_granted"):
+            self.assertIn("控制", (await self.check(cfg))["automaa"]["detail"])
+        with patch.object(Queries, "native_snapshot", side_effect=TimeoutError("private-value")):
+            self.assertEqual((await self.check(cfg))["automaa"]["level"], "error")
 
 
 class RemoteQueries(unittest.IsolatedAsyncioTestCase):
