@@ -239,5 +239,18 @@ test("dashboard preview distinguishes disabled, ready and broken reminder servic
     assert.equal(level("提醒与日报已就绪", key), "ok");
     assert.equal(level("提醒与日报未就绪", key), "error");
   }
+  assert.equal(level("连接正常", "watch_receipts"), undefined);
+  assert.equal(level("提醒与日报未就绪", "watch_pending"), undefined);
+  assert.equal(level("接收库已满", "watch_receipts"), "error");
+  assert.equal(level("接收库已满", "watch_pending"), "ok");
+  assert.match(JSON.stringify(reports["接收库已满"]), /最早到期/);
+  assert.equal(level("好友静默中", "watch_pending"), "info");
+  assert.equal(level("等待投递重试", "watch_pending"), "warn");
+  assert.equal(level("积压已清空", "watch_pending"), "ok");
+  for (const name of ["接收库已满", "好友静默中", "等待投递重试", "积压已清空"]) {
+    const sender = reports[name].checks.find(row => row.key === "watch_sender");
+    assert.equal(sender.level, "info");
+    assert.match(sender.detail, /发送端未知/);
+  }
   assert.doesNotMatch(JSON.stringify(reports), /10000|10001|副号|https?:|\.sqlite3/);
 });

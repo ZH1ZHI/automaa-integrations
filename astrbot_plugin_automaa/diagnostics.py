@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from datetime import datetime, timezone
 
 from .automaa_status import Snapshot
@@ -108,6 +109,57 @@ async def _extra(q: Queries, kind: str) -> dict:
     return _row(kind, title, "ok", f"{local(result.generated)} · 快照有效")
 
 
+def _queues(receiver) -> list[dict]:
+    """The plugin has no visibility into the separate Watch process."""
+    sender = _row(
+        "watch_sender",
+        "Watch 发送端",
+        "info",
+        "发送端未知",
+        "请在运行 Watch 的设备上检查发送队列。",
+    )
+    queue = getattr(receiver, "queue", None)
+    if queue is None:
+        return [sender]
+    try:
+        counts = queue.pressure()
+    except sqlite3.Error:
+        return [
+            _row("watch_receipts", "本机接收", "warn", "暂时无法读取队列", "稍后重新检查。"),
+            sender,
+        ]
+    retained, limit = counts["retained"], counts["capacity"]
+    full = retained >= limit
+    note = "同一事件只占一条记录，投递后仍会保留用于去重。"
+    if full:
+        note = "接收库已满，新事件会被拒收。请保留两端队列。"
+        if expires := counts.get("first_expiry"):
+            stamp = datetime.fromtimestamp(expires, BEIJING)
+            note += f"最早到期 {stamp:%m-%d %H:%M:%S}（北京时间）。"
+    receipts = _row(
+        "watch_receipts",
+        "本机接收",
+        "error" if full else "ok",
+        f"保留期内的去重记录 {retained} / {limit} 条",
+        note,
+    )
+    queued, held, retrying = counts["queued"], counts["held"], counts["retrying"]
+    if retrying:
+        state, hint = "warn", "静默和重试可以重叠。请核对 OneBot 连接和回执。"
+    elif held:
+        state, hint = "info", "按好友分别计数。静默结束后合并发送。"
+    else:
+        state, hint = "info" if queued else "ok", "按好友分别计数，数量不代表实际送达结果。"
+    pending = _row(
+        "watch_pending",
+        "待发给好友",
+        state,
+        f"共 {queued} 项，静默中 {held} 项，等待重试 {retrying} 项",
+        hint,
+    )
+    return [receipts, pending, sender]
+
+
 async def inspect_connections(q: Queries, adapters: list, receiver, daily=None) -> dict:
     """Called only from the dashboard. No game control or test message is sent."""
     cfg = q.config
@@ -200,6 +252,8 @@ async def inspect_connections(q: Queries, adapters: list, receiver, daily=None) 
             "检查签名密钥、证书、监听端口和好友白名单。",
         )
     rows.append(watch)
+    if watch["level"] == "ok":
+        rows.extend(_queues(receiver))
     if cfg.get("daily_enabled") is True:
         if daily and daily.enabled() and daily.worker and not daily.worker.done():
             rows.append(_row("daily", "每日汇总", "ok", "服务运行中，仅投递给主动订阅的好友"))

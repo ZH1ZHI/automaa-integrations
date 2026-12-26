@@ -60,6 +60,39 @@ class QueueReports(unittest.TestCase):
         finally:
             q.close()
 
+    def test_dashboard_matches_backup_without_reading_message_content_or_modifying_queues(self):
+        import sqlite3
+
+        self.populate()
+        config = dict(bot_id=BOT, users=[FRIEND.user, OTHER.user], groups=[], notify_mode="proxy")
+        queue = NotificationQueue(self.root, config, KEY)
+        try:
+            with queue.db:
+                queue.db.execute(
+                    "UPDATE pending SET retry_at=? WHERE subscriber IN (SELECT subscriber FROM watch_quiet)",
+                    (NOW + 5,),
+                )
+            before = self.plugin.read_bytes()
+            changes = queue.db.total_changes
+
+            def aggregates_only(op, table, column, db, trigger):
+                if op == sqlite3.SQLITE_READ and (
+                    table == "subscribers" or column in {"text", "event", "id", "digest"}
+                ):
+                    return sqlite3.SQLITE_DENY
+                return sqlite3.SQLITE_OK
+
+            queue.db.set_authorizer(aggregates_only)
+            for dt in (0, 5, 30, 2699, RETENTION, RETENTION + 1):
+                live = queue.pressure(now=NOW + dt)
+                copy = report.receiver(before, NOW + dt)
+                self.assertEqual(set(live), {"capacity", "retained", "queued", "held", "retrying"})
+                self.assertEqual(live, {key: copy[key] for key in live})
+            self.assertEqual(queue.db.total_changes, changes)
+            self.assertEqual(self.plugin.read_bytes(), before)
+        finally:
+            queue.close()
+
     def test_receiver_counts_and_strict_retention(self):
         self.populate()
         before = self.plugin.read_bytes()

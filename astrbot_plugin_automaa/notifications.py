@@ -298,6 +298,27 @@ class NotificationQueue:
     def close(self):
         self.db.close()
 
+    def pressure(self, *, now: float | None = None) -> dict[str, int]:
+        """One read-only snapshot. Count per-friend work, not per-message delivery success."""
+        clock = time.time() if now is None else now
+        retained, oldest, queued, held, retrying = self.db.execute(
+            """SELECT (SELECT COUNT(*) FROM receipts WHERE received >= :cutoff),
+                      (SELECT MIN(received) FROM receipts WHERE received >= :cutoff),
+                      COUNT(*),
+                      COUNT(CASE WHEN q.until > :now AND p.seq <= q.through THEN 1 END),
+                      COUNT(CASE WHEN p.retry_at > :now THEN 1 END)
+               FROM pending p LEFT JOIN watch_quiet q ON p.subscriber=q.subscriber""",
+            {"cutoff": int(clock) - RETENTION, "now": clock},
+        ).fetchone()
+        result = dict(
+            capacity=LIMIT, retained=retained, queued=queued, held=held, retrying=retrying
+        )
+        # Intake prunes strictly before the integer-second cutoff. Do not predict
+        # expiry after clock rollback or expose receipt times when space remains.
+        if retained >= LIMIT and type(oldest) is int and oldest <= clock:
+            result["first_expiry"] = oldest + RETENTION + 1
+        return result
+
     def subscribed_count(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM subscribers").fetchone()[0]
 

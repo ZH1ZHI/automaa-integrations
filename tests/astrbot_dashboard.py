@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +71,14 @@ async def test_view(root: Path):
 
     instance = module.AutoMAA(ctx, cfg)
     await instance.initialize()
+    # Attach a disposable queue only after startup. No listener or drain task runs.
+    cfg["notify_mode"] = "proxy"
+    notifications = importlib.import_module(f"data.plugins.{PACKAGE}.notifications")
+    queue = notifications.NotificationQueue(root, cfg, "synthetic-value")
+    queue.pressure = Mock(wraps=queue.pressure)
+    instance.receiver = SimpleNamespace(
+        closing=False, worker=SimpleNamespace(done=lambda: False), queue=queue, stop=AsyncMock()
+    )
     route = f"/api/v1/plugins/extensions/{PACKAGE}/diagnostics"
     owner = headers("local-test")
     try:
@@ -96,6 +104,7 @@ async def test_view(root: Path):
             # Opening a view or POSTing to its read-only route cannot send a test message.
             assert (await client.post(route, headers=owner)).json()["status"] == "error"
             bot.get_login_info.assert_not_awaited()
+            queue.pressure.assert_not_called()
             replies = await asyncio.gather(*(client.get(route, headers=owner) for _ in range(4)))
             for reply in replies:
                 assert reply.status_code == 200 and reply.headers["cache-control"] == "no-store"
@@ -103,7 +112,11 @@ async def test_view(root: Path):
                 assert data["mode"] == "内置演示"
                 checks = {c["key"]: c["level"] for c in data["checks"]}
                 assert checks["connection"] == "ok" and checks["aliases"] == "ok"
-                assert "10000" not in reply.text and "测试别名" not in reply.text
+                assert checks["watch_receipts"] == checks["watch_pending"] == "ok"
+                assert checks["watch_sender"] == "info"
+                assert all(s not in reply.text for s in ("10000", "测试别名", "synthetic-value"))
+            queue.pressure.assert_called_once()
+            cfg["notify_mode"] = "off"
             bot.get_login_info.assert_awaited_once_with(self_id=10000)
             bot.get_status.assert_awaited_once_with(self_id=10000)
             replacement = module.AutoMAA(ctx, cfg)
@@ -114,12 +127,14 @@ async def test_view(root: Path):
             reply = await client.get(f"/api/plug/{PACKAGE}/diagnostics", headers=owner)
             rows = reply.json()["data"]["checks"]
             assert next(r for r in rows if r["key"] == "connection")["level"] == "error"
+            assert not any(r["key"].startswith("watch_") for r in rows)
             await replacement.terminate()
             assert not ctx.registered_web_apis
             assert (await client.get(route, headers=owner)).json()["status"] == "error"
             bot.send_private_msg.assert_not_awaited()
     finally:
         await instance.terminate()
+        queue.close()
     assert not ATTEMPTS, ATTEMPTS
     print("Dashboard ZIP verified: plugin view, dashboard auth, concurrent GET, reload, zero sends")
 

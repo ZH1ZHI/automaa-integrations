@@ -50,6 +50,7 @@ window.AstrBotPluginView={
 
 async def scenarios(root: Path):
     from astrbot_plugin_automaa.diagnostics import inspect_connections
+    from astrbot_plugin_automaa.notifications import LIMIT
     from astrbot_plugin_automaa.queries import Queries
 
     base = dict(bot_id="10000", users=["10001"], account_aliases=["1.2=副号"], source="file")
@@ -57,6 +58,14 @@ async def scenarios(root: Path):
     path = root / "status.json"
     snapshot = json.loads((root / PACKAGE / "demo.json").read_bytes())
     now = datetime.now(timezone.utc)
+    # Same shape as NotificationQueue.pressure(). No database, network or recipients.
+    counts = {
+        "提醒与日报已就绪": (8, 0, 0, 0),
+        "接收库已满": (LIMIT, 0, 0, 0),
+        "好友静默中": (18, 12, 12, 0),
+        "等待投递重试": (23, 3, 2, 2),
+        "积压已清空": (23, 0, 0, 0),
+    }
     cases = {}
     for title, cfg, online, age in [
         ("连接正常", base, True, 25),
@@ -66,6 +75,7 @@ async def scenarios(root: Path):
         ("别名冲突", dict(base, account_aliases=["1.1=测试", "1.2=测试"]), True, 15),
         ("提醒与日报已就绪", with_alerts, True, 15),
         ("提醒与日报未就绪", with_alerts, True, 15),
+        *((title, with_alerts, True, 15) for title in counts if title != "提醒与日报已就绪"),
     ]:
         client = SimpleNamespace(
             get_login_info=AsyncMock(return_value={"user_id": 10000}),
@@ -80,9 +90,16 @@ async def scenarios(root: Path):
         try:
             # Pass only lifecycle state. No listener, scheduler or account is started.
             receiver = reports = None
-            if title == "提醒与日报已就绪":
+            if title in counts:
+                retained, queued, held, retrying = counts[title]
+                row = dict(
+                    capacity=LIMIT, retained=retained, queued=queued, held=held, retrying=retrying
+                )
+                if retained == LIMIT:
+                    row["first_expiry"] = int(now.timestamp()) + 1800
+                queue = SimpleNamespace(pressure=row.copy)
                 running = SimpleNamespace(done=lambda: False)
-                receiver = SimpleNamespace(closing=False, worker=running)
+                receiver = SimpleNamespace(closing=False, worker=running, queue=queue)
                 reports = SimpleNamespace(enabled=lambda: True, worker=running)
             cases[title] = await inspect_connections(
                 q, [adapter] if online is not None else [], receiver, reports

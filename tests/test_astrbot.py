@@ -888,6 +888,68 @@ class DashboardChecks(unittest.IsolatedAsyncioTestCase):
         finally:
             await q.close()
 
+    async def test_dashboard_distinguishes_full_receipts_from_pending_and_unknown_sender(self):
+        from astrbot_plugin_automaa.notifications import LIMIT, RETENTION, NotificationQueue
+
+        cfg = dict(CONFIG, notify_mode="proxy")
+        q = NotificationQueue(self.folder, cfg, "private-value")
+        self.addCleanup(q.close)
+        receiver = SimpleNamespace(
+            closing=False, worker=SimpleNamespace(done=lambda: False), queue=q
+        )
+        with q.db:
+            q.db.executemany(
+                "INSERT INTO receipts VALUES(?,?,?)",
+                ((f"private-value-{i}", b"private-value", 1800000000) for i in range(LIMIT)),
+            )
+        changes = q.db.total_changes
+        with patch("astrbot_plugin_automaa.notifications.time.time", return_value=1800000000):
+            rows = await self.check(cfg, receiver)
+        self.assertEqual(rows["watch_receipts"]["level"], "error")
+        self.assertIn(f"{LIMIT} / {LIMIT}", rows["watch_receipts"]["detail"])
+        self.assertIn("最早到期", rows["watch_receipts"]["action"])
+        expires = datetime.fromtimestamp(1800000001 + RETENTION, timezone(timedelta(hours=8)))
+        self.assertIn(expires.strftime("%m-%d %H:%M:%S"), rows["watch_receipts"]["action"])
+        self.assertEqual(rows["watch_pending"]["level"], "ok")
+        self.assertIn("0 项", rows["watch_pending"]["detail"])
+        self.assertIn("发送端未知", rows["watch_sender"]["detail"])
+        self.assertEqual(rows["watch_sender"]["level"], "info")
+        with patch(
+            "astrbot_plugin_automaa.notifications.time.time", return_value=1800000000 + RETENTION
+        ):
+            rows = await self.check(cfg, receiver)
+        self.assertEqual(rows["watch_receipts"]["level"], "error")
+        with patch(
+            "astrbot_plugin_automaa.notifications.time.time", return_value=1800000001 + RETENTION
+        ):
+            rows = await self.check(cfg, receiver)
+        self.assertEqual(rows["watch_receipts"]["level"], "ok")
+        self.assertIn(f"0 / {LIMIT}", rows["watch_receipts"]["detail"])
+        self.assertEqual(changes, q.db.total_changes)
+
+    async def test_diagnostics_only_count_active_receiver_and_tolerate_locked_database(self):
+        import sqlite3
+        from unittest.mock import Mock
+
+        pressure = Mock(side_effect=sqlite3.OperationalError("private-value"))
+        receiver = SimpleNamespace(
+            closing=False,
+            worker=SimpleNamespace(done=lambda: False),
+            queue=SimpleNamespace(pressure=pressure),
+        )
+        self.assertNotIn("watch_pending", await self.check(dict(CONFIG), receiver))
+        receiver.closing = True
+        cfg = dict(CONFIG, notify_mode="https")
+        self.assertNotIn("watch_pending", await self.check(cfg, receiver))
+        pressure.assert_not_called()
+        receiver.closing = False
+        rows = await self.check(cfg, receiver)
+        pressure.assert_called_once()
+        self.assertEqual(rows["watch_receipts"]["level"], "warn")
+        self.assertNotIn("watch_pending", rows)
+        self.assertIn("发送端未知", rows["watch_sender"]["detail"])
+        self.assertEqual(rows["connection"]["level"], "ok")
+
     async def test_read_only_self_check_scopes_onebot_and_marks_demo(self):
         rows = await self.check(dict(CONFIG, account_aliases=["1.2=测试别名"]))
         self.client.get_login_info.assert_awaited_once_with(self_id=10000)
