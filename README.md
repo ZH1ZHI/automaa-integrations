@@ -8,7 +8,7 @@
 
 | 想试什么 | 构建命令 | 打开 `dist/` 里的文件 |
 | --- | --- | --- |
-| 分类订阅、取消和日报去重 | `make reminders-demo` | `astrbot-reminders-demo.html` |
+| 分类订阅、临时静默、取消和日报去重 | `make reminders-demo` | `astrbot-reminders-demo.html` |
 | 五种连接场景与两种提醒服务状态 | `make diagnostics-demo` | `astrbot-diagnostics-demo.html` |
 | 对照 HA 实体、QQ 文字与图片 | [装好开发依赖](#在本机试用)后运行 `make ecosystem-demo` | `maa-ecosystem-demo.html` |
 | 对照 HA 和私聊，核对计划、连接、实测理智与上号冲突 | [装好开发依赖](#在本机试用)后运行 `make monitor-demo` | `ha-monitor-demo.html` |
@@ -17,7 +17,9 @@
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
-**AstrBot 0.8.0**　新增[出门与上号检查](astrbot_plugin_automaa/README.md#出门与上号检查)。单次私聊可以同时查看占用情况、下一轮定时和近期理智。也可发送 [`MAA 状态图`、`MAA 理智图`、`MAA 日报图`](astrbot_plugin_automaa/README.md#图片查询) 查看手机图片。发送 `MAA 日报` 只查看一次文字汇总。图片和日报都仅限授权私聊。新功能需安装对应版本，旧版 [v0.6.0](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 仍可下载。
+**AstrBot 0.9.0**　上课前可发 [`MAA 静默 45`](astrbot_plugin_automaa/README.md#上课时临时静默)，到期把本人匹配的 Watch 提醒合并为一份摘要。日报照常。没有订阅时，静默指令不会帮你订阅。
+
+**私聊查询**　使用[出门与上号检查](astrbot_plugin_automaa/README.md#出门与上号检查)。单次私聊可以同时查看占用情况、下一轮定时和近期理智。也可发送 [`MAA 状态图`、`MAA 理智图`、`MAA 日报图`](astrbot_plugin_automaa/README.md#图片查询) 查看手机图片。发送 `MAA 日报` 只查看一次文字汇总。图片和日报都仅限授权私聊。新功能需安装对应版本，旧版 [v0.6.0](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 仍可下载。
 
 | 想知道什么 | 发送 |
 | --- | --- |
@@ -30,6 +32,7 @@
 | 已经给第 2 个账号起名叫副号，怎么直接查 | `MAA 账号 副号`，先[设置账号别名](astrbot_plugin_automaa/README.md#设置账号别名) |
 | 想在每天晚上收到汇总 | 管理员启用 `daily_enabled` 后发送 [`MAA 日报 20:30`](astrbot_plugin_automaa/README.md#每日汇总)，使用北京时间，无需 Watch |
 | 只看理智和异常提醒 | 接入 Watch 后发送 [`MAA 订阅 理智 异常`](astrbot_plugin_automaa/README.md#分类提醒) |
+| 上课 45 分钟，只在结束时收一份摘要 | `MAA 静默 45`。中途可发 `MAA 静默预览` 或 `MAA 结束静默` |
 | 查看自己的提醒范围、待发条数和日报时间 | `MAA 16`。发送 `MAA 提醒设置` 查看用法 |
 
 [完整菜单与权限](astrbot_plugin_automaa/README.md#私聊指令卡) · [后台连接自检](astrbot_plugin_automaa/README.md#后台连接自检)　个人号显示图片和文字。所有编号均只读，订阅和退订要另发文字指令。
@@ -41,7 +44,7 @@
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.5.1](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) · [计划与连接监测](docs/ha-monitor.md) |
-| [AstrBot 0.8.0](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [AstrBot 0.9.0](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒、个人静默与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.7.0](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 
@@ -78,9 +81,10 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 
 1. 保留预选的「异常」和「理智」，点「填入订阅指令」。此时设置仍为「未订阅」。点「模拟发送」才应用到此页。
 2. 在「试投递」中触发「理智即将回满」，再触发「Windows 通知」。第一次出现模拟提醒，第二次显示过滤原因。
-3. 选择北京时间，点「填入日报指令」和「模拟发送」。连续两次点「模拟日报到点」，当天只出现一份日报。点「推进到下一天」后可以再次试投递。
-4. 用「取消提醒」填入指令并发送，再查设置，验证日报仍然开启。「取消日报」也可单独使用。「全部退订」同时关闭两者。
-5. 想带走一条指令时，先填入，再点「复制指令」。粘贴到已授权的 QQ 私聊后，由你决定是否发送。只看用法可输入 `MAA 提醒设置`，查看自己的订阅用 `MAA 16`。
+3. 在「上课静默」填入 45 分钟，点「填入静默指令」，再点「模拟发送」。触发「运行失败」和「理智即将回满」。点「预览摘要」后模拟发送。点「模拟静默到期」，应看到两类提醒合成一条。没有匹配提醒时不投递空摘要。
+4. 选择北京时间，点「填入日报指令」和「模拟发送」。连续两次点「模拟日报到点」，当天只出现一份日报。点「推进到下一天」后可以再次试投递。
+5. 用「取消提醒」填入指令并发送，再查设置，验证日报仍然开启。「取消日报」也可单独使用。「全部退订」同时关闭两者。
+6. 想带走一条指令时，先填入，再点「复制指令」。粘贴到已授权的 QQ 私聊后，由你决定是否发送。只看用法可输入 `MAA 提醒设置`，查看自己的订阅用 `MAA 16`。
 
 网页假设管理员已开启两项服务，真实插件默认关闭。页面只保存当前标签页的临时设置。可用示例时间测试订阅和去重，日报正文始终来自同一份固定快照。页面不连接 QQ 或游戏，不会启动计时任务。个人 QQ 号仍使用文字指令，点击填入功能仅在网页里演示。
 
@@ -126,6 +130,10 @@ make test
 
 `make test-daily` 用临时数据库将 32 个好友的日报跨日、重载和有限重试快进一个闰年。`make test-reminders` 用打包插件生成订阅结果，再通过 Node.js 校验 64 种设置与 18 种事件的组合、全天的分钟选项和后台自检。两项测试均不连接 QQ。
 
+`make test-quiet-state` 用 16 位模拟好友和独立的收件清单核对七天的消息。覆盖重设静默、跨午夜、撤权、重启、分类变化和失败重试。用 `python3 -I -S -B tests/quiet_stress.py --days 366` 可按相同种子回放一个闰年，无需安装服务。
+
+`make test-quiet-restart` 在临时目录中强制结束 27 个测试子进程，检查 SQLite 提交前后恢复、退订、撤权、摘要重试与新消息的顺序。即使对方看见了消息，一旦本地没有确认记录，Watch 仍可能重发。测试不使用已安装的机器人数据。
+
 `make test-ecosystem` 用随机回环端口模拟 MXU 和 Windows MAA，检查合并查询、断线轮询、拒绝重定向、空任务列表和脱敏回执。`make test-astrbot` 还会用打包的插件及 Watch 验证离线消息和签名提醒。两项均无需 QQ 或游戏，后者需要单独准备 [AstrBot 开发环境](astrbot_plugin_automaa/README.md#本地开发)。
 
 **端到端复测**　装好 HA 和 AstrBot 开发依赖后，在 macOS 或 Linux 上按需运行下面的测试。测试会在临时目录启动隔离的 Core，只在 `127.0.0.1` 上使用随机端口，不使用已有账号或常驻服务。见[验证记录](docs/verification.md)。
@@ -134,6 +142,7 @@ make test
 | --- | --- |
 | `make test-insights` | 同一组模拟快照先由 HA 验证，再通过本机模拟 OneBot 私聊核对上号提示、出门前的实测理智和图片。默认加速一轮，也可[等真实轮询](docs/ha-monitor.md#对照两端回复) |
 | `make test-stack` | 三个安装包读取同一批模拟数据。对比 44 个 HA 实体、聊天回复和签名提醒，覆盖文件损坏、单个客户端断线与恢复。主动注入故障时会看到两条预期的读取错误 |
+| `make test-astrbot-quiet` | 用真实计时验证四个好友分别静默、即时收件、提前结束和取消，检查到期合并与重试顺序，约 90 秒。构建后也可运行 `.lab/venv/bin/python -I -B tests/quiet_loopback.py --minutes 45` 实测一节课 |
 | `make test-astrbot-delivery` | 四个模拟好友分别订阅和退订，经本地 OneBot 验证拒收重试、空回执与重连。使用真实时钟，通常需要 3 到 5 分钟，临近北京时间午夜可能稍久 |
 
 可选的 `make test-https` 用临时证书在 `127.0.0.1` 的随机端口分别测试 HA 客户端与打包的 AstrBot 插件，覆盖验证证书、配对、读取、拒绝重定向和超大响应、撤销配对。临时证书只在测试进程中受信，结束后清理。`make test-webhook` 使用两个本机 HTTPS 服务测试实际打包的监控程序。这两项单独运行，不属于 `make test` 或 `make dist`。

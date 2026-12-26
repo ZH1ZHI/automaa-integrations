@@ -114,7 +114,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.8.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.9.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
@@ -375,6 +375,10 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("MAA 1", member=10003))
     await check(payload("1"), matched=False)
     await check(payload("MAA 订阅"), "尚未开启")
+    for cmd in ("静默 45", "静默预览", "结束静默"):
+        await check(payload("MAA " + cmd), "尚未开启")
+        await check(payload("MAA " + cmd, member=10003))
+        await check(payload("MAA " + cmd, group=10002), "私聊")
     await check(payload("MAA 订阅", member=10003))
     await check(payload("MAA 日报"), "快照内已结束")
     for command, label in (
@@ -390,6 +394,7 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("MAA 日报", group=10002), "私聊")
     await check(payload("MAA 日报 20:30"), "未开启")
     await check(payload("MAA 提醒设置"), "MAA 订阅 理智")
+    await check(payload("MAA 提醒设置"), "MAA 静默")
     await check(payload("MAA 日报状态", group=10002), "私聊")
     await check(payload("MAA 菜单"), "120 秒")
     await plugin.terminate()
@@ -574,12 +579,13 @@ async def interact(dispatch, simulate):
     print("\nAutoMAA 离线模拟 QQ · 仅使用虚构快照")
     print("可输入  MAA 状态  /  MAA 理智  /  MAA 上次  /  MAA 计划")
     print("私聊输入 MAA 订阅、MAA 订阅状态 或 MAA 退订。")
+    print("试试 MAA 静默 45、MAA 静默预览 和 MAA 结束静默。")
     print("试试 MAA 订阅 异常、MAA 日报 20:30 或 MAA 提醒设置。")
     print("输入 模拟异常、模拟恢复 或 模拟日报 产生本地测试事件。")
     print("输入 私聊、群聊、访客 切换场景，输入 退出 结束。\n")
     while True:
         try:
-            text = input(f"{mode} › ").strip()
+            text = (await asyncio.to_thread(input, f"{mode} › ")).strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return

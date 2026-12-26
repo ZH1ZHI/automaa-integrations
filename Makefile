@@ -48,6 +48,10 @@ test-astrbot: astrbot watch
 test-astrbot-menu: astrbot
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_menu_loopback.py
 
+.PHONY: test-astrbot-quiet
+test-astrbot-quiet: astrbot watch
+	$(ASTRBOT_PYTHON) -I -B tests/quiet_loopback.py
+
 test-astrbot-delivery: astrbot watch
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_delivery_loopback.py
 
@@ -62,6 +66,13 @@ test-stack: astrbot watch ha-zip
 	$(ASTRBOT_PYTHON) -I -B tests/stack_loopback.py "$(PYTHON)"
 
 .PHONY: test-retry test-daily
+.PHONY: test-quiet-state test-quiet-restart
+test-quiet-restart:
+	$(PYTHON) -I -S -B tests/quiet_restart.py
+
+test-quiet-state:
+	$(PYTHON) -I -S -B tests/quiet_stress.py
+
 test-retry:
 	python3 -I -S -B tests/retry_stress.py -v
 

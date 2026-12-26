@@ -12,7 +12,7 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.api.platform import MessageType
 from astrbot.api.star import Context, Star, StarTools
 
-from . import daily
+from . import daily, quiet
 from .brief import collect, digest
 from .cards import build_card, render
 from .diagnostics import inspect_connections
@@ -36,6 +36,7 @@ SPECIAL = re.compile(r"(?i)/?maa[ \t]+(日报|提醒设置|状态图|理智图|�
 SETTINGS_HELP = (
     "Watch 提醒类别\n异常、恢复、设备\n理智、计划、通知\n"
     "MAA 订阅 理智 异常\nMAA 订阅 全部\nMAA 取消提醒\n\n"
+    "仅 Watch · 到期发摘要\nMAA 静默 45\nMAA 静默预览\nMAA 结束静默\n\n"
     "每天汇总 · 北京时间\nMAA 日报 查看一次\n"
     "MAA 日报 20:30\nMAA 取消日报\n\n"
     "MAA 16 查看设置\nMAA 退订 关闭全部"
@@ -256,6 +257,14 @@ class AutoMAA(Star):
         return True
 
     def _preferences(self, caller, platform, message):
+        if hold := quiet.QUIET.fullmatch(message):
+            if not self.receiver:
+                return NOTIFY_OFF
+            reply = self.receiver.queue.command(caller, platform, message)
+            if hold[1] != "静默预览":
+                # Recalculate the deadline after an early end or a shorter window.
+                self.receiver.wake.set()
+            return reply
         if daily.COMMAND.fullmatch(message):
             if self.daily is None:
                 return daily.OFF if not self.config.get("daily_enabled") else "日报服务暂不可用"
@@ -323,7 +332,11 @@ class AutoMAA(Star):
                     text = "文字版\n" + card.text()
                 else:
                     text = digest(await collect(self.queries))
-            elif COMMAND.fullmatch(message) or daily.COMMAND.fullmatch(message):
+            elif (
+                COMMAND.fullmatch(message)
+                or daily.COMMAND.fullmatch(message)
+                or quiet.QUIET.fullmatch(message)
+            ):
                 if caller.kind != "private":
                     text = "提醒仅限授权好友私聊"
                 elif not plain_message(event, event.get_message_str().strip()):

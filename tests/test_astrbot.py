@@ -86,6 +86,7 @@ class PackageTests(unittest.TestCase):
                 "daily.py",
                 "diagnostics.py",
                 "views/diagnostics/index.html",
+                "quiet.py",
                 "notifications.py",
                 "receiver.py",
                 "verify_webhook.py",

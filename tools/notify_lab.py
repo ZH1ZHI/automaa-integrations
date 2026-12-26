@@ -27,7 +27,8 @@ URL = "https://watch.invalid" + ROUTE
 class Inbox:
     """Receive serialized API frames and supply local OneBot acknowledgements."""
 
-    def __init__(self):
+    def __init__(self, live=False):
+        self.live = live
         self.actions = []
         self.received = asyncio.Queue()
         self.ack = True
@@ -45,10 +46,17 @@ class Inbox:
         if self.rejected:
             reply.update(status="failed", retcode=100, data=None)
         asyncio.get_running_loop().call_soon(ResultStore.add, reply)
-        self.received.put_nowait(frame)
+        if self.live and frame["params"]["message"][0]["data"]["text"].startswith("Watch 静默摘要"):
+            self.show(frame, "Watch 静默摘要")
+        else:
+            self.received.put_nowait(frame)
 
     async def check(self, word):
         frame = await asyncio.wait_for(self.received.get(), timeout=2)
+        return self.show(frame, word)
+
+    @staticmethod
+    def show(frame, word):
         assert frame["action"] == "send_private_msg", frame["action"]
         params = frame["params"]
         assert params["self_id"] == 10000 and params["user_id"] == 10001
@@ -126,7 +134,7 @@ async def preview(
     extended=False,
 ):
     """Exercise the plugin installed from the archive with one mock and one decoy QQ bot."""
-    inbox = Inbox()
+    inbox = Inbox(live=bool(interact))
     decoy = Inbox()
     clients = adapter.get_client()._wsr_api_clients
     clients["10000"] = inbox
@@ -214,6 +222,12 @@ async def preview(
                     ).fetchone()
                 ):
                     print("（该类别未订阅，未发送）")
+                elif plugin.receiver.queue.db.execute(
+                    """SELECT 1 FROM pending p JOIN watch_quiet q ON q.subscriber=p.subscriber
+                       WHERE p.event=? AND p.seq<=q.through""",
+                    (events[0]["id"],),
+                ).fetchone():
+                    print("（本次提醒已加入 Watch 静默摘要）")
                 else:
                     await inbox.check("核对" if problem else "解除")
                     # The frame arrives before aiocqhttp consumes the local result. Wait
@@ -223,7 +237,15 @@ async def preview(
                 return raw, headers
 
             if interact:
-                await interact(dispatch, simulate)
+
+                async def next_message(raw):
+                    # Piped input can arrive while the simulated inbox is printing
+                    # the digest. Let its local acknowledgement finish first.
+                    async with plugin.receiver.queue.lock:
+                        pass
+                    return await dispatch(raw)
+
+                await interact(next_message, simulate)
                 return
 
             await check(payload("MAA 订阅", member=10003))
@@ -337,6 +359,34 @@ async def preview(
                 await check(payload("MAA 退订"), "已关闭每日推送")
                 assert not await simulate("模拟日报")
                 assert not decoy.actions
+                await check(payload("MAA 静默 45"), "未订阅")
+                await check(payload("MAA 订阅"), "已订阅")
+                await check(payload("MAA 静默 181"), "180 分钟")
+                await check(payload("MAA 静默 2", group=10002), "私聊")
+                await check(payload("MAA 静默 2", member=10003))
+                await check(payload("MAA 静默 2", bot=10007))
+                mixed = payload("MAA 静默 45")
+                mixed["message"].append({"type": "text", "data": {"text": " "}})
+                await check(mixed, "纯文字")
+                assert "静默至" not in await check(payload("MAA 16"), "待送达 0")
+                await check(payload("/maa 静默 45"), "日报不受影响")
+                await check(payload("MAA 静默预览"), "暂无")
+                await simulate("模拟异常")
+                await simulate("模拟恢复")
+                await check(payload("MAA 16"), "待送达 2")
+                preview = await check(payload("MAA 静默预览"), "共 2 条")
+                assert "异常 1" in preview and "恢复 1" in preview
+                assert not decoy.actions and len(inbox.actions) == previous + 5
+                await plugin.terminate()
+                plugin = await start()
+                await check(payload("MAA 16"), "静默至")
+                await check(payload("MAA 结束静默"), "已恢复")
+                assert await inbox.check("Watch 静默摘要") == preview
+                async with plugin.receiver.queue.lock:
+                    assert not ResultStore._futures
+                await check(payload("MAA 16"), "待送达 0")
+                assert len(inbox.actions) == previous + 6 and not decoy.actions
+                await check(payload("MAA 退订"), "已退订")
                 await plugin.terminate()
                 key.write_text("too-short")
                 plugin = module.AutoMAA(context, cfg)
@@ -346,6 +396,7 @@ async def preview(
                     warning.assert_called_once()
                     assert KEY not in str(warning.call_args)
                 assert plugin.receiver is None
+                await check(payload("MAA 静默 1"), "尚未开启")
                 await check(payload("MAA 状态"), "40%")
                 await check(payload("MAA 订阅"), "尚未开启")
     finally:

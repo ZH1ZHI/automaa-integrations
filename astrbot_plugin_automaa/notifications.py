@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from math import ceil
 from pathlib import Path
 
+from . import quiet
 from .messages import INTEGRATION_MESSAGES, SOURCE_NAMES, summary
 from .mobile import local
 from .queries import Caller, authorized
@@ -111,7 +112,8 @@ def format_notice(event: dict) -> str:
     when = local(_stamp(event["time"]))
     title = "AutoMAA 提醒"
     if "plan" in data:
-        title += f" · 方案 {data['plan']}"
+        joiner = " · " if data["plan"] <= 999 else "\n"
+        title += f"{joiner}方案 {data['plan']}"
     lines = [title, f"北京时间 {when}"]
     if kind in ("run.failed", "run.interrupted", "integration.failed"):
         icon = "🔴"
@@ -136,13 +138,24 @@ def format_notice(event: dict) -> str:
         body = f"{data['failed_steps']} 步失败"
     elif kind == "source.unavailable":
         body = summary(event).replace("次", "次\n", 1)
+    elif kind == "source.auth_required":
+        body = "只读授权失效\n或权限不符\n请检查配对"
+    elif kind == "run.stale":
+        body = "连续两次进度停滞"
+    elif kind == "schedule.observed":
+        body = "已观察到方案启动"
     elif kind == "plan.review_required" and data["unconfirmed_steps"]:
         body = f"{data['unconfirmed_steps']} 步未确认\n请在 Mac 上核对"
     elif kind == "sanity.near_full":
         delta = _stamp(data["full_at"]) - _stamp(event["time"])
         minutes = ceil(delta.total_seconds() / 60)
         estimate = f"预计 {minutes} 分钟后回满" if minutes > 0 else "理智预计已满"
-        body = f"{estimate}\n有效读数 {data['covered']}/{data['total']}"
+        if minutes >= 1440:
+            estimate = f"预计回满\n{local(_stamp(data['full_at']))}"
+        coverage = f"{data['covered']}/{data['total']}"
+        if len(coverage) > 15:
+            coverage = f"{data['covered']}\n共 {data['total']} 个账号"
+        body = f"{estimate}\n有效读数 {coverage}"
     else:
         body = summary(event)
     lines.append(f"{icon} {body}".replace("，", "\n"))
@@ -231,6 +244,10 @@ class NotificationQueue:
                 event TEXT PRIMARY KEY REFERENCES receipts(id) ON DELETE CASCADE,
                 topic TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS watch_quiet (
+                subscriber INTEGER PRIMARY KEY REFERENCES subscribers(id) ON DELETE CASCADE,
+                until REAL NOT NULL, through INTEGER NOT NULL
+            );
         """)
         with self.db:
             self._prune_users()
@@ -269,7 +286,9 @@ class NotificationQueue:
 
     def _topic_label(self, sid: int) -> str:
         selected = self._selected(sid)
-        return "全部" if selected == CATEGORIES else "、".join(selected)
+        if selected == CATEGORIES:
+            return "全部"
+        return "\n".join("、".join(selected[i : i + 3]) for i in range(0, len(selected), 3))
 
     def close(self):
         self.db.close()
@@ -294,7 +313,8 @@ class NotificationQueue:
     def command(
         self, who: Caller, platform: str, message: str, *, now: int | None = None
     ) -> str | None:
-        match = COMMAND.fullmatch(message.strip())
+        hold = quiet.QUIET.fullmatch(message.strip())
+        match = hold or COMMAND.fullmatch(message.strip())
         if not match or not authorized(self.config, who):
             return None
         if who.kind != "private":
@@ -304,22 +324,34 @@ class NotificationQueue:
         if self.config.get("notify_mode") not in MODES:
             return "管理员尚未开启主动提醒。"
         action = match[1]
+        clock = time.time() if now is None else now
         identity = (who.bot, who.user)
         with self.db:
             row = self.db.execute(
                 "SELECT id,platform FROM subscribers WHERE bot=? AND user=?", identity
             ).fetchone()
+            if hold:
+                if row is None:
+                    return "尚未订阅 Watch 提醒\n发送 MAA 订阅 开启"
+                if row[1] != platform:
+                    return "已在其他适配器订阅"
+                return quiet.command(self.db, row[0], hold, clock)
             if action == "订阅状态":
                 if row is None:
                     return "尚未订阅 AutoMAA 提醒\n发送 MAA 订阅 开启"
                 count = self.db.execute(
                     "SELECT COUNT(*) FROM pending WHERE subscriber=?", (row[0],)
                 ).fetchone()[0]
-                return f"已订阅 AutoMAA 私聊提醒\n类别 · {self._topic_label(row[0])}\n待送达 {count} 条"
+                text = f"已订阅 AutoMAA 私聊提醒\n类别 · {self._topic_label(row[0])}\n待送达 {count} 条"
+                window = self.db.execute(
+                    "SELECT until FROM watch_quiet WHERE subscriber=? AND until>?", (row[0], clock)
+                ).fetchone()
+                if window:
+                    text += f"\n{quiet.label(window[0])}\n北京时间 · 仅 Watch"
+                return text
             if action in ("退订", "取消订阅", "取消提醒"):
                 self.db.execute("DELETE FROM subscribers WHERE bot=? AND user=?", identity)
                 return "已退订 AutoMAA 提醒\n待发消息已清除"
-            clock = time.time() if now is None else now
             if row is None:
                 sid = self.db.execute(
                     "INSERT INTO subscribers(bot,user,platform,since) VALUES(?,?,?,?)",
@@ -369,6 +401,14 @@ class NotificationQueue:
                 SELECT subscriber,?,? FROM topics WHERE topic=? AND since<=?""",
                 (key, notice, topic, observed),
             )
+            # Seal by enqueue time, not by the source timestamp. On a late wake
+            # normal messages received after expiry stay outside the digest.
+            self.db.execute(
+                """UPDATE watch_quiet SET through=(
+                   SELECT seq FROM pending WHERE subscriber=watch_quiet.subscriber AND event=?)
+                   WHERE until>? AND subscriber IN (SELECT subscriber FROM pending WHERE event=?)""",
+                (key, time.time() if now is None else now, key),
+            )
         return 202
 
     def retry_wait(self, *, now: float | None = None) -> float:
@@ -376,7 +416,8 @@ class NotificationQueue:
         if self.config.get("notify_mode") not in MODES:
             return IDLE_POLL
         (due,) = self.db.execute(
-            f"SELECT MIN(retry_at) FROM pending WHERE seq IN ({HEADS})"
+            f"""SELECT MIN(MAX(p.retry_at,COALESCE(q.until,0))) FROM pending p
+                LEFT JOIN watch_quiet q ON p.subscriber=q.subscriber WHERE p.seq IN ({HEADS})"""
         ).fetchone()
         if due is None:
             return IDLE_POLL
@@ -393,12 +434,19 @@ class NotificationQueue:
             with self.db:
                 self._prune_users()
                 self.db.execute("DELETE FROM receipts WHERE received<?", (int(clock) - RETENTION,))
+                self.db.execute(
+                    """DELETE FROM watch_quiet WHERE until<=? AND NOT EXISTS (
+                       SELECT 1 FROM pending p WHERE p.subscriber=watch_quiet.subscriber
+                       AND p.seq<=watch_quiet.through)""",
+                    (clock,),
+                )
                 rows = self.db.execute(
                     f"""SELECT p.seq,s.platform,s.bot,s.user,p.text,p.attempts
                     FROM pending p JOIN subscribers s ON s.id=p.subscriber
+                    LEFT JOIN watch_quiet q ON p.subscriber=q.subscriber
                     WHERE p.seq IN ({HEADS})
-                    AND p.retry_at<=? ORDER BY p.seq LIMIT 16""",
-                    (clock,),
+                    AND p.retry_at<=? AND COALESCE(q.until,0)<=? ORDER BY p.seq LIMIT 16""",
+                    (clock, clock),
                 ).fetchall()
             await asyncio.gather(*(self._one(send, now, *row) for row in rows))
             return len(rows)
@@ -414,12 +462,24 @@ class NotificationQueue:
         text: str,
         attempts: int,
     ):
-        if (
-            self.config.get("notify_mode") not in MODES
-            or not authorized(self.config, Caller("aiocqhttp", bot, user, "private"))
-            or not self.db.execute("SELECT 1 FROM pending WHERE seq=?", (seq,)).fetchone()
+        if self.config.get("notify_mode") not in MODES or not authorized(
+            self.config, Caller("aiocqhttp", bot, user, "private")
         ):
             return
+        clock = time.time() if now is None else now
+        row = self.db.execute(
+            """SELECT p.subscriber,COALESCE(q.through,0) FROM pending p
+               LEFT JOIN watch_quiet q ON p.subscriber=q.subscriber
+               WHERE p.seq=? AND COALESCE(q.until,0)<=?""",
+            (seq, clock),
+        ).fetchone()
+        if row is None:
+            return
+        sid, through = row
+        if through >= seq:
+            text = quiet.digest(self.db, sid, through)
+        else:
+            through = seq
         try:
             ok = await asyncio.wait_for(send(platform, bot, user, text), timeout=8)
         except Exception:
@@ -427,12 +487,14 @@ class NotificationQueue:
             ok = False
         with self.db:
             if ok is True:
-                self.db.execute("DELETE FROM pending WHERE seq=?", (seq,))
+                # A later hold or arrival may already exist when the acknowledgement
+                # returns. Never claim work above this frozen sequence boundary.
+                self.db.execute("DELETE FROM pending WHERE subscriber=? AND seq<=?", (sid, through))
             else:
                 # Count from each failed acknowledgement, not from the start of the batch.
                 failed_at = time.time() if now is None else now
                 delay = min(30 * 2 ** min(attempts, 5), 900)
                 self.db.execute(
-                    "UPDATE pending SET retry_at=?, attempts=attempts+1 WHERE seq=?",
-                    (failed_at + delay, seq),
+                    "UPDATE pending SET retry_at=?, attempts=attempts+1 WHERE subscriber=? AND seq<=?",
+                    (failed_at + delay, sid, through),
                 )

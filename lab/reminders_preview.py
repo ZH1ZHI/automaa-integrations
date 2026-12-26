@@ -73,6 +73,46 @@ def inject(queue, now, kind, fields):
     assert queue.accept(raw, headers, now=now) == 204
 
 
+async def capture_quiet(queue, people, now, cases, states, send, sent):
+    """One real hold and one aggregate per active subscriber, none for opt-outs."""
+    from astrbot_plugin_automaa.queries import Caller
+    from astrbot_plugin_automaa.quiet import ICONS, label
+
+    def watch(user, command):
+        caller = Caller("aiocqhttp", "10000", user, "private")
+        return queue.command(caller, "local", "MAA " + command, now=now)
+
+    off, first, *_ = people
+    confirm = watch(first, "静默 45")
+    meta = dict(
+        icons=ICONS,
+        confirm=confirm,
+        empty=watch(first, "静默预览"),
+        guide=watch(first, "静默 181"),
+        ignored=watch(off, "静默 45"),
+        end=watch(first, "结束静默"),
+        inactive=watch(first, "结束静默"),
+        deadlines=[label(now + n * 60) for n in range(1, 181)],
+    )
+    for user, key in people.items():
+        if key:
+            assert watch(user, "静默 45") == confirm
+    sent.clear()
+    for kind, (_, fields) in cases.items():
+        inject(queue, now, kind, fields)
+    assert await queue.deliver(send, now=now + 45 * 60 - 1) == 0 and not sent
+    for user, key in people.items():
+        if key:
+            states[key]["holdStatus"] = watch(user, "订阅状态")
+            states[key]["summary"] = watch(user, "静默预览")
+    while await queue.deliver(send, now=now + 45 * 60):
+        pass
+    assert len(sent) == len(people) - 1 and off not in sent
+    for user, text in sent.items():
+        assert states[people[user]]["summary"] == text
+    return meta
+
+
 async def capture(folder):
     from astrbot_plugin_automaa.daily import DailyReports
     from astrbot_plugin_automaa.notifications import CATEGORIES, TOPICS, NotificationQueue
@@ -120,6 +160,7 @@ async def capture(folder):
             for user in sent:
                 states[people[user]]["deliver"].append(kind)
             events.append(dict(kind=kind, topic=topic, label=name, text=next(iter(sent.values()))))
+        quiet = await capture_quiet(queue, people, now, cases, states, send, sent)
         sent.clear()
         person = Caller("aiocqhttp", cfg["bot_id"], next(iter(people)), "private")
         cancel = queue.command(person, "local", "MAA 取消提醒", now=now)
@@ -138,6 +179,7 @@ async def capture(folder):
         assert await reports.tick(now=due + 60) == 0
         return dict(
             help=settings_help(folder),
+            quiet=quiet,
             categories=CATEGORIES,
             states=states,
             events=events,

@@ -21,6 +21,7 @@ PLUGIN_FILES = (
     "daily.py",
     "diagnostics.py",
     "views/diagnostics/index.html",
+    "quiet.py",
     "notifications.py",
     "receiver.py",
     "metadata.yaml",

@@ -80,6 +80,101 @@ test("all 1,152 event and category combinations agree with the packaged plugin",
   }
 });
 
+test("Watch quiet previews agree with installed routing and digest for every subscription mix", () => {
+  assert.match(html,/id="quiet-minutes"/);
+  assert.match(html,/id="expire"/);
+  for (const [key, state] of Object.entries(data.states)) {
+    const trial = createSession(data);
+    if (!key) {
+      assert.match(trial.send("MAA 静默 45"),/未订阅/);
+      assert.equal(trial.hold,0);
+      continue;
+    }
+    trial.send("MAA 订阅 " + key);
+    assert.equal(trial.send("MAA 静默 45"), data.quiet.confirm);
+    assert.equal(trial.hold,45);
+    assert.equal(trial.send("MAA 静默预览"),data.quiet.empty);
+    for (const event of data.events) assert.equal(trial.notify(event),null);
+    assert.equal(trial.held,state.deliver.length);
+    assert.equal(trial.send("MAA 16"),state.holdStatus + "\n\n" + data.off);
+    assert.equal(trial.send("MAA 静默预览"),state.summary);
+    assert.equal(trial.held,state.deliver.length);
+    assert.equal(trial.expire(),state.summary);
+    assert.equal(trial.expire(),null);
+    assert.equal(trial.hold,0);
+    assert.equal(trial.held,0);
+    assert.equal(trial.send("MAA 16"),state.status + "\n\n" + data.off);
+  }
+});
+
+test("setting 1 to 180 minutes, invalid input, mixed order and early end", () => {
+  const q=createSession(data);
+  q.send("MAA 订阅 全部");
+  for (let i=1;i<=180;i++){
+    const reply=q.send("/maa 静默 "+i);
+    assert.ok(reply.includes(data.quiet.deadlines[i-1]));
+    assert.ok(reply.includes("日报不受影响"));
+    assert.equal(q.hold,i);
+  }
+  for (const arg of ["0","181","02","-1","1.5","半小时","４５","12:25","2 3"]) {
+    assert.equal(q.send("MAA 静默 "+arg), data.quiet.guide);
+    assert.equal(q.hold,180);
+  }
+  assert.equal(q.send("MAA 静默 1\nMAA 退订"),null);
+  const a=data.events.find(x=>x.kind==="source.recovered"), b=data.events[0];
+  for (const item of [a,b,b]) q.notify(item);
+  assert.equal(q.held,3);
+  q.send("MAA 静默 30");
+  assert.equal(q.held,3);
+  const preview=q.send("MAA 静默预览");
+  assert.match(preview,/共 3 条/);
+  assert.ok(preview.includes("异常 2") && preview.includes("恢复 1"));
+  assert.ok(!preview.includes(a.text));
+  assert.equal(q.send("MAA 结束静默"),data.quiet.end);
+  assert.equal(q.takeSummary(),preview);
+  assert.equal(q.takeSummary(),null);
+  assert.equal(q.send("MAA 结束静默"),data.quiet.inactive);
+  assert.equal(q.notify(a),a.text);
+  assert.equal(q.expire(),null);
+});
+
+test("hold follows subscriber scope, not the daily report, and filters pending messages on change",()=>{
+  const q=createSession(data);
+  q.send("MAA 日报 09:30");
+  q.send("MAA 订阅 异常 恢复");
+  q.send("MAA 静默 45");
+  for (const item of data.events)q.notify(item);
+  q.send("MAA 订阅 恢复");
+  q.send("MAA 订阅 全部");
+  assert.equal(q.send("MAA 静默预览"), data.states["恢复"].summary);
+  assert.equal(q.due(),data.digest);
+  assert.equal(q.due(),null);
+  assert.equal(q.nextDay(),data.states["恢复"].summary);
+  assert.equal(q.hold,0);
+  assert.equal(q.due(),data.digest);
+  q.send("MAA 静默 1");
+  q.notify(data.events[0]);
+  q.send("MAA 取消提醒");
+  assert.equal(q.hold,0);
+  assert.equal(q.time,"09:30");
+  q.send("MAA 订阅");
+  assert.equal(q.send("MAA 静默预览"),data.quiet.empty);
+  q.send("MAA 静默 2");
+  q.notify(data.events[0]);
+  q.send("MAA 退订");
+  assert.equal(q.time,null);
+  assert.equal(q.expire(),null);
+});
+
+test("quiet confirmations, category labels and summaries keep short mobile lines",()=>{
+  const replies=[data.quiet.confirm,data.help,data.quiet.end,data.quiet.guide];
+  for (const s of Object.values(data.states))replies.push(s.confirm,s.status,s.holdStatus,s.summary);
+  for (const reply of replies.filter(Boolean)) for(const line of reply.split("\n")){
+    const n=[...line].reduce((size,c)=>size+(c.codePointAt(0)>127?2:1),0);
+    assert.ok(n<=24,line);
+  }
+});
+
 test("previewing, changing and cancelling a daily digest do not change Watch topics", () => {
   const trial = createSession(data);
   assert.equal(trial.send("MAA 日报"), data.digest);

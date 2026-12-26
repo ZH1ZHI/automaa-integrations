@@ -68,7 +68,21 @@ header{margin-bottom:22px}.brand{gap:14px}
 .when select{min-width:0;flex:1;letter-spacing:.5px;background-color:var(--mist);padding-left:14px}
 #events{font-size:14px;padding-left:8px}
 #trial .row{margin-top:10px}
-#trial .row:last-child button:first-child{flex:1}
+#quiet-row{gap:10px;margin:10px 0 0}
+#quiet-minutes{width:100%;flex:1;min-width:0;background:var(--mist)}
+#quiet-tools{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;padding:9px 20px;font-size:13px;color:var(--green);background:var(--on)}
+#quiet-tools[hidden]{display:none}
+#quiet-tools strong{flex:1;min-width:9em}
+#quiet-tools button{min-height:34px;font-size:13px;padding:5px 11px;border-color:var(--edge)}
+#expire[disabled]{background:var(--mist);color:var(--quiet);cursor:default}
+#test-times{flex-wrap:wrap}
+#test-times button{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
+@media(max-width:900px){
+  #quiet-tools{padding-inline:14px}
+  #quiet-row{gap:7px}
+}
+@media(max-width:480px){#quiet-tools strong{min-width:100%}#quiet-tools button{flex:1;min-height:44px}}
+@media(max-width:390px){#test-times button{flex-basis:100%}}
 #chat{display:flex;flex-direction:column;overflow:hidden;min-height:638px;contain:size}
 .chathead{background:#102d39;color:#f6fcfc;padding:18px 22px}
 .chathead p{color:#b9d2d5;font-size:12px;margin-top:2px}
@@ -157,12 +171,19 @@ footer{padding:15px 3px 0;flex-wrap:wrap;gap:4px;font-size:12px}
         </div>
         <button id="plan" class="fill">填入日报指令</button>
       </div>
+      <div class="divider"></div>
+      <div class="title"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>上课静默</h2><small>仅 Watch</small></div>
+      <p class="hint">先订阅，静默到期后只发一份摘要。日报照常。</p>
+      <div class="row" id="quiet-row">
+        <label class="when"><input id="quiet-minutes" type="number" inputmode="numeric" min="1" max="180" value="45" required aria-label="静默时长，1 到 180 分钟">分钟</label>
+        <button class="fill" id="quiet-fill">填入静默指令</button>
+      </div>
     </section>
     <section class="panel" id="trial" aria-labelledby="samples">
       <div class="title"><h2 id="samples"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l15 8-15 8z"/></svg>试投递</h2><button id="next" class="light">推进到下一天 →</button></div>
       <p class="hint">触发事件检查分类。连续两次模拟到点，观察日报去重。</p>
       <div class="row"><select id="events" aria-label="模拟 Watch 事件"></select><button id="event">触发事件</button></div>
-      <div class="row"><button class="wide" id="due">模拟日报到点</button></div>
+      <div class="row" id="test-times"><button id="due">模拟日报到点</button><button id="expire" disabled>模拟静默到期</button></div>
     </section>
   </div>
   <section id="chat" aria-labelledby="friend">
@@ -172,6 +193,11 @@ footer{padding:15px 3px 0;flex-wrap:wrap;gap:4px;font-size:12px}
       <strong id="day">第 1 天</strong>
     </div>
     <dl><div><dt>已订阅的提醒</dt><dd id="watch">未订阅</dd></div><div><dt>日报时间</dt><dd id="clock">未开启</dd></div></dl>
+    <div id="quiet-tools" hidden>
+      <strong id="quiet-status" role="status"></strong>
+      <button id="quiet-preview" aria-label="填入静默预览指令">预览摘要</button>
+      <button id="quiet-end" aria-label="填入提前结束静默指令">结束静默</button>
+    </div>
     <div id="history" role="log" aria-label="本次模拟记录" aria-live="polite" tabindex="0"></div>
     <div id="compose">
       <div id="shortcuts" role="group" aria-label="填入常用指令"></div>
@@ -183,7 +209,7 @@ footer{padding:15px 3px 0;flex-wrap:wrap;gap:4px;font-size:12px}
     </div>
   </section>
 </div>
-<footer><span>本页假设管理员已启用 Watch 和日报。真实插件默认关闭。</span><span>示例日期取自固定快照，推进天数只测试日报去重。</span></footer>
+<footer><span>模拟环境已启用 Watch 和日报。真实插件默认关闭。</span><span>日期来自固定快照。点「下一天」也会结束本轮静默。</span></footer>
 </main>
 <script id="fixtures" type="application/json">/*FIXTURES*/</script>
 <script>
@@ -246,6 +272,9 @@ function refresh() {
   byId("clock").classList.toggle("enabled", !!trial.time);
   byId("due").textContent = trial.time ? "模拟日报到点 · " + trial.time : "模拟日报到点";
   byId("day").textContent = "第 " + trial.day + " 天";
+  byId("quiet-tools").hidden = !trial.hold;
+  byId("quiet-status").textContent = trial.hold ? "静默 " + trial.hold + " 分钟 · 已暂存 " + trial.held + " 条" : "";
+  byId("expire").disabled = !trial.hold;
 }
 function selected() {
   return fixture.categories.filter(t => buttons.get(t).getAttribute("aria-pressed") === "true");
@@ -287,6 +316,12 @@ function selectTime(value) {
   [byId("hour").value, byId("minute").value] = value.split(":");
 }
 byId("plan").onclick = () => fill("MAA 日报 " + byId("hour").value + ":" + byId("minute").value);
+byId("quiet-fill").onclick = () => {
+  const duration = byId("quiet-minutes");
+  if (duration.reportValidity()) fill("MAA 静默 " + duration.valueAsNumber);
+};
+byId("quiet-preview").onclick = () => fill("MAA 静默预览");
+byId("quiet-end").onclick = () => fill("MAA 结束静默");
 for (const [name, cmd] of [["查设置","16"],["看日报","日报"],["取消提醒","取消提醒"],["取消日报","取消日报"],["全部退订","退订"]]) {
   const btn = element("button", name);
   btn.title = "MAA " + cmd;
@@ -298,16 +333,19 @@ function send() {
   if (!command) return;
   const reply = trial.send(command);
   if (reply === null) {
-    append("notice", "本页仅演示订阅和日报。输入 MAA 提醒设置 查看指令，点「查设置」查看当前订阅。");
+    append("notice", "本页仅演示订阅、静默和日报。输入 MAA 提醒设置 查看指令，点「查设置」查看当前订阅。");
     reveal("chat");
     return;
   }
   append("ask", command);
   append("message", reply);
+  const summary = trial.takeSummary();
+  if (summary) append("message",summary,"结束静默 · 合并投递");
   clearCopy();
   field.value = "";
   if (/^(订阅(?: |$)|取消提醒|退订|取消订阅)/.test(command.replace(/^\/?maa\s+/i, ""))) selectTopics(trial.selection);
   if (trial.time && /日报\s+[0-9]/.test(command)) selectTime(trial.time);
+  if (trial.hold) byId("quiet-minutes").value = trial.hold;
   refresh();
   reveal("chat");
 }
@@ -321,9 +359,20 @@ for (const topic of fixture.categories) {
 }
 byId("event").onclick = () => {
   const event = fixture.events.find(e => e.kind === byId("events").value);
+  const before = trial.held;
   const text = trial.notify(event);
   if (text) append("message", text, "模拟提醒 · " + event.topic);
+  else if (trial.held > before) append("note", "静默中 · 已暂存「" + event.label + "」");
   else append("notice", "未订阅「" + event.topic + "」，本次事件已过滤。");
+  refresh();
+  reveal("history");
+};
+byId("expire").onclick = () => {
+  if (!trial.hold) return;
+  const summary = trial.expire();
+  if (summary) append("message",summary,"模拟静默到期");
+  else append("note","静默已到期，期间没有匹配的提醒。");
+  refresh();
   reveal("history");
 };
 byId("due").onclick = () => {
@@ -333,7 +382,8 @@ byId("due").onclick = () => {
   reveal("history");
 };
 byId("next").onclick = () => {
-  trial.nextDay();
+  const summary = trial.nextDay();
+  if (summary) append("message",summary,"模拟静默到期");
   refresh();
   append("note", "第 " + trial.day + " 天 · 模拟时钟已推进");
   reveal("history");
@@ -343,6 +393,7 @@ function reset() {
   trial = createSession(fixture);
   selectTopics(["理智","异常"]);
   byId("events").value = "sanity.near_full";
+  byId("quiet-minutes").value = "45";
   selectTime("20:30");
   field.value = "";
   historyBox.replaceChildren();
