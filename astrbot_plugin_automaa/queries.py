@@ -15,7 +15,8 @@ from .automaa_status.ecosystem import SOURCES, Observation, read_observation
 from .automaa_status.mxu import read_mxu
 from .automaa_status.remote import Client, RemoteError
 from .messages import SOURCE_NAMES
-from .reports import OUTCOMES, STATES, details, local
+from .mobile import STATES, client_status, local, native_status
+from .reports import details
 
 PREFIX = r"(?i)^/?maa(?=\s|$)"
 QUERY = re.compile(
@@ -51,28 +52,57 @@ SHORTCUTS = {
 }
 MENU = re.compile(r"(?i)/?maa[ \t]+(菜单|卡片|" + "|".join(SHORTCUTS) + ")")
 REMINDER = re.compile(r"(?i)/?maa[ \t]+(?:提醒|16)")
-NOTIFY_OFF = "管理员尚未开启主动提醒，或接收端暂不可用。"
+NOTIFY_OFF = "⚪ 提醒尚未开启\n或接收端暂不可用"
+MENU_LABELS = (
+    "全部状态",
+    "当前理智",
+    "上次运行",
+    "定时计划",
+    "官方 MAA",
+    "AutoMAA",
+    "回满顺序",
+    "异常排查",
+    "今日汇总",
+    "最近记录",
+    "运行进度",
+    "数据时效",
+    "账号理智",
+    "方案详情",
+    "官方结果",
+    "提醒状态",
+)
 MENU_TEXT = (
     "方舟 · 只读查询\n"
     + "\n".join(
-        f"MAA {i} {SHORTCUTS[str(i)]}　·　MAA {i + 1} {SHORTCUTS[str(i + 1)]}"
-        for i in range(1, len(SHORTCUTS), 2)
+        ("\n" if int(n) in (5, 9, 13) else "") + f"MAA {n}　{label}"
+        for n, label in zip(SHORTCUTS, MENU_LABELS, strict=True)
     )
-    + "\n指定方案用 MAA 方案 2，查单个账号用 MAA 账号 1 2。"
+    + "\n\n查方案　MAA 方案 2\n查账号　MAA 账号 1 2"
 )
+MENU_HINT = f"120 秒内可选一次\n回复编号 1–{len(SHORTCUTS)}"
+
+
+def card_caption(numbers: bool) -> str:
+    lines = [f"MAA 1 至 MAA {len(SHORTCUTS)}"]
+    if numbers:
+        lines.append("120 秒内可回一次编号")
+    lines.append("例　MAA 7 查回满")
+    return "\n".join(lines)
+
+
 ID = re.compile(r"[1-9][0-9]{0,19}")
-HELP = "只读查询可用 MAA 状态、MAA 理智、MAA 上次、MAA 计划。发送 MAA 菜单 查看快捷指令。"
-EXTRA_HELP = "\n可按来源查询，如 MAA 官方 状态、MAA 方舟 状态。"
+HELP = "只读查询\n发送 MAA 菜单 查看\n或试试 MAA 状态"
+EXTRA_HELP = "\nMAA 官方 状态\nMAA 方舟 状态"
 ERRORS = {
-    "unpaired": "请管理员先在 AstrBot 主机完成只读配对。",
-    "invalid_auth": "配对已失效，请管理员重新配对。",
-    "session_changed": "配对已变更，请重新查询。",
-    "forbidden": "访问被拒绝，请管理员检查授权。",
-    "control_granted": "当前设备有控制权限，已拒绝查询。请改用只读配对。",
-    "rate_limited": "查询过于频繁，请稍后再试。",
-    "invalid_tls": "HTTPS 证书验证失败，请管理员检查。",
-    "invalid_response": "远程状态响应无效，请稍后再试。",
-    "cannot_connect": "暂时无法获取 AutoMAA 最新状态。",
+    "unpaired": "尚未配对\n请在主机做只读配对",
+    "invalid_auth": "配对已失效\n请管理员重新配对",
+    "session_changed": "配对已变更\n请重新查询",
+    "forbidden": "访问被拒绝\n请管理员检查授权",
+    "control_granted": "检测到控制权限\n已拒绝本次查询\n请改用只读配对",
+    "rate_limited": "查询过于频繁\n请稍后再试",
+    "invalid_tls": "证书验证失败\n请管理员检查",
+    "invalid_response": "远程状态响应无效\n请稍后再试",
+    "cannot_connect": "无法获取最新状态",
 }
 
 
@@ -105,46 +135,6 @@ def ago(seconds: float) -> str:
     return "刚刚"
 
 
-def render(status: Snapshot, query: str, group: bool) -> str:
-    if query == "状态":
-        text = STATES[status.state]
-        if status.progress is not None:
-            text += f"，进度 {status.progress:g}%"
-        if status.stale:
-            text += "（进度长时间未更新）"
-        if not group and (p := status.plans.get(status.active_plan)):
-            text = f"方案 {p.number} · {text}"
-        return text
-
-    if query not in ("理智", "上次", "计划"):
-        return details(status, query)
-
-    lines = []
-    for p in sorted(status.plans.values(), key=lambda plan: plan.number):
-        label = f"方案 {p.number}"
-        if query == "计划":
-            info = f"下次定时 {local(p.next_run)}" if p.next_run else "暂无定时"
-        elif query == "上次":
-            info = OUTCOMES.get(p.outcome, "暂无记录")
-            if p.outcome:
-                failed = p.failed if p.failed is not None else "未知"
-                pending = p.unconfirmed if p.unconfirmed is not None else "未知"
-                info += f"，失败 {failed}，未确认 {pending}"
-            if p.needs_review:
-                info += "，需在 Mac 核对"
-        elif r := p.reading:
-            value = f"预计 {r.estimated}" if r.estimated is not None else f"实测 {r.observed}"
-            eta = f"，预计 {local(r.full_at)} 回满" if r.full_at else ""
-            info = f"账号 {r.number} {value}/{r.maximum}{eta} · 读数 {p.covered}/{p.accounts}"
-        else:
-            info = "无可靠理智读数"
-        lines.append(f"{label} · {info}")
-        if len(lines) == 12 and len(status.plans) > 12:
-            lines.append(f"其余 {len(status.plans) - 12} 个方案请在 Mac 查看。")
-            break
-    return "\n".join(lines) or "暂无方案。"
-
-
 def authorized(config: dict, who: Caller) -> bool:
     """Apply the same current allowlists to queries, subscriptions and every delivery."""
     if who.platform != "aiocqhttp" or not isinstance(who.bot, str) or not ID.fullmatch(who.bot):
@@ -167,38 +157,6 @@ def extra_settings(config: dict) -> tuple[tuple[str, ...], int]:
     port = config.get("mxu_port", 0)
     kinds = tuple(s for s in SOURCES if isinstance(values, list) and s in values)
     return kinds, port if type(port) is int and 0 <= port <= 65535 else -1
-
-
-def describe(obs: Observation, query: str, group: bool) -> str:
-    state = {
-        "idle": "空闲",
-        "running": "运行中",
-        "unknown": "运行状态未知",
-        "no_instance": "无实例",
-        "polling": "收到轮询，运行状态未知",
-    }[obs.state]
-    if group:
-        return state
-    result = {
-        **OUTCOMES,
-        "notice": "收到通知",
-        "acknowledged": "命令回执成功",
-        "rejected": "命令回执失败",
-    }.get(obs.outcome)
-    if query == "上次":
-        return result or "暂无可确认的结果"
-    parts = [state]
-    if obs.instances:
-        parts.append(f"已连接 {obs.connected}/{obs.instances}")
-    if obs.position:
-        parts.append(f"第 {obs.position}/{obs.total} 项")
-    if obs.completed is not None:
-        parts.append(f"完成 {obs.completed}，失败 {obs.failed}")
-    elif obs.kind == "mxu":
-        parts.append(f"共 {obs.total} 项，结果计数不完整")
-    if result:
-        parts.append(result)
-    return " · ".join(parts)
 
 
 class Queries:
@@ -256,13 +214,14 @@ class Queries:
 
     def _unavailable(self, reason: str, query: str, group: bool) -> str:
         if group:
-            return "AutoMAA 状态暂不可用。"
-        text = ERRORS.get(reason, "只读配对配置异常，请管理员检查。")
+            return "AutoMAA\n⚪ 状态暂不可用"
+        problem = ERRORS.get(reason, "只读配对配置异常\n请管理员检查")
+        text = f"AutoMAA\n⚪ {problem}"
         if reason == "cannot_connect" and query == "状态" and self.last:
             elapsed = (datetime.now(timezone.utc) - self.last.received).total_seconds()
             if 0 <= elapsed <= 86400:
-                text += f"\n上次成功读取 · {ago(elapsed)}"
-                text += f"\n上次记录（北京时间 {local(self.last.generated)}）· {self.last.summary}"
+                text += f"\n\n上次记录 · {ago(elapsed)}"
+                text += f"\n{local(self.last.generated)}\n{self.last.summary}"
         return text
 
     def _allowed(self, who: Caller) -> bool:
@@ -300,27 +259,17 @@ class Queries:
     async def _extra(self, kind: str, query: str, group: bool) -> str:
         label = SOURCE_NAMES[kind]
         if query not in ("上次", "状态", "异常", "来源"):
-            return f"{label} 不提供{query}。"
+            return f"{label}\n不提供这项查询。"
         if kind not in self.reads:
             self.reads[kind] = asyncio.create_task(self._observe(kind))
         obs = await asyncio.shield(self.reads[kind])
         if isinstance(obs, str):
-            return f"【{label}】状态暂不可用" if group else f"【{label}】{obs}"
+            reason = "状态暂不可用" if group else obs
+            return f"{label}\n⚪ {reason}"
         if query == "来源":
             age = (datetime.now(timezone.utc) - obs.generated).total_seconds()
-            return f"【{label}】{ago(age)}生成 · {local(obs.generated)}"
-        if query == "异常":
-            if obs.outcome in ("failed", "rejected", "interrupted") or obs.failed:
-                summary = describe(obs, "上次", False)
-                if obs.failed:
-                    summary = f"失败 {obs.failed} 项"
-            elif obs.state in ("polling", "unknown", "no_instance"):
-                summary = describe(obs, "状态", False)
-            else:
-                summary = "未报告异常"
-            return f"【{label}】{summary}"
-        stamp = "" if group else f" · {local(obs.generated)}"
-        return f"【{label}{stamp}】{describe(obs, query, group)}"
+            return f"{label}\n{local(obs.generated)}\n{ago(age)}生成"
+        return client_status(obs, query, group)
 
     def _targets(self, target: str, query: str) -> list[str]:
         native = [] if self.source == "off" else ["automaa"]
@@ -343,7 +292,7 @@ class Queries:
         group = who.kind == "group"
         if shortcut := MENU.fullmatch(message):
             if group:
-                return "快捷指令仅限授权好友私聊。"
+                return "快捷指令仅限好友私聊"
             choice = shortcut.group(1)
             if choice not in SHORTCUTS:
                 return MENU_TEXT
@@ -353,7 +302,7 @@ class Queries:
         match = QUERY.fullmatch(message)
         if not match:
             return (
-                "群聊仅支持只读查询 MAA 状态。"
+                "群聊仅支持只读查询\nMAA 状态"
                 if group
                 else HELP + (EXTRA_HELP if self.extras else "")
             )
@@ -379,8 +328,8 @@ class Queries:
         if not self._allowed(who) or None in replies:
             return None
         if query == "来源" and (self.extras or self.source != "demo"):
-            replies.insert(0, f"已启用来源 · 有效期 {self.max_age} 秒 · 北京时间")
-        return "\n".join(replies)
+            replies.insert(0, f"北京时间\n有效期 {self.max_age} 秒")
+        return "\n\n".join(replies)
 
     async def _native(self, who: Caller, query: str, group: bool) -> str | None:
         if self.source == "https":
@@ -398,36 +347,51 @@ class Queries:
             try:
                 status = await asyncio.to_thread(read_snapshot, path)
             except InvalidStatus:
-                return "AutoMAA 状态不可用，请检查快照。"
+                return "AutoMAA\n⚪ 状态不可用\n请检查快照"
         else:
-            return "AutoMAA 数据源不可用。"
+            return "AutoMAA\n⚪ 数据源不可用"
 
         if not self._allowed(who):
             return None
         if isinstance(status, str):
             return self._unavailable(status, query, group)
-        label = {"demo": "模拟", "file": "本地快照", "https": "远程快照"}[self.source]
-        if self.source != "demo":
-            if query in ("来源", "异常"):
-                label = "AutoMAA · " + label
+        if self.source == "demo":
+            if query == "来源":
+                return "【模拟】\nAutoMAA\n内置数据不检查时效"
+            time = "" if group else local(status.generated)
+            prefix = "【模拟】\n"
+        else:
             now = datetime.now(timezone.utc)
             age = (now - status.generated).total_seconds()
             if age < -60:
-                return f"{label}时间异常，请检查时钟。"
+                return "AutoMAA\n⚪ 快照时间异常\n请检查设备时钟"
             if age > self.max_age:
-                detail = "" if group else f"（{ago(age)}生成）"
-                return f"{label}已过期{detail}，暂时无法确认当前状态。"
+                detail = "" if group else f"\n{ago(age)}生成"
+                return f"AutoMAA\n⚪ 快照已过期{detail}"
             if self.last and status.generated < self.last.generated:
-                return f"{label}时间倒退，暂时无法确认当前状态。"
-            self.last = LastRead(status.generated, now, render(status, "状态", False))
-        if query == "来源":
-            if self.source == "demo":
-                return "【AutoMAA】内置模拟数据，不检查时效。"
-            return f"【{label}】{ago(age)}生成 · {local(status.generated)}"
-        if self.source == "https":
-            label = "AutoMAA 在线"
-            if not group:
-                label += f" · {ago(age)}生成"
-        elif not group:
-            label += f" · 北京时间 {local(status.generated)}"
-        return f"【{label}】\n{render(status, query, group)}"
+                return "AutoMAA\n⚪ 快照时间倒退"
+            # Cached replies are labelled historical and never carry a live status dot or bar.
+            plan = status.plans.get(status.active_plan)
+            summary = (f"方案 {plan.number} · " if plan else "") + STATES[status.state]
+            if status.progress is not None:
+                summary += f" {status.progress:g}%"
+            if status.stale:
+                summary += "\n进度长时间未更新"
+            self.last = LastRead(status.generated, now, summary)
+            remote = self.source == "https"
+            if query == "来源":
+                source = "远程快照" if remote else "本地快照"
+                return f"AutoMAA · {source}\n{local(status.generated)}\n{ago(age)}生成"
+            time = "" if group else local(status.generated)
+            prefix = ""
+            if remote:
+                time = "在线" if group else f"{time}\n在线 · {ago(age)}生成"
+
+        if query in ("状态", "进度"):
+            text = native_status(status, group, time)
+            if query == "进度":
+                timing = details(status, query)
+                if timing:
+                    text += "\n" + timing
+            return prefix + text
+        return f"{prefix}AutoMAA · {query.split()[0]}\n{time}\n\n{details(status, query)}"

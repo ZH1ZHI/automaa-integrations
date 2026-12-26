@@ -58,6 +58,14 @@ class LabTests(unittest.TestCase):
         self.assertEqual(lab.classify(frame), "run:31")
         frame["params"]["message"][0]["data"]["text"] = "【本地快照 · 北京时间 12-25 23:10】\n空闲"
         self.assertEqual(lab.classify(frame), "query")
+        for text, label in (
+            ("AutoMAA\n12-25 23:10\n⚪ 空闲", "query"),
+            ("AutoMAA 提醒 · 方案 2\n北京时间 01-01 09:00\n🔴 31 步失败", "run:31"),
+            ("AutoMAA 提醒\n北京时间 01-01 09:00\n⚪ 连续 3 次\n无法读取有效状态", "invalid"),
+            ("AutoMAA 提醒\n北京时间 01-01 09:00\n🟢 已恢复读取状态", "recovered"),
+        ):
+            frame["params"]["message"][0]["data"]["text"] = text
+            self.assertEqual(lab.classify(frame), label)
         frame["params"]["user_id"] = 20002
         self.assertEqual(lab.classify(frame), "unexpected")
         frame["action"] = "send_group_msg"

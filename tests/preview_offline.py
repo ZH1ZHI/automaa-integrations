@@ -1,5 +1,6 @@
 """Check the generated HTML against the actual states and replies captured offline."""
 
+import base64
 import json
 from pathlib import Path
 
@@ -14,6 +15,10 @@ raw = text.split('<script id="scenes" type="application/json">', 1)[1].split("</
 scenes = json.loads(raw)
 assert len(scenes) == 6
 assert 'id="keyboard"' in text and "/*KEYBOARD*/" not in text
+png = text.split("data:image/png;base64,", 1)[1].split('"', 1)[0]
+assert (
+    base64.b64decode(png, validate=True) == (root / "astrbot_plugin_automaa/menu.png").read_bytes()
+)
 for name, scene in scenes.items():
     assert len(scene["entities"]) == 44
     assert len(scene["states"]) == 44
@@ -51,7 +56,17 @@ for name, scene in scenes.items():
     assert "120/135" in scene["answers"]["MAA 账号 1"]
     assert "实测 100" in scene["answers"]["MAA 账号 1 2"]
     assert "尚未开启" in scene["answers"]["MAA 16"]
-    assert "MAA 1" in scene["answers"]["MAA 卡片"]
+    caption = scene["answers"]["MAA 卡片"]
+    assert "MAA 1" in caption and "120 秒" in caption and len(caption.splitlines()) == 3
+    for cmd, answer in scene["answers"].items():
+        for line in answer.splitlines():
+            assert sum(1 if c.isascii() else 2 for c in line) <= 24, (cmd, line)
+    if name == "已完成":
+        assert "🟢 完成 3 项" in scene["answers"]["MAA 1"]
+    if name == "运行中":
+        assert "🟩" * 2 + "🟥" * 3 in scene["answers"]["MAA 1"]
+    if name == "作战失败":
+        assert "🔴 失败 1 项" in scene["answers"]["MAA 1"]
     assert "运行中" not in scene["answers"]["MAA Windows 状态"]
 
     def state(kind, key, scene=scene):

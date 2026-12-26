@@ -80,7 +80,8 @@ class RetryStress(unittest.TestCase):
                 for platform, bot, user, text, ok in batch:
                     self.assertEqual((platform, bot), ("lab", fx.BOT))
                     self.assertIn(user, ready)
-                    self.assertIn(f"方案 {next_plan[user]} ·", text)
+                    self.assertEqual(text.splitlines()[0], f"AutoMAA 提醒 · 方案 {next_plan[user]}")
+                    self.assertEqual(text.splitlines()[-1], "🔴 1 步失败")
                     if ok:
                         next_plan[user] += 1
                         retries[user] = 0

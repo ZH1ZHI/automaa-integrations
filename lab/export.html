@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>MAA 与 AutoMAA · 离线模拟</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e7eef3;color:#183149;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
@@ -24,8 +24,12 @@ aside{background:white;position:sticky;top:16px;overflow:hidden}.head{padding:19
 .transcript{background:linear-gradient(#f9fcfe,#f3f7fb);padding:18px;display:flex;flex-direction:column;gap:12px;min-height:245px}
 .ask,.reply{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px;border-radius:15px;line-height:1.75}
 .ask{align-self:flex-end;background:#1a685f;color:#fff;border-top-right-radius:4px}
-.reply{align-self:flex-start;max-width:100%;font-size:13px;background:white;box-shadow:0 1px 4px #2952720d;border-top-left-radius:4px}
-.reply strong{font-weight:640;display:block;color:#114e53;margin-top:7px}.reply strong:first-child{margin-top:0}
+.reply{align-self:flex-start;max-width:100%;font-size:15px;line-height:1.48;background:white;box-shadow:0 1px 4px #2952720d;border-top-left-radius:4px}
+.reply strong{font-weight:630;display:block;color:#14394c}
+.reply .stamp{color:#52697b;font-size:.91em;font-variant-numeric:tabular-nums}
+.reply .space{height:.85em}
+.reply img{display:block;width:232px;max-width:100%;border-radius:9px;margin-bottom:8px}
+.reply .bar{letter-spacing:0;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
 .reply span{display:block;color:#35516a}
 .controls{padding:18px 20px 20px}.controls .muted{margin-bottom:11px}.commands{display:flex;flex-wrap:wrap;gap:7px}
 .commands button{font-size:12px;background:#eff4f8;color:#244961;padding:7px 10px}
@@ -91,11 +95,20 @@ function play(){
   find(".ask").textContent=command;
   reply.replaceChildren();
   const text=Object.hasOwn(frames[selected].answers,command)?frames[selected].answers[command]:"请选择下方一条已录制的只读指令。";
-  for(const part of text.split("\n")){
-    const match=part.match(/^【([^】]+)】(.*)$/);
-    if(match) reply.append(Object.assign(document.createElement("strong"),{textContent:match[1]}));
-    const body=match?match[2]:part;
-    if(body) reply.append(Object.assign(document.createElement("span"),{textContent:body}));
+  if(command==="MAA 卡片"){
+    const card=document.createElement("img");
+    card.src="data:image/png;base64,/*CARD*/";
+    card.alt="16 项私聊指令卡，输入 MAA 菜单 可查看文字版";
+    reply.append(card);
+  }
+  for(const line of text.split("\n")){
+    const title=/^(AutoMAA(?: · .*)?|MAA CLI|MaaCore|MAA Windows|方案 \d+(?: · 账号 \d+)?)$/.test(line);
+    const row=document.createElement(title?"strong":"span");
+    if(!line)row.className="space";
+    else if(/^\d\d-\d\d \d\d:\d\d$/.test(line))row.className="stamp";
+    else if(/^[🟩🟥]+$/u.test(line))row.className="bar";
+    row.textContent=line;
+    reply.append(row);
   }
 }
 function update(){
@@ -129,7 +142,7 @@ for(const [i,label] of ["常用与异常 1–8","记录与详情 9–16"].entrie
   option(".pages",label,()=>showPage(i));
 }
 showPage(0);
-for(const name of ["MAA 方案 2","MAA 账号 1 2","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
+for(const name of ["MAA 方案 2","MAA 账号 1 2","MAA 卡片","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
   option(".commands",name,()=>prefill(name)).dataset.command=name;
 }
 function run(){command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}

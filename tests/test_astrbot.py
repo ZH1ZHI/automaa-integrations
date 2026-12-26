@@ -45,7 +45,7 @@ def status_reply(age=12, control=False):
 
 class PackageTests(unittest.TestCase):
     def test_official_keyboard_only_prefills_supported_queries(self):
-        from astrbot_plugin_automaa.queries import SHORTCUTS
+        from astrbot_plugin_automaa.queries import MENU_LABELS, SHORTCUTS
 
         doc = json.loads((ROOT / "examples/qq-keyboard.json").read_text())
         buttons = [b for row in doc["keyboard"]["content"]["rows"] for b in row["buttons"]]
@@ -60,6 +60,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(card.count("<article>"), len(buttons))
         for index, b in enumerate(buttons, 1):
             label = b["render_data"]["label"]
+            self.assertEqual(label, MENU_LABELS[index - 1])
             self.assertIn(f"<code>{index}</code><strong>{label}</strong>", card)
             self.assertEqual(b["action"]["type"], 2)
             self.assertIs(b["action"]["enter"], False)
@@ -74,6 +75,7 @@ class PackageTests(unittest.TestCase):
                 "pairing.py",
                 "queries.py",
                 "reports.py",
+                "mobile.py",
                 "notifications.py",
                 "receiver.py",
                 "verify_webhook.py",
@@ -340,6 +342,149 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("不足", await bot.answer(PRIVATE, "MAA 异常"))
         await bot.close()
 
+    async def test_phone_summary_keeps_source_time_and_state_on_separate_lines(self):
+        from astrbot_plugin_automaa.automaa_status.ecosystem import Observation
+
+        cfg = dict(CONFIG, source="file", extra_sources=["maa-cli", "maa-core", "maa-wpf"])
+        bot = Queries(cfg, self.path)
+        self.path.write_text(json.dumps(snapshot()))
+        directory = self.path.parent / "sources"
+        directory.mkdir()
+        for obs in (
+            Observation("maa-cli", NOW - timedelta(minutes=1), "running", completed=2, failed=0),
+            Observation(
+                "maa-core", NOW - timedelta(minutes=2), "idle", "completed", completed=3, failed=0
+            ),
+            Observation("maa-wpf", NOW, "polling"),
+        ):
+            (directory / (obs.kind + ".json")).write_bytes(obs.encode())
+        text = await bot.answer(PRIVATE, "MAA 1")
+        sections = text.split("\n\n")
+        self.assertEqual(len(sections), 4)
+        for section, title, time, state in zip(
+            sections,
+            ("AutoMAA · 方案 1", "MAA CLI", "MaaCore", "MAA Windows"),
+            ("12:00", "11:59", "11:58", "12:00"),
+            ("🟠 运行中", "🟠 运行中", "🟢 完成", "⚪ 状态未知"),
+            strict=True,
+        ):
+            lines = section.splitlines()
+            self.assertEqual(lines[0], title)
+            self.assertEqual(lines[1], "12-26 " + time)
+            self.assertTrue(lines[2].startswith(state), lines)
+        self.assertIn("40%", sections[0])
+        self.assertIn("🟩🟩🟥🟥🟥", sections[0].splitlines())
+        self.assertIn("完成 2 项", sections[1])
+        self.assertEqual(sections[2].count("完成"), 1)
+        self.assertIn("完成 3 项", sections[2])
+        self.assertNotIn("失败 0", text)
+        self.assertIn("轮询", sections[3])
+        self.assertNotIn("完成", sections[3])
+        self.assertNotIn("🟢", sections[3])
+        group = await bot.answer(GROUP, "MAA 状态")
+        for private in ("12-26", "方案", "完成 2", "完成 3", "11:58", "🟢"):
+            self.assertNotIn(private, group)
+        await bot.close()
+
+    async def test_progress_bar_has_five_cells_and_never_rounds_up_to_done(self):
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        for fraction, filled, marker in (
+            (0, 0, "0%"),
+            (0.099, 0, "9.9%"),
+            (0.1, 0, "10%"),
+            (0.2, 1, "20%"),
+            (0.57, 2, "57%"),
+            (0.999, 4, "99.9%"),
+            (1, 5, "100%"),
+        ):
+            doc = snapshot()
+            doc["active"].update(progress=fraction)
+            self.path.write_text(json.dumps(doc))
+            for cmd in ("MAA 状态", "MAA 6", "MAA 11"):
+                result = await bot.answer(PRIVATE, cmd)
+                self.assertIn("🟩" * filled + "🟥" * (5 - filled), result.splitlines())
+                self.assertIn(marker, result)
+                self.assertIn("🟠 运行中", result)
+                self.assertNotIn("🟢", result)
+        self.path.write_text(json.dumps(dict(snapshot(), active=None, busy=False)))
+        idle = await bot.answer(PRIVATE, "MAA 1")
+        self.assertIn("⚪ 空闲", idle)
+        self.assertNotIn("🟩", idle)
+        stale = snapshot(400)
+        self.path.write_text(json.dumps(stale))
+        expired = await bot.answer(PRIVATE, "MAA 1")
+        self.assertIn("过期", expired)
+        self.assertNotIn("🟩", expired)
+        self.assertNotIn("40%", expired)
+        await bot.close()
+
+    async def test_idle_summary_labels_previous_result_without_exposing_it_to_groups(self):
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        doc = snapshot()
+        doc.update(active=None, busy=False)
+        doc["history"] = doc["history"][1:]
+        self.path.write_text(json.dumps(doc))
+        result = await bot.answer(PRIVATE, "MAA 状态")
+        self.assertIn("⚪ 空闲", result)
+        self.assertIn("上次", result)
+        self.assertIn("🟢 完成", result)
+        doc["history"][0].update(outcome="partial", failedSteps=1)
+        self.path.write_text(json.dumps(doc))
+        result = await bot.answer(PRIVATE, "MAA 状态")
+        self.assertIn("🔴 部分完成", result)
+        self.assertIn("失败 1", result)
+        group = await bot.answer(GROUP, "MAA 状态")
+        for term in ("上次", "方案", "部分完成", "失败"):
+            self.assertNotIn(term, group)
+        doc["history"][0].update(updatedAt="2026-12-30T00:00:00Z")
+        self.path.write_text(json.dumps(doc))
+        self.assertNotIn("上次", await bot.answer(PRIVATE, "MAA 状态"))
+        await bot.close()
+
+    async def test_client_outcomes_do_not_promote_a_notice_to_a_completed_run(self):
+        from astrbot_plugin_automaa.automaa_status.ecosystem import Observation
+
+        cfg = dict(CONFIG, source="off", extra_sources=["maa-cli", "maa-wpf"])
+        bot = Queries(cfg, self.path)
+        directory = self.path.parent / "sources"
+        directory.mkdir()
+        (directory / "maa-cli.json").write_bytes(
+            Observation("maa-cli", NOW, "idle", "failed", completed=2, failed=1).encode()
+        )
+        (directory / "maa-wpf.json").write_bytes(
+            Observation("maa-wpf", NOW, "unknown", "acknowledged").encode()
+        )
+        for cmd in ("MAA 1", "MAA 5", "MAA 8", "MAA 15"):
+            result = await bot.answer(PRIVATE, cmd)
+            self.assertIn("🔴 失败", result)
+            self.assertIn("命令回执成功", result)
+            self.assertNotIn("🟢", result)
+        stopped = Observation("maa-cli", NOW, "idle", "stopped", completed=0, failed=0)
+        (directory / "maa-cli.json").write_bytes(stopped.encode())
+        self.assertIn("已停止", await bot.answer(PRIVATE, "MAA 5"))
+        self.assertNotIn("🟢", await bot.answer(PRIVATE, "MAA 5"))
+        await bot.close()
+
+    async def test_phone_query_breaks_and_numeric_labels(self):
+        for command in (
+            "菜单",
+            "卡片",
+            *(str(i) for i in range(1, 17)),
+            "方案 1",
+            "方案 2",
+            "账号 1",
+            "账号 1 2",
+        ):
+            answer = await self.bot.answer(PRIVATE, "MAA " + command)
+            for line in answer.splitlines():
+                self.assertLessEqual(
+                    sum(1 if ch.isascii() else 2 for ch in line), 24, (command, line)
+                )
+                self.assertNotRegex(line, r"^(项|分钟|秒|，|。|、|·|%|/)")
+        self.assertIn("🟢", await self.bot.answer(PRIVATE, "MAA 上次"))
+        self.assertIn("🟡", await self.bot.answer(PRIVATE, "MAA 历史"))
+        self.assertIn("🟩", await self.bot.answer(PRIVATE, "MAA 进度"))
+
     async def test_aggregate_partial_failure_and_specific_queries(self):
         from astrbot_plugin_automaa.automaa_status.ecosystem import Observation
 
@@ -466,6 +611,17 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
             answer = await self.bot.answer(GROUP, "MAA " + command)
             self.assertIn("私聊", answer)
             self.assertNotIn("方案", answer)
+
+    async def test_mobile_error_hints_are_short_and_never_signal_success(self):
+        from astrbot_plugin_automaa.queries import ERRORS
+
+        for reason in ERRORS:
+            result = self.bot._unavailable(reason, "状态", False)
+            self.assertNotIn("🟢", result)
+            self.assertNotIn("🟩", result)
+            self.assertEqual(result.splitlines()[0], "AutoMAA")
+            for line in result.splitlines():
+                self.assertLessEqual(sum(1 if c.isascii() else 2 for c in line), 24, (reason, line))
 
     async def test_strict_commands(self):
         for text in ("你好", "查询 MAA 状态", "Maas", "aMAA 理智"):

@@ -13,6 +13,7 @@ PLUGIN_FILES = (
     "pairing.py",
     "queries.py",
     "reports.py",
+    "mobile.py",
     "notifications.py",
     "receiver.py",
     "metadata.yaml",

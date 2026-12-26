@@ -119,7 +119,7 @@ async def exercise(root, settings, process):
         await ask("2", "130/135")
         await ask("6")
         await ask("MAA 菜单", "MAA 6")
-        await ask("6", "40%")
+        await ask("6", "🟩🟩🟥🟥🟥")
         await ask("MAA 3", "未确认 1")
         await ask("MAA 卡片", "MAA 16", image=True)
         await ask("13", sender=10003)

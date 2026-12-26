@@ -101,6 +101,20 @@ def classify(frame):
         return "subscribed"
     if re.fullmatch(r"【本地快照 · 北京时间 \d\d-\d\d \d\d:\d\d】\n空闲", text):
         return "query"
+    if re.fullmatch(r"AutoMAA\n\d\d-\d\d \d\d:\d\d\n⚪ 空闲", text):
+        return "query"
+    # A pending notice from the previous build can still be in the durable queue.
+    if match := re.fullmatch(
+        r"AutoMAA 提醒( · 方案 2)?\n北京时间 \d\d-\d\d \d\d:\d\d\n(.+)", text, re.DOTALL
+    ):
+        body = match[2]
+        if match[1]:
+            if m := re.fullmatch(r"🔴 ([0-9]+) 步失败", body):
+                return "run:" + m[1]
+        elif body == "⚪ 连续 3 次\n无法读取有效状态":
+            return "invalid"
+        elif body == "🟢 已恢复读取状态":
+            return "recovered"
     if text.startswith("【AutoMAA 提醒 · 北京时间 "):
         body = text.partition("\n")[2]
         if m := re.fullmatch(r"方案 2 · 本次运行有 ([0-9]+) 步失败", body):

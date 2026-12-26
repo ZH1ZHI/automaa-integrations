@@ -1,6 +1,7 @@
 """Export a standalone local preview from real HA entities and packaged query handlers."""
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -93,7 +94,7 @@ def capture(hass):
 async def preview(root):
     from custom_components.automaa_lab.scenes import SCENES, write_scene
 
-    from astrbot_plugin_automaa.queries import SHORTCUTS, Caller, Queries
+    from astrbot_plugin_automaa.queries import MENU_HINT, SHORTCUTS, Caller, Queries, card_caption
     from custom_components.automaa.automaa_status.ecosystem import SOURCES, read_observation
 
     hass = core.HomeAssistant(str(root))
@@ -134,6 +135,8 @@ async def preview(root):
             frames[name]["answers"] = {
                 command: await query.answer(caller, command) for command in commands
             }
+            frames[name]["answers"]["MAA 菜单"] += "\n\n" + MENU_HINT
+            frames[name]["answers"]["MAA 卡片"] = card_caption(True)
     finally:
         await query.close()
         await hass.async_stop(force=True)
@@ -174,6 +177,8 @@ def build(root):
     html = html.replace(
         "/*KEYBOARD*/", json.dumps(rows, ensure_ascii=False).replace("<", r"\u003c")
     )
+    png = (root / "astrbot_plugin_automaa/menu.png").read_bytes()
+    html = html.replace("/*CARD*/", base64.b64encode(png).decode("ascii"))
     output = DIST / "maa-ecosystem-demo.html"
     output.write_text(html, encoding="utf-8")
     print(output)

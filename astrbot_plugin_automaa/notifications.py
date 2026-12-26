@@ -11,10 +11,12 @@ import stat
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta
+from math import ceil
 from pathlib import Path
 
 from .messages import INTEGRATION_MESSAGES, SOURCE_NAMES, summary
-from .queries import Caller, authorized, local
+from .mobile import local
+from .queries import Caller, authorized
 from .verify_webhook import verify_event
 
 COMMAND = re.compile(r"(?i)/?maa[ \t]+(订阅|退订|取消订阅|订阅状态)")
@@ -83,8 +85,44 @@ def format_notice(event: dict) -> str:
     if "covered" in data and data["covered"] > data["total"]:
         raise ValueError
     when = local(_stamp(event["time"]))
-    plan = f"方案 {data['plan']} · " if "plan" in data else ""
-    return f"【AutoMAA 提醒 · 北京时间 {when}】\n{plan}{summary(event)}"
+    title = "AutoMAA 提醒"
+    if "plan" in data:
+        title += f" · 方案 {data['plan']}"
+    lines = [title, f"北京时间 {when}"]
+    if kind in ("run.failed", "run.interrupted", "integration.failed"):
+        icon = "🔴"
+    elif kind in (
+        "plan.review_cleared",
+        "run.progress_resumed",
+        "source.recovered",
+        "integration.recovered",
+        "integration.restored",
+    ):
+        icon = "🟢"
+    elif kind == "schedule.observed":
+        icon = "🟠"
+    elif kind in ("source.unavailable", "integration.unavailable", "integration.notice"):
+        icon = "⚪"
+    else:
+        icon = "🟡"
+    if kind in INTEGRATION_MESSAGES:
+        lines.append(SOURCE_NAMES[data["source"]])
+        body = INTEGRATION_MESSAGES[kind]
+    elif kind == "run.failed" and data["failed_steps"]:
+        body = f"{data['failed_steps']} 步失败"
+    elif kind == "source.unavailable":
+        body = summary(event).replace("次", "次\n", 1)
+    elif kind == "plan.review_required" and data["unconfirmed_steps"]:
+        body = f"{data['unconfirmed_steps']} 步未确认\n请在 Mac 上核对"
+    elif kind == "sanity.near_full":
+        delta = _stamp(data["full_at"]) - _stamp(event["time"])
+        minutes = ceil(delta.total_seconds() / 60)
+        estimate = f"预计 {minutes} 分钟后回满" if minutes > 0 else "理智预计已满"
+        body = f"{estimate}\n有效读数 {data['covered']}/{data['total']}"
+    else:
+        body = summary(event)
+    lines.append(f"{icon} {body}".replace("，", "\n"))
+    return "\n".join(lines)
 
 
 def _now(now: int | None) -> int:
@@ -172,7 +210,7 @@ class NotificationQueue:
         if not match or not authorized(self.config, who):
             return None
         if who.kind != "private":
-            return "提醒只支持已授权的好友私聊。"
+            return "提醒仅限授权好友私聊"
         if not isinstance(platform, str) or not platform.strip() or not platform.isprintable():
             return None
         if self.config.get("notify_mode") not in MODES:
@@ -185,22 +223,22 @@ class NotificationQueue:
             ).fetchone()
             if action == "订阅状态":
                 if row is None:
-                    return "尚未订阅 AutoMAA 提醒。发送 MAA 订阅 开启。"
+                    return "尚未订阅 AutoMAA 提醒\n发送 MAA 订阅 开启"
                 count = self.db.execute(
                     "SELECT COUNT(*) FROM pending WHERE subscriber=?", (row[0],)
                 ).fetchone()[0]
-                return f"已订阅 AutoMAA 私聊提醒，待送达 {count} 条。"
+                return f"已订阅 AutoMAA 私聊提醒\n待送达 {count} 条"
             if action in ("退订", "取消订阅"):
                 self.db.execute("DELETE FROM subscribers WHERE bot=? AND user=?", identity)
-                return "已退订 AutoMAA 提醒，待发消息已清除。"
+                return "已退订 AutoMAA 提醒\n待发消息已清除"
             if row is None:
                 self.db.execute(
                     "INSERT INTO subscribers(bot,user,platform,since) VALUES(?,?,?,?)",
                     (*identity, platform, time.time() if now is None else now),
                 )
             elif row[1] != platform:
-                return "此账号已在其他适配器订阅。请先发送 MAA 退订。"
-        return "已订阅 AutoMAA 私聊提醒。发送 MAA 退订 可关闭。"
+                return "已在其他适配器订阅\n请先发送 MAA 退订"
+        return "已订阅 AutoMAA 私聊提醒\n发送 MAA 退订 可关闭"
 
     def accept(self, raw: bytes, headers: Mapping[str, str], *, now: int | None = None) -> int:
         """Only acknowledge new events after committing per-user work and a deduplication receipt."""

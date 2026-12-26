@@ -412,6 +412,16 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
                 text = format_notice(evt)
                 self.assertIn("AutoMAA", text)
                 self.assertIn("北京时间", text)
+                if kind in ("run.failed", "run.interrupted"):
+                    self.assertIn("🔴", text)
+                if kind in ("plan.review_cleared", "source.recovered"):
+                    self.assertIn("🟢", text)
+                if kind == "schedule.observed":
+                    self.assertIn("🟠", text)
+                for line in text.splitlines():
+                    self.assertLessEqual(
+                        sum(1 if c.isascii() else 2 for c in line), 26, (kind, line)
+                    )
                 self.assertLess(len(text), 200)
                 self.assertNotIn(evt["id"], text)
                 self.assertEqual(self.post(evt), 202)

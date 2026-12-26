@@ -16,12 +16,14 @@
 
 [完整菜单与权限](astrbot_plugin_automaa/README.md#私聊指令卡)　个人号显示图片和文字。所有编号均只读，订阅和退订要另发文字指令。
 
+**手机版状态消息**　每个来源各占一段，名称、北京时间和状态分行显示。🟠 运行中、🟢 完成、🔴 失败。进度条如 🟩🟩🟥🟥🟥 表示已有 40% 进度，红色方块表示剩余部分。[查看消息示例与标记说明](astrbot_plugin_automaa/README.md#手机私聊排版)
+
 **实验范围**　MaaEnd 经 MXU 读取状态的方案只核对了上游接口和模拟协议。未做真实客户端验证，默认预览和 QQ 测试不接入终末地。
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.4.1](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.5.0](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [AstrBot 0.5.1](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.6.0](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 

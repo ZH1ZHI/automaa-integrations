@@ -113,7 +113,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.5.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.5.1"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
@@ -227,7 +227,7 @@ async def run(directory, chat, pipe=False, notify=False):
                 arknights_sample(folder, directory / "data/plugin_data" / PACKAGE, obs)
             _, result = await dispatch(json.loads(line))
             if result and sample_arknights:
-                result = "【模拟】\n" + result.replace("【本地快照 ·", "【AutoMAA ·")
+                result = "【模拟】\n" + result
             answer = {"reply": result}
             if images:
                 answer["card"] = True
@@ -248,7 +248,8 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("1", subtype="group"), matched=False)
     await check(payload("6"), "40%")
     await check(payload("6"), matched=False)
-    await check(payload("MAA 卡片"), "MAA 1")
+    caption = await check(payload("MAA 卡片"), "MAA 1")
+    assert len(caption.splitlines()) <= 4 and "MAA 16" in caption and "120 秒" in caption
     await check(payload("2"), "130/135")
     await check(payload("MAA 菜单"), "1–16")
     await check(payload("17"), matched=False)
@@ -284,15 +285,19 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("1"), matched=False)
     cfg["menu_numbers"] = False
     assert "120 秒" not in await check(payload("MAA 菜单"), "MAA 1")
+    caption = await check(payload("MAA 卡片"), "MAA 1")
+    assert "120 秒" not in caption
     await check(payload("3"), matched=False)
     cfg["menu_numbers"] = True
     await check(payload("MAA 菜单"), "MAA 1")
     await check(payload("MAA 6"), "40%")
     await check(payload("2"), matched=False)
-    await check(payload("MAA 卡片"), "MAA 1")
+    caption = await check(payload("MAA 卡片"), "MAA 1")
+    assert len(caption.splitlines()) <= 4 and "MAA 16" in caption and "120 秒" in caption
     await check(payload("MAA 卡片", member=10003))
     await check(payload("MAA 卡片", group=10002), "私聊")
-    await check(payload("MAA 1"), "40%")
+    summary = await check(payload("MAA 1"), "40%")
+    assert "🟠 运行中" in summary and "🟩" * 2 + "🟥" * 3 in summary
     await check(payload("MAA 2"), "130/135")
     await check(payload("MAA 3"), "未确认 1")
     await check(payload("MAA 4"), "07:30")
@@ -375,7 +380,8 @@ async def run(directory, chat, pipe=False, notify=False):
     assert "40%" not in expired and "运行中" not in expired
     sample["generatedAt"] = datetime.now(timezone.utc).isoformat()
     status.write_text(json.dumps(sample))
-    text = await check(payload("MAA 理智"), "本地快照")
+    await check(payload("MAA 来源"), "本地快照")
+    text = await check(payload("MAA 理智"), "AutoMAA · 理智")
     assert "模拟" not in text and "130/135" in text
     await plugin.terminate()
     cfg.update({"source": "https"})

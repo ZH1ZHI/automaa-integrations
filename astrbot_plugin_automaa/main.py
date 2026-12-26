@@ -12,7 +12,18 @@ from astrbot.api.platform import MessageType
 from astrbot.api.star import Context, Star, StarTools
 
 from .notifications import COMMAND, MODES
-from .queries import MENU, MENU_TEXT, NOTIFY_OFF, PREFIX, REMINDER, SHORTCUTS, Caller, Queries
+from .queries import (
+    MENU,
+    MENU_HINT,
+    MENU_TEXT,
+    NOTIFY_OFF,
+    PREFIX,
+    REMINDER,
+    SHORTCUTS,
+    Caller,
+    Queries,
+    card_caption,
+)
 from .receiver import Receiver
 
 
@@ -179,23 +190,25 @@ class AutoMAA(Star):
                 message = "MAA 订阅状态"
             if COMMAND.fullmatch(message.strip()) and self.queries.authorized(caller):
                 if caller.kind != "private":
-                    text = "提醒只支持已授权的好友私聊。"
+                    text = "提醒仅限授权好友私聊"
                 elif self.receiver is None:
                     text = NOTIFY_OFF
                 else:
                     try:
                         text = self.receiver.queue.command(caller, event.get_platform_id(), message)
                     except sqlite3.Error:
-                        text = "提醒存储暂不可用，请稍后再试。"
+                        text = "提醒存储暂不可用\n请稍后再试"
             else:
                 text = await self.queries.answer(caller, message)
             if text:
                 if text == MENU_TEXT and caller.kind == "private":
-                    if self.config.get("menu_numbers", True) is True:
-                        MenuMessage.open(key, self.queries)
-                        text += f"\n120 秒内可回复一次编号 1–{len(SHORTCUTS)}。"
                     shortcut = MENU.fullmatch(message)
+                    numbers = self.config.get("menu_numbers", True) is True
+                    if numbers:
+                        MenuMessage.open(key, self.queries)
+                        text += "\n\n" + MENU_HINT
                     if self.menu_png and shortcut and shortcut.group(1) == "卡片":
+                        text = card_caption(numbers)
                         yield event.chain_result(
                             [Image.fromBytes(self.menu_png), Plain(text)]
                         ).stop_event()
