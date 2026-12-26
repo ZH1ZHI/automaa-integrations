@@ -44,6 +44,16 @@ def status_reply(age=12, control=False):
 
 
 class PackageTests(unittest.TestCase):
+    def test_installed_guide_covers_menu_and_plugin_settings(self):
+        from astrbot_plugin_automaa.queries import SHORTCUTS
+
+        guide = (BASE / NAME / "README.md").read_text(encoding="utf-8")
+        schema = json.loads((BASE / NAME / "_conf_schema.json").read_bytes())
+        for number, command in SHORTCUTS.items():
+            self.assertIn(f"| `MAA {number}` | `MAA {command}` |", guide)
+        for key in schema:
+            self.assertIn(f"| `{key}` |", guide)
+
     def test_official_keyboard_only_prefills_supported_queries(self):
         from astrbot_plugin_automaa.queries import MENU_LABELS, SHORTCUTS
 
@@ -373,7 +383,7 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(lines[1], "12-26 " + time)
             self.assertTrue(lines[2].startswith(state), lines)
         self.assertIn("40%", sections[0])
-        self.assertIn("🟩🟩🟥🟥🟥", sections[0].splitlines())
+        self.assertIn("🟩" * 4 + "🟥" * 6, sections[0].splitlines())
         self.assertIn("完成 2 项", sections[1])
         self.assertEqual(sections[2].count("完成"), 1)
         self.assertIn("完成 3 项", sections[2])
@@ -386,23 +396,23 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(private, group)
         await bot.close()
 
-    async def test_progress_bar_has_five_cells_and_never_rounds_up_to_done(self):
+    async def test_progress_bar_defaults_to_ten_cells_and_keeps_the_reported_state(self):
         bot = Queries(dict(CONFIG, source="file"), self.path)
         for fraction, filled, marker in (
             (0, 0, "0%"),
             (0.099, 0, "9.9%"),
-            (0.1, 0, "10%"),
-            (0.2, 1, "20%"),
-            (0.57, 2, "57%"),
-            (0.999, 4, "99.9%"),
-            (1, 5, "100%"),
+            (0.1, 1, "10%"),
+            (0.2, 2, "20%"),
+            (0.57, 5, "57%"),
+            (0.999, 9, "99.9%"),
+            (1, 10, "100%"),
         ):
             doc = snapshot()
             doc["active"].update(progress=fraction)
             self.path.write_text(json.dumps(doc))
             for cmd in ("MAA 状态", "MAA 6", "MAA 11"):
                 result = await bot.answer(PRIVATE, cmd)
-                self.assertIn("🟩" * filled + "🟥" * (5 - filled), result.splitlines())
+                self.assertIn("🟩" * filled + "🟥" * (10 - filled), result.splitlines())
                 self.assertIn(marker, result)
                 self.assertIn("🟠 运行中", result)
                 self.assertNotIn("🟢", result)
@@ -416,6 +426,27 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("过期", expired)
         self.assertNotIn("🟩", expired)
         self.assertNotIn("40%", expired)
+        await bot.close()
+
+    async def test_compact_progress_only_changes_bar_width(self):
+        schema = json.loads((BASE / NAME / "_conf_schema.json").read_text())
+        self.assertEqual(schema["compact_progress"]["type"], "bool")
+        self.assertIs(schema["compact_progress"]["default"], False)
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        for fraction, greens in ((0, 0), (0.1, 1), (0.4, 4), (0.57, 5), (0.999, 9), (1, 10)):
+            doc = snapshot()
+            doc["active"]["progress"] = fraction
+            self.path.write_text(json.dumps(doc))
+            wide = "🟩" * greens + "🟥" * (10 - greens)
+            narrow = "🟩" * (greens // 2) + "🟥" * (5 - greens // 2)
+            for who, cmd in ((PRIVATE, "MAA 1"), (PRIVATE, "MAA 11"), (GROUP, "MAA 状态")):
+                bot.config["compact_progress"] = False
+                default = await bot.answer(who, cmd)
+                self.assertIn(wide, default.splitlines())
+                bot.config["compact_progress"] = True
+                compact = await bot.answer(who, cmd)
+                self.assertIn(narrow, compact.splitlines())
+                self.assertEqual(compact, default.replace(wide, narrow))
         await bot.close()
 
     async def test_idle_summary_labels_previous_result_without_exposing_it_to_groups(self):

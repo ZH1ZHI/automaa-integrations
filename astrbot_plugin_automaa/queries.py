@@ -388,7 +388,9 @@ class Queries:
                 time = "在线" if group else f"{time}\n在线 · {ago(age)}生成"
 
         if query in ("状态", "进度"):
-            text = native_status(status, group, time)
+            text = native_status(
+                status, group, time, compact=self.config.get("compact_progress") is True
+            )
             if query == "进度":
                 timing = details(status, query)
                 if timing:

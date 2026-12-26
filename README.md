@@ -4,7 +4,7 @@
 
 **第一次体验**　准备好开发依赖后运行 `make ecosystem-demo`，打开 `dist/maa-ecosystem-demo.html`。可以切换 6 个模拟场景，对照 HA 卡片和插件生成的私聊回复。所有结果都在文件内，指令输入框仅供回放。预览分两页展示 16 项查询。点选填入指令，按回车再查询。[各来源的能力与设置](docs/ecosystem.md)
 
-**QQ 私聊**　发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
+**QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
 | 想知道什么 | 发送 |
 | --- | --- |
@@ -16,14 +16,14 @@
 
 [完整菜单与权限](astrbot_plugin_automaa/README.md#私聊指令卡)　个人号显示图片和文字。所有编号均只读，订阅和退订要另发文字指令。
 
-**手机版状态消息**　每个来源各占一段，名称、北京时间和状态分行显示。🟠 运行中、🟢 完成、🔴 失败。进度条如 🟩🟩🟥🟥🟥 表示已有 40% 进度，红色方块表示剩余部分。[查看消息示例与标记说明](astrbot_plugin_automaa/README.md#手机私聊排版)
+**手机版状态消息**　每个来源各占一段，名称、北京时间和状态分行显示。🟠 运行中、🟢 完成、🔴 失败。默认十格，每格 10%。若大字号导致进度条折行，可在插件设置中开启「使用五格进度条」。[查看两种排版](astrbot_plugin_automaa/README.md#手机私聊排版) · [排查收发问题](astrbot_plugin_automaa/README.md#常见问题)
 
 **实验范围**　MaaEnd 经 MXU 读取状态的方案只核对了上游接口和模拟协议。未做真实客户端验证，默认预览和 QQ 测试不接入终末地。
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.4.1](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.5.1](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [AstrBot 0.5.2](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.6.0](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 

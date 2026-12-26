@@ -25,6 +25,14 @@ for name, scene in scenes.items():
     assert all(key in scene["states"] for key in scene["entities"])
     assert "130/135" in scene["answers"]["MAA 理智"]
     assert "终末地" not in scene["answers"]["MAA 状态"]
+    assert set(scene["compact"]) == {
+        command for command, answer in scene["answers"].items() if "🟩" in answer or "🟥" in answer
+    }
+    for command, compact in scene["compact"].items():
+        original = scene["answers"][command]
+        bar = next(row for row in original.splitlines() if row and set(row) <= {"🟩", "🟥"})
+        assert len(bar) == 10
+        assert compact == original.replace(bar, bar[1::2])
     assert "MaaCore" in scene["answers"]["MAA 官方 状态"]
     assert "方案" not in scene["answers"]["MAA 官方 状态"]
     assert not any(v["model_id"] == "mxu" for v in scene["devices"].values())
@@ -64,7 +72,9 @@ for name, scene in scenes.items():
     if name == "已完成":
         assert "🟢 完成 3 项" in scene["answers"]["MAA 1"]
     if name == "运行中":
-        assert "🟩" * 2 + "🟥" * 3 in scene["answers"]["MAA 1"]
+        for command in ("MAA 1", "MAA 6", "MAA 11"):
+            assert "🟩" * 4 + "🟥" * 6 in scene["answers"][command].splitlines()
+            assert "🟩" * 2 + "🟥" * 3 in scene["compact"][command].splitlines()
     if name == "作战失败":
         assert "🔴 失败 1 项" in scene["answers"]["MAA 1"]
     assert "运行中" not in scene["answers"]["MAA Windows 状态"]

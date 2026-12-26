@@ -56,11 +56,12 @@ def short_time(stamp: datetime, reference: datetime) -> str:
     return local(stamp)[-5:] if same_day else local(stamp)
 
 
-def progress_bar(percent: float) -> str:
-    # Ten emoji can exceed a narrow QQ bubble even on a dedicated line.
-    # Only credit whole fifths. The text above carries the exact percentage.
-    filled = min(5, max(0, int(percent // 20)))
-    return "🟩" * filled + "🟥" * (5 - filled)
+def progress_bar(percent: float, *, compact: bool = False) -> str:
+    # Only credit whole cells. The text above carries the reported percentage.
+    step = 20 if compact else 10
+    cells = 100 // step
+    filled = min(cells, max(0, int(percent // step)))
+    return "🟩" * filled + "🟥" * (cells - filled)
 
 
 def state_line(status: Snapshot) -> str:
@@ -70,7 +71,7 @@ def state_line(status: Snapshot) -> str:
     return line
 
 
-def native_status(status: Snapshot, group: bool, time: str) -> str:
+def native_status(status: Snapshot, group: bool, time: str, *, compact: bool = False) -> str:
     title = "AutoMAA"
     if not group and (plan := status.plans.get(status.active_plan)):
         title += f" · 方案 {plan.number}"
@@ -79,7 +80,7 @@ def native_status(status: Snapshot, group: bool, time: str) -> str:
         rows.append(time)
     rows.append(state_line(status))
     if status.progress is not None:
-        rows.append(progress_bar(status.progress))
+        rows.append(progress_bar(status.progress, compact=compact))
     if status.stale:
         rows.append("🟡 进度长时间未更新")
     if not group and status.state == "idle":

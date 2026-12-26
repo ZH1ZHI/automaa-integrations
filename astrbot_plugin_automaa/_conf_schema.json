@@ -23,6 +23,12 @@
     "hint": "授权好友发送 MAA 卡片或 MAA 菜单后，120 秒内可直接回复一次 1 到 16。关闭后仍可发送 MAA 1 等完整指令。",
     "default": true
   },
+  "compact_progress": {
+    "type": "bool",
+    "description": "使用五格进度条",
+    "hint": "默认显示十格，每格 10%。窄屏或大字体下若进度条换行，开启后每格 20%。仅改变方块数量，保留数字百分比。",
+    "default": false
+  },
   "source": {
     "type": "string",
     "description": "状态来源",

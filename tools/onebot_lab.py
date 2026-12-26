@@ -113,12 +113,13 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.5.1"
+    assert metadata.name == PACKAGE and metadata.version == "v0.5.2"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
     assert cfg["users"] == [] and cfg["groups"] == [] and cfg["bot_id"] == ""
     assert cfg["source"] == "demo" and cfg["max_age"] == 300
+    assert cfg["compact_progress"] is False
     assert (
         cfg["extra_sources"] == [] and cfg["mxu_port"] == 0 and "off" in schema["source"]["options"]
     )
@@ -297,7 +298,12 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("MAA 卡片", member=10003))
     await check(payload("MAA 卡片", group=10002), "私聊")
     summary = await check(payload("MAA 1"), "40%")
-    assert "🟠 运行中" in summary and "🟩" * 2 + "🟥" * 3 in summary
+    assert "🟠 运行中" in summary and "🟩" * 4 + "🟥" * 6 in summary.splitlines()
+    cfg["compact_progress"] = True
+    compact = await check(payload("MAA 11"), "40%")
+    assert "🟩" * 2 + "🟥" * 3 in compact.splitlines()
+    cfg["compact_progress"] = False
+    assert await check(payload("MAA 1"), "40%") == summary
     await check(payload("MAA 2"), "130/135")
     await check(payload("MAA 3"), "未确认 1")
     await check(payload("MAA 4"), "07:30")

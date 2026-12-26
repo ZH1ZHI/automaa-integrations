@@ -24,6 +24,12 @@ aside{background:white;position:sticky;top:16px;overflow:hidden}.head{padding:19
 .transcript{background:linear-gradient(#f9fcfe,#f3f7fb);padding:18px;display:flex;flex-direction:column;gap:12px;min-height:245px}
 .ask,.reply{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px;border-radius:15px;line-height:1.75}
 .ask{align-self:flex-end;background:#1a685f;color:#fff;border-top-right-radius:4px}
+.question,.bar-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.question .ask{margin-left:auto}
+.bar-tools[hidden]{display:none}
+.bar-tools{color:#52697b;font-size:12px;gap:4px}
+.bar-tools button{padding:4px 8px;font-weight:550;border:1px solid #d7e3e9;border-radius:7px}
+.bar-tools button[aria-pressed=true]{background:#d9f2ea;color:#075d51;border-color:#96cabc}
 .reply{align-self:flex-start;max-width:100%;font-size:15px;line-height:1.48;background:white;box-shadow:0 1px 4px #2952720d;border-top-left-radius:4px}
 .reply strong{font-weight:630;display:block;color:#14394c}
 .reply .stamp{color:#52697b;font-size:.91em;font-variant-numeric:tabular-nums}
@@ -54,7 +60,10 @@ footer{padding:14px 4px}.popover{position:fixed;bottom:22px;left:50%;transform:t
 <nav aria-label="选择模拟场景"></nav></header>
 <div class="grid"><div class="group"><automaa-card></automaa-card></div>
 <aside><div class="head"><div class="face"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 10h2m2 0h2m2 0h2m-9 4h8"/></svg></div><div><h2>AstrBot 私聊预览</h2><div class="sub"><span class="dot"></span>模拟回复 · 未连接 QQ</div></div></div>
-<div class="transcript"><div class="ask"></div><div class="reply" aria-live="polite"></div></div>
+<div class="transcript"><div class="question">
+<div class="bar-tools" role="group" aria-label="预览进度条格数" hidden>进度条
+<button aria-pressed="true">10 格</button><button aria-pressed="false">5 格</button></div>
+<div class="ask"></div></div><div class="reply" aria-live="polite"></div></div>
 <div class="controls"><p class="muted">点按钮填入指令，按回车或点「查看」。真实个人号支持图片卡和文字指令。</p><div class="pages" role="group" aria-label="指令分页"></div><div class="shortcuts" aria-label="模拟 QQ 指令按钮"></div><div class="commands"></div>
 <div class="input"><input aria-label="离线指令" maxlength="48" autocomplete="off" value="MAA 状态"><button id="run">查看</button></div></div></aside></div>
 <footer><span>Home Assistant 卡片与 AstrBot 插件共用同一批虚构数据。</span><span>本页只回放本地结果，不发送消息或执行任务。</span></footer>
@@ -89,12 +98,21 @@ const find=selector=>document.querySelector(selector);
 const frames=JSON.parse(find("#scenes").textContent);
 const dashboard=find("automaa-card"), field=find("input");
 dashboard.setConfig({source:"auto"});
-let selected=Object.keys(frames)[0],command="MAA 状态",timer;
+let selected=Object.keys(frames)[0],command="MAA 状态",timer,compact=false;
+const sizes=document.querySelectorAll(".bar-tools button");
+sizes.forEach((button,i)=>button.onclick=()=>{
+  compact=i===1;
+  for(const size of sizes)size.setAttribute("aria-pressed",size===button);
+  play();
+});
 function play(){
   const reply=find(".reply");
   find(".ask").textContent=command;
   reply.replaceChildren();
-  const text=Object.hasOwn(frames[selected].answers,command)?frames[selected].answers[command]:"请选择下方一条已录制的只读指令。";
+  const frame=frames[selected],hasBar=Object.hasOwn(frame.compact,command);
+  find(".bar-tools").hidden=!hasBar;
+  const answers=compact&&hasBar?frame.compact:frame.answers;
+  const text=Object.hasOwn(answers,command)?answers[command]:"请选择下方一条已录制的只读指令。";
   if(command==="MAA 卡片"){
     const card=document.createElement("img");
     card.src="data:image/png;base64,/*CARD*/";

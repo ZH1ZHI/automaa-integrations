@@ -110,6 +110,7 @@ async def preview(root):
         },
         root / "automaa/status.json",
     )
+    compact = Queries({**query.config, "compact_progress": True}, query.file)
     caller = Caller("aiocqhttp", "10000", "10001", "private")
     commands = dict.fromkeys(
         (*QUERIES, *(f"MAA {n}" for n in SHORTCUTS), *(f"MAA {q}" for q in SHORTCUTS.values()))
@@ -137,7 +138,14 @@ async def preview(root):
             }
             frames[name]["answers"]["MAA 菜单"] += "\n\n" + MENU_HINT
             frames[name]["answers"]["MAA 卡片"] = card_caption(True)
+            # Capture both layouts with the shipped plugin. Keep one copy of other replies.
+            frames[name]["compact"] = {
+                command: await compact.answer(caller, command)
+                for command, reply in frames[name]["answers"].items()
+                if "🟩" in reply or "🟥" in reply
+            }
     finally:
+        await compact.close()
         await query.close()
         await hass.async_stop(force=True)
     return frames
