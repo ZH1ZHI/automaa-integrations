@@ -96,7 +96,12 @@ ha-zip:
 	mkdir -p dist
 	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
 
-dist: lint test astrbot watch test-reminders ha-zip
+.PHONY: monitor-demo
+monitor-demo: ha-zip
+	$(PYTHON) -I -B lab/monitor_preview.py
+	$(PYTHON) -I -B tests/monitor_preview_offline.py
+
+dist: lint test astrbot watch test-reminders ha-zip monitor-demo
 	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
 	$(PYTHON) -I -S -B tests/wheel_offline.py
 	$(PYTHON) -I tests/ha_offline.py --archive -v

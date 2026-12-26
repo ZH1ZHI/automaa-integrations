@@ -31,6 +31,13 @@ class AutoMAAEntity(CoordinatorEntity[AutoMAACoordinator | ObservationCoordinato
 
     @property
     def available(self):
+        if isinstance(self.coordinator, AutoMAACoordinator) and (
+            monitor := self.coordinator.monitor
+        ):
+            if self.key in {"source_health", "schedule_status"}:
+                return self.plan_id is None or self.plan_id in self.coordinator.data.plans
+            if not monitor.valid:
+                return False
         return super().available and (
             self.plan_id is None or self.plan_id in self.coordinator.data.plans
         )

@@ -117,6 +117,29 @@ test("HA card picker registers one read-only card with an automatic source", asy
   card.setConfig({ source: "remote" });
   assert.match(card.main.innerHTML, /暂未收到/);
   assert.doesNotMatch(card.main.innerHTML, /内置演示/);
+  add("sensor.check", "f", "source_health", "healthy", "file");
+  add("sensor.generated","f","generated","2026-04-18T00:15:00Z");
+  add("sensor.upcoming","2","schedule","2026-04-19T00:00:00Z");
+  states["sensor.not_automaa"].state="idle";
+  add("sensor.expected","2","schedule_status","unobserved");
+  states["sensor.expected"].attributes={scheduled_at:"2026-04-18T00:00:00+00:00",grace_minutes:15};
+  card.hass={entities:{...entities},states,config:{time_zone:"Asia/Shanghai"}};
+  card.setConfig({source:"auto"});
+  assert.match(card.main.innerHTML,/未观察到启动/);
+  assert.match(card.main.innerHTML,/方案 01 未见启动/);
+  assert.match(card.main.innerHTML,/4\/19 08:00/);
+  assert.doesNotMatch(card.main.innerHTML,/最近运行已完成|当前空闲/);
+  assert.match(card.main.innerHTML,/08:00/);
+  assert.match(card.main.innerHTML,/15 分钟/);
+  assert.match(card.main.innerHTML,/data-entity="sensor.expected"/);
+  const lost={...states,"sensor.not_automaa":{state:"unavailable",attributes:{}},
+    "sensor.check":{state:"host_unreachable",attributes:{automaa_source:"file"}}};
+  card.hass={entities,states:lost};
+  assert.match(card.main.innerHTML,/Mac 可能离线/);
+  assert.match(card.main.innerHTML,/终末地/);
+  assert.doesNotMatch(card.main.innerHTML,/内置演示|方案 02|未观察到启动|正在运行|任务占用中/);
+  card.hass={entities,states:{...lost,"sensor.check":{state:"<img id='danger'>",attributes:{automaa_source:"file"}}}};
+  assert.doesNotMatch(card.main.innerHTML,/danger|内置演示/);
   assert.throws(() => card.setConfig({ source: "unknown" }));
 });
 
@@ -135,6 +158,18 @@ test("auto uses available clients alone instead of mixing in the built-in demo",
   assert.equal(discover(entities,states,"demo").clients.length,0);
   assert.equal(discover(entities,states,"remote"),null);
 });
+
+test("health preserves the registered primary source through loss and never supplies demo",()=>{
+  const {entities, states, add}=fixture();
+  add("sensor.remote","https","state","unavailable");
+  add("sensor.health","https","source_health","source_error","remote");
+  assert.equal(discover(entities,states).source,"remote");
+  assert.equal(discover(entities,states,"remote").hub.source_health,"sensor.health");
+  assert.equal(discover(entities,states,"file").source,"file");
+  states["sensor.health"].attributes.automaa_source="demo";
+  assert.equal(discover(entities,states),null);
+});
+
 
 test("prefer HTTPS and never show a sample when a registered source goes offline",()=>{
   const {entities, states, add}=fixture();

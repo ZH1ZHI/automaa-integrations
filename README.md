@@ -11,8 +11,9 @@
 | 分类订阅、取消和日报去重 | `make reminders-demo` | `astrbot-reminders-demo.html` |
 | 五种连接场景与两种提醒服务状态 | `make diagnostics-demo` | `astrbot-diagnostics-demo.html` |
 | 对照 HA 实体、QQ 文字与图片 | [装好开发依赖](#在本机试用)后运行 `make ecosystem-demo` | `maa-ecosystem-demo.html` |
+| 核对计划、区分接口故障和设备失联 | [装好开发依赖](#在本机试用)后运行 `make monitor-demo` | `ha-monitor-demo.html` |
 
-三个页面都在本机回放模拟数据。分享完整预览时，请把三个 HTML 放在同一目录，方便从查询页进入提醒预览。查询和提醒页的「复制指令」只在点击时复制输入框里的一条指令。浏览器禁止写入剪贴板时会选中文字，方便手动复制。
+四个页面都在本机回放模拟数据。分享完整预览时，请把四个 HTML 放在同一目录，方便从查询页进入提醒预览。查询和提醒页的「复制指令」只在点击时复制输入框里的一条指令。浏览器禁止写入剪贴板时会选中文字，方便手动复制。
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
@@ -37,7 +38,7 @@
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
-| [Home Assistant 0.4.2](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
+| [Home Assistant 0.5.0](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) · [计划与连接监测](docs/ha-monitor.md) |
 | [AstrBot 0.7.0](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.6.1](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
@@ -154,7 +155,9 @@ make dist
 
 本地模式每 60 秒统一读取一次文件。支持 Runner 输出和含 `status` 的 HTTP 响应对象。外部程序负责更新文件，建议先写临时文件再原子替换。快照上限为 2,000,000 字节。文件缺失、损坏或版本不兼容时，首次添加会提示检查文件，已加载的实体会变为不可用。恢复后下次刷新自动恢复。
 
-**时效性**　文件一直没被更新时，面板保留最后一份快照。请看「快照时间」。预计理智、定时和进度均为生成快照时的值。进度更新异常取自上游的 `active.stale`，无法判断快照提供方是否离线。
+**时效性**　默认保留最后一份可读快照。请看「快照时间」。预计理智、定时和进度均为生成快照时的值。进度更新异常取自上游的 `active.stale`，无法判断快照提供方是否离线。
+
+**可选监测**　本分支的 HA 0.5.0 可在远程或本地文件条目中启用[计划与连接监测](docs/ha-monitor.md)。仍然每分钟读取一次，过期快照不再当作当前状态。新增数据源健康和每个方案的计划核对，卡片会提示顺延、未观察到启动、授权失效或主机可能离线。只产生 HA 本地事件，默认关闭。
 
 ### 配对远程 Mac（实验性，可选）
 

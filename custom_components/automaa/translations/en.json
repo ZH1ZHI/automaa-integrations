@@ -55,8 +55,64 @@
       "invalid_observation": "No recent valid observation. Check the local port, source file and timestamp."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Schedule and source monitoring",
+        "description": "Uses the existing once-per-minute read. Pauses alerts during maintenance and while a configured maintenance signal is unknown.",
+        "data": {
+          "monitor_enabled": "Enable read-only monitoring",
+          "grace_minutes": "Grace period in minutes",
+          "failure_threshold": "Consecutive failures before an alert",
+          "maintenance_entity": "Maintenance switch or calendar (optional)",
+          "host_sensor": "Mac availability sensor (optional)"
+        },
+        "data_description": {
+          "grace_minutes": "1 to 180 minutes after a previously observed scheduled time.",
+          "failure_threshold": "1 to 10 reads. Authentication failures require immediate pairing.",
+          "maintenance_entity": "Pause while on or during a calendar event. Only future schedules are armed after maintenance.",
+          "host_sensor": "An existing binary sensor with on meaning reachable. This integration does not probe the Mac."
+        }
+      }
+    },
+    "error": {
+      "whole_number": "Enter a whole number."
+    },
+    "abort": {
+      "unsupported_source": "Monitoring is available for local files and remote HTTPS connections only."
+    }
+  },
   "entity": {
     "sensor": {
+      "source_health": {
+        "name": "Source health",
+        "state": {
+          "healthy": "Healthy",
+          "checking": "Checking again",
+          "source_error": "Connection unknown",
+          "service_error": "Service error",
+          "host_unreachable": "Mac may be offline",
+          "auth_required": "Pair again",
+          "file_error": "Unreadable or invalid file",
+          "stale": "Stale snapshot",
+          "clock_skew": "Unexpected timestamp",
+          "maintenance": "Maintenance",
+          "maintenance_unknown": "Maintenance unknown"
+        }
+      },
+      "schedule_status": {
+        "name": "Schedule check",
+        "state": {
+          "unscheduled": "No upcoming schedule",
+          "watching": "Waiting for scheduled time",
+          "grace": "Grace period",
+          "deferred": "Busy, may be delayed",
+          "unobserved": "Start not observed",
+          "observed": "Start observed",
+          "uncertain": "Insufficient evidence",
+          "paused": "Check paused"
+        }
+      },
       "state": {
         "name": "Run state",
         "state": {

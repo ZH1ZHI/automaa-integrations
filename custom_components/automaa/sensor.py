@@ -5,6 +5,7 @@ from homeassistant.const import PERCENTAGE
 
 from .automaa_status.ecosystem import OUTCOMES, SOURCES, STATES
 from .entity import AutoMAAEntity, register
+from .monitor import HEALTH, SCHEDULE
 
 PARALLEL_UPDATES = 0
 GLOBAL = ("state", "progress", "active_plan", "next_run", "generated")
@@ -20,6 +21,8 @@ PER_PLAN = (
     "schedule",
 )
 OPTIONS = {
+    "source_health": list(HEALTH),
+    "schedule_status": list(SCHEDULE),
     "integration_state": ["undetermined" if state == "unknown" else state for state in STATES],
     "integration_result": list(OUTCOMES),
     "state": ["idle", "busy", "running", "stopping"],
@@ -39,7 +42,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
             fields.extend(["instances", "connected", "running", "total", "position"])
         async_add_entities([AutoMAASensor(entry.runtime_data, None, key) for key in fields])
         return
-    register(entry, async_add_entities, AutoMAASensor, GLOBAL, PER_PLAN)
+    if entry.runtime_data.monitor:
+        register(
+            entry,
+            async_add_entities,
+            AutoMAASensor,
+            (*GLOBAL, "source_health"),
+            (*PER_PLAN, "schedule_status"),
+        )
+    else:
+        register(entry, async_add_entities, AutoMAASensor, GLOBAL, PER_PLAN)
 
 
 class AutoMAASensor(AutoMAAEntity, SensorEntity):
@@ -62,6 +74,14 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
     @property
     def native_value(self):
         status = self.coordinator.data
+        if self.key == "source_health":
+            return self.coordinator.monitor.health
+        if self.key == "schedule_status":
+            monitor = self.coordinator.monitor
+            if monitor.health != "healthy":
+                return "paused"
+            check = monitor.plans.get(self.plan_id)
+            return check.state if check else None
         if self.key == "integration_state":
             return "undetermined" if status.state == "unknown" else status.state
         if self.key == "integration_result":
@@ -85,6 +105,26 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self.key == "source_health":
+            monitor = self.coordinator.monitor
+            return dict(
+                automaa_source=self.coordinator.mode,
+                consecutive_failures=monitor.failures,
+                failure_threshold=monitor.threshold,
+                last_valid_at=monitor.last_seen.isoformat()
+                if monitor.last_seen and monitor.health != "healthy"
+                else None,
+            )
+        if self.key == "schedule_status":
+            monitor = self.coordinator.monitor
+            check = monitor.plans.get(self.plan_id)
+            if not check or monitor.health != "healthy":
+                return None
+            return dict(
+                scheduled_at=check.due.isoformat() if check.due else None,
+                observed_at=check.observed_at.isoformat() if check.observed_at else None,
+                grace_minutes=monitor.grace.seconds // 60,
+            )
         if self.key in {"state", "number", "integration_state"}:
             return {"automaa_source": self.coordinator.mode}
         if not (p := self.plan):

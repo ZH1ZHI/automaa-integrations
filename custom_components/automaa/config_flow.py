@@ -1,14 +1,16 @@
 """Select offline data or pair one HTTPS source as a read-only device."""
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_CODE
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from . import transport
 from .automaa_status import InvalidStatus, read_snapshot
 from .automaa_status.remote import RemoteError
 from .coordinator import DEMO, DOMAIN, ECOSYSTEM, FILE, REMOTE, observe, source
+from .monitor import FAILURE_THRESHOLD, GRACE_MINUTES
 
 CLIENTS = {
     "maa-cli": "MAA CLI",
@@ -20,6 +22,16 @@ CLIENTS = {
 
 class AutoMAAFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry):
+        return config_entry.data["mode"] in {FILE, REMOTE}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return MonitorOptions()
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="user", menu_options=[DEMO, FILE, REMOTE, ECOSYSTEM])
@@ -114,4 +126,57 @@ class AutoMAAFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(fields),
             errors=errors,
             description_placeholders={"origin": entry.data["origin"]} if entry else None,
+        )
+
+
+class MonitorOptions(OptionsFlowWithReload):
+    """Use existing HA states. Never probe hosts or start a second polling loop."""
+
+    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        mode = self.config_entry.data["mode"]
+        if mode not in {REMOTE, FILE}:
+            return self.async_abort(reason="unsupported_source")
+        options = self.config_entry.options
+
+        def number(limit):
+            return selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=limit, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            )
+
+        def entity(domains):
+            return selector.EntitySelector(selector.EntitySelectorConfig(domain=domains))
+
+        fields = {
+            vol.Required("monitor_enabled", default=options.get("monitor_enabled", False)): bool,
+            vol.Required(
+                "grace_minutes", default=options.get("grace_minutes", GRACE_MINUTES)
+            ): number(180),
+            vol.Required(
+                "failure_threshold", default=options.get("failure_threshold", FAILURE_THRESHOLD)
+            ): number(10),
+            vol.Optional("maintenance_entity"): entity(
+                ["input_boolean", "binary_sensor", "calendar"]
+            ),
+        }
+        if mode == REMOTE:
+            fields[vol.Optional("host_sensor")] = entity("binary_sensor")
+        errors = {}
+        if user_input is not None:
+            for key in ("grace_minutes", "failure_threshold"):
+                if not float(user_input[key]).is_integer():
+                    errors[key] = "whole_number"
+            if not errors:
+                data = dict(user_input)
+                for key in ("grace_minutes", "failure_threshold"):
+                    data[key] = int(data[key])
+                return self.async_create_entry(title="", data=data)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields),
+                {k: v for k, v in (user_input or options).items() if k not in errors},
+            ),
+            errors=errors,
         )

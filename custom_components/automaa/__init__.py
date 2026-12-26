@@ -9,7 +9,14 @@ from homeassistant.core import HomeAssistant
 from . import transport
 from .automaa_status.ecosystem import SOURCES
 from .automaa_status.remote import RemoteError
-from .coordinator import LOGGER, REMOTE, AutoMAACoordinator, ObservationCoordinator
+from .coordinator import (
+    FILE,
+    LOGGER,
+    REMOTE,
+    AutoMAACoordinator,
+    ObservationCoordinator,
+    monitor_store,
+)
 
 PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR)
 AutoMAAEntry = ConfigEntry[AutoMAACoordinator | ObservationCoordinator]
@@ -43,6 +50,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: AutoMAAEntry) -> None:
 
 async def async_remove_entry(hass: HomeAssistant, entry: AutoMAAEntry) -> None:
     """Forget just this pairing when removed. Unloads and restarts keep it."""
+    if entry.data["mode"] in {REMOTE, FILE}:
+        await monitor_store(hass, entry).async_remove()
     if entry.data["mode"] != REMOTE:
         return
     try:

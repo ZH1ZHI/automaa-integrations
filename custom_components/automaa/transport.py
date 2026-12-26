@@ -9,8 +9,19 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from .automaa_status.remote import MAX_BYTES, Client, RemoteError, Response
 
 
-def client(hass: HomeAssistant, origin: str) -> Client:
-    return Client(origin, partial(exchange, hass))
+def client(hass: HomeAssistant, origin: str, *, monitor: bool = False) -> Client:
+    if not monitor:
+        return Client(origin, partial(exchange, hass))
+
+    async def monitored_exchange(method, url, headers, body):
+        # The shared v1 client normally groups 5xx with connection failures.
+        # A response is stronger evidence than a possibly stale HA host hint.
+        response = await exchange(hass, method, url, headers, body)
+        if response.status >= 500:
+            raise RemoteError("service_error")
+        return response
+
+    return Client(origin, monitored_exchange)
 
 
 async def exchange(

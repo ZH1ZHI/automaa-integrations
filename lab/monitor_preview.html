@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>计划与连接监测 · AutoMAA</title>
+<style>
+:root{color-scheme:light;--paper:#f5f7f8;--panel:#fff;--fg:#192f40;--soft:#526979;--rule:#dbe4e8;--accent:#007864;--wash:#e0f4ec;--blue:#25619a;--pale:#e7f2fa;--amber:#935115;--cream:#fff0d5;--shade:#122f4412;--ring:#2684d6}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#0e1c24;--panel:#162933;--fg:#e5f0f4;--soft:#a8bfc9;--rule:#314755;--accent:#80ebce;--wash:#173f3a;--blue:#9bcbff;--pale:#1a3b59;--amber:#ffd189;--cream:#4c381d;--shade:#020e1855;--ring:#91caff}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}button,select{color:inherit;cursor:pointer;background:transparent;border:0;font:inherit;padding:0}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+button:disabled{cursor:default;opacity:.43}button:hover:not(:disabled){color:var(--accent)}[hidden]{display:none!important}
+header{border-bottom:1px solid var(--rule);background:var(--panel)}
+.wrap{max-width:1270px;padding:0 clamp(14px,3vw,44px);margin:auto}
+.row{display:flex;align-items:center;gap:10px}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;height:63px}
+.mark{color:var(--accent);width:30px;height:30px}.brand{font-size:19px;letter-spacing:-.35px;font-weight:740}
+.meta,.tip,.sub{font-size:13px;color:var(--soft)}.meta{padding-left:13px;margin-left:3px;border-left:1px solid var(--rule)}
+.tag{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--accent);background:var(--wash);padding:5px 10px;border-radius:50px;white-space:nowrap}
+.tag:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.page{padding-top:26px;padding-bottom:33px}
+.title{display:flex;gap:12px;justify-content:space-between;align-items:flex-end;margin:0 0 22px}
+h1{font-size:clamp(24px,2.4vw,30px);font-weight:680;line-height:1.3;letter-spacing:-.6px}
+.title .sub{margin-top:6px;font-size:14px}.tip{padding-bottom:2px;white-space:nowrap}
+.layout{display:grid;grid-template-columns:226px minmax(0,1fr);gap:24px;align-items:start}
+nav,.console,details,dialog{background:var(--panel);border:1px solid var(--rule);border-radius:18px;box-shadow:0 2px 6px var(--shade)}
+nav{padding:6px 10px 14px}nav h2{font-size:12px;font-weight:550;letter-spacing:.5px;color:var(--soft);padding:13px 12px 8px}
+nav h2:not(:first-child){border-top:1px solid var(--rule);margin:10px 6px 0;padding-left:6px}
+nav button{display:flex;width:100%;border-radius:10px;align-items:center;gap:12px;min-height:43px;padding:9px 12px;text-align:left;margin-top:1px}
+nav span{font-size:11px;color:var(--soft);font-family:ui-monospace,Menlo,monospace}
+nav button[aria-pressed=true],nav button:hover{background:var(--wash);color:var(--accent)}
+nav button[aria-pressed=true]{font-weight:650}nav button[aria-pressed=true] span{color:inherit}
+nav button[aria-pressed=true]:after{content:"";width:6px;height:6px;transform:rotate(-45deg);border:solid currentColor;border-width:0 2px 2px 0;margin-left:auto}
+.mobile{display:none}.workspace{min-width:0}.console{padding:19px 22px 18px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#case{font-size:19px;font-weight:660}.top .sub{font-size:12px}
+#play{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--accent);background:var(--wash);border-radius:9px;min-height:36px;padding:6px 12px;font-weight:600;font-size:13px}
+#play svg{width:14px;height:14px}.timeline{display:grid;gap:9px;margin:17px 0 13px}
+.timeline button{position:relative;padding:10px 4px;border-radius:9px;background:var(--paper);color:var(--soft);min-width:0;line-height:1.3;font-weight:560}
+.timeline button[aria-pressed=true]{color:var(--panel);background:var(--fg);font-weight:700}
+.timeline button[aria-pressed=true]:hover{color:var(--panel)}
+.timeline button[data-event=true]:after{content:"";position:absolute;top:4px;right:5px;width:5px;height:5px;border-radius:8px;background:#d49231}
+.timeline button[aria-pressed=true]:after{background:#f1b551}
+.explain{display:grid;grid-template-columns:70px 1fr;gap:12px;align-items:start;font-size:14px;line-height:1.65;min-height:44px}
+#clock{font-size:21px;font-weight:700;letter-spacing:-.6px;color:var(--accent);padding-top:1px;line-height:1.25}
+.events{display:flex;align-items:flex-start;gap:12px;color:var(--soft);padding-top:12px;margin-top:10px;border-top:1px solid var(--rule);font-size:13px}
+.events h3{font-size:13px;font-weight:550;flex:0 0 70px;padding-top:3px}
+#events{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.event{padding:3px 8px;border-radius:6px;font-size:12px;background:var(--cream);color:var(--amber)}
+.event.ok{background:var(--wash);color:var(--accent)}.none{padding:3px 0}
+.caption{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:19px 3px 9px;color:var(--soft);font-size:12px}
+.caption h2{color:var(--fg);font-size:14px;font-weight:650}
+automaa-card{border:1px solid var(--rule);box-shadow:0 2px 5px var(--shade);min-width:0}
+details{margin-top:16px;box-shadow:none;border-radius:13px;font-size:13px}
+summary{cursor:pointer;padding:12px 16px;color:var(--soft);font-weight:550}
+details p{padding:0 16px 13px;color:var(--soft)}
+dialog{padding:20px 24px;width:min(390px,92vw);color:var(--fg);max-height:84vh}
+dialog::backdrop{background:#102b3f77}
+dialog .top{margin-bottom:14px}dialog h2{font-size:17px}
+#close{border-radius:8px;color:var(--accent);background:var(--wash);padding:7px 12px}
+dl{margin:10px 0}dl>div{display:grid;grid-template-columns:minmax(82px,1fr) minmax(0,1.6fr);gap:14px;align-items:start;padding:9px 0;border-bottom:1px solid var(--rule)}
+dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-weight:550}
+@media(max-width:1000px){.layout{grid-template-columns:186px minmax(0,1fr);gap:15px}nav button{gap:9px;padding:10px}.title{margin-bottom:16px}.console{padding:16px}.page{padding-top:20px}.tip{display:none}}
+@media(max-width:840px){.layout{display:block}nav{display:none}.mobile{display:flex;background:var(--panel);align-items:center;gap:13px;border:1px solid var(--rule);border-radius:12px;padding:0 14px;color:var(--soft);margin-bottom:12px}.mobile select{min-width:0;background:var(--panel);padding:8px;flex:1;height:46px;color:var(--fg);font-size:16px;font-weight:580}.title .sub{font-size:13px}}
+@media(max-width:540px){.wrap{padding-left:12px;padding-right:12px}.meta,.caption span,.top .sub{display:none}.title{margin:0 2px 14px}.page{padding-top:17px}header .wrap{height:54px}.console{border-radius:15px;padding:14px}.timeline{gap:4px;margin:12px 0}.timeline button{font-size:12px;padding:13px 0;min-height:44px}.timeline button[data-event=true]:after{top:5px;right:4px}#case{font-size:17px}#play{min-height:42px}.explain{display:block;min-height:70px;font-size:13px}#clock{font-size:14px;display:inline;margin-right:8px}.explain p{display:inline}.events{margin-top:5px;gap:7px;padding-top:9px}.events h3{flex-basis:57px}.caption{padding-top:14px}.tag{padding:4px 9px}}
+@media(max-width:350px){.timeline{gap:3px}.timeline button{font-size:11px}.console{padding:12px}.events h3{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="row">
+    <svg class="mark" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 17V10L17 3L30 10V24L17 31L4 24"/>
+      <path d="M2 20H10L14 12L19 23L23 16H27"/>
+    </svg>
+    <span class="brand">AutoMAA</span><span class="meta">Home Assistant</span>
+  </div>
+  <span class="tag">离线模拟</span>
+</div></header>
+<main class="wrap page">
+  <div class="title"><div>
+    <h1>计划与连接监测</h1>
+    <p class="sub">方案 01 预计于 08:00 启动。选择场景和时间，查看 HA 如何判断。</p>
+  </div><p class="tip">北京时间 · 宽限 15 分钟 · 连续异常 3 次提醒</p></div>
+  <div class="layout">
+    <nav id="scenarios" aria-label="回放场景"></nav>
+    <label class="mobile">回放场景<select id="choose"></select></label>
+    <section class="workspace">
+      <div class="console">
+        <div class="top">
+          <div class="row"><h2 id="case"></h2><span class="sub">模拟时间</span></div>
+          <button id="play" type="button"></button>
+        </div>
+        <div class="timeline" role="group" aria-label="选择时间点"></div>
+        <div aria-live="polite" aria-atomic="true">
+          <div class="explain"><time id="clock"></time><p id="note"></p></div>
+          <div class="events"><h3>累计事件</h3><div id="events"></div></div>
+        </div>
+      </div>
+      <div class="caption"><h2>HA 卡片回放</h2><span>点击卡片指标可查看这次采样的属性</span></div>
+      <automaa-card></automaa-card>
+      <details><summary>如何判断，哪些信息仍然未知？</summary>
+        <p>以北京时间显示。HA 每分钟读取一次，保留提前见过的方案定时。超过 15 分钟且空闲时，只有在观测连续、历史足够的情况下才提醒。手动和定时启动的触发来源无法区分。</p>
+        <p>连续异常 3 次才报告故障，授权失效立即要求重新配对。主机状态来自已有的 HA 传感器。维护期间暂停提醒。点击卡片指标可以查看经过筛选的实体属性。</p>
+        <p>此页回放真实 HA Core 加载安装包后生成的模拟快照和本地事件。无网络请求，不登录、不发消息，也不执行游戏操作。</p>
+      </details>
+    </section>
+  </div>
+</main>
+<dialog id="detail" aria-labelledby="inspect-title">
+  <div class="top"><h2 id="inspect-title">实体详情</h2><button id="close" type="button">关闭</button></div>
+  <dl id="facts"></dl><p class="sub">离线采样 · 仅展示卡片使用的属性</p>
+</dialog>
+<script id="scenes" type="application/json">/*SCENES*/</script>
+<script type="module">
+/*BUNDLE*/
+const el = id => document.getElementById(id);
+const cases = JSON.parse(el("scenes").textContent);
+const card = document.querySelector("automaa-card");
+const timeline = document.querySelector(".timeline");
+const historyLabels = {
+  "source.unavailable":"连接异常","source.auth_required":"需要重新配对","source.recovered":"连接恢复",
+  "schedule.unobserved":"未观察到启动","schedule.observed":"已补到启动记录"
+};
+const names = {
+  state:"运行状态", active_plan:"当前方案", next_run:"下次定时",progress:"运行进度", generated:"快照时间",
+  number:"方案序号", sanity:"预计理智", observed:"实测理智", full_at:"预计回满", schedule:"方案下次定时",
+  coverage:"读数覆盖率", failed:"失败步骤", needs_review:"人工核对", unconfirmed:"未确认步骤", outcome:"上次运行",
+  source_health:"数据源健康", schedule_status:"计划核对", observed_at:"观测时间", readings:"有效读数", accounts:"启用账号",
+  last_valid_at:"上次有效",automaa_source:"来源", failure_threshold:"失败阈值", consecutive_failures:"连续异常",
+  grace_minutes:"宽限分钟数", scheduled_at:"预计开始", maximum:"理智上限", account_number:"账号序号"
+};
+const words = {idle:"空闲",running:"运行中",busy:"忙碌",off:"否",on:"是",unknown:"未知",unavailable:"暂不可用",
+  completed:"已完成",remote:"远程 HTTPS",paused:"已暂停核对"};
+const node = (type, text, cls) => {
+  const item=document.createElement(type);
+  if(text!==undefined) item.textContent=text;
+  if(cls) item.className=cls;
+  return item;
+};
+const zone = "Asia/Shanghai";
+function readable(value){
+  if(value == null) return "—";
+  if(Object.hasOwn(words,value))return words[value];
+  for(const dict of [healthCopy, checkCopy]) if(Object.hasOwn(dict,value))return dict[value][2];
+  if(typeof value==="string" && /^\d{4}-\d{2}-\d{2}T/.test(value))
+    return new Date(value).toLocaleString("zh-CN",{timeZone:zone,month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  return String(value);
+}
+let current,index,timer=null;
+card.setConfig({source:"auto"});
+function pause(){
+  clearTimeout(timer); timer=null;
+  el("play").innerHTML='<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2L14 8 3 14Z"/></svg>从头回放';
+}
+function selectFrame(n) {
+  const story=cases[current], frame=story.frames[n];
+  index=n;
+  Array.from(timeline.children).forEach((b,i)=>b.setAttribute("aria-pressed",String(i===n)));
+  el("clock").textContent=frame.time; el("note").textContent=frame.note;
+  const events=el("events");
+  events.replaceChildren();
+  for(const step of story.frames.slice(0,n+1)) for(const event of step.events){
+    const ok=["source.recovered","schedule.observed"].includes(event.type);
+    events.append(node("span",step.time+"  "+historyLabels[event.type],ok?"event ok":"event"));
+  }
+  if(!events.childElementCount)events.append(node("span","暂无事件","none"));
+  card.hass={entities:story.entities,states:frame.states,devices:story.devices,config:{time_zone:zone}};
+}
+function selectCase(name){
+  pause();current=name;
+  const story=cases[name];
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.key===name)));
+  el("choose").value=name;
+  el("case").textContent=story.label;
+  timeline.replaceChildren();
+  timeline.style.gridTemplateColumns="repeat("+story.frames.length+",minmax(0,1fr))";
+  for(const [n,frame] of story.frames.entries()){
+    const b=node("button",frame.time);
+    b.type="button"; b.dataset.event=String(Boolean(frame.events.length));
+    b.setAttribute("aria-label",frame.time+(frame.events.length?"，有新事件":""));
+    b.onclick=()=>{pause();selectFrame(n)};
+    timeline.append(b);
+  }
+  selectFrame(story.focus);
+}
+let group;
+Object.entries(cases).forEach(([k,story],i)=>{
+  if(i===0 || k==="service"){
+    const label=i===0?"计划核对":"连接诊断";
+    el("scenarios").append(node("h2",label));
+    group=node("optgroup"); group.label=label; el("choose").append(group);
+  }
+  const b=node("button");b.type="button";
+  b.append(node("span",String(i+1).padStart(2,"0")),document.createTextNode(story.label));
+  b.dataset.key=k;b.onclick=()=>selectCase(k);el("scenarios").append(b);
+  group.append(new Option(story.label,k));
+});
+el("choose").onchange=()=>selectCase(el("choose").value);
+function advance(n){
+  selectFrame(n);
+  if(n===cases[current].frames.length-1) return pause();
+  timer=setTimeout(()=>advance(n+1),2600);
+}
+el("play").onclick=()=>{
+  if(timer!==null)return pause();
+  el("play").innerHTML='<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2H7V14H3ZM9 2H13V14H9Z"/></svg>暂停回放';
+  advance(0);
+};
+card.addEventListener("hass-more-info",e=>{
+  pause();
+  const id=e.detail.entityId, story=cases[current];
+  const value=story.frames[index].states[id], key=story.entities[id].translation_key;
+  el("inspect-title").textContent=names[key]||key;
+  const list=el("facts");
+  list.replaceChildren();
+  for(const [k,v] of Object.entries({value:value.state,...value.attributes})){
+    const row=node("div");
+    const label=k==="value"?"当前值":k==="observed_at"&&key==="schedule_status"?"实际启动":names[k]||k;
+    let text=readable(v);
+    if(k==="value" && (key==="progress" || key==="coverage") && num(v)!==null) text+="%";
+    row.append(node("dt",label),node("dd",text));
+    list.append(row);
+  }
+  el("detail").showModal();
+});
+el("close").onclick=()=>el("detail").close();
+selectCase("late");
+</script>
+</body>
+</html>

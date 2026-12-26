@@ -55,8 +55,64 @@
       "invalid_observation": "未能读取有效状态。请检查端口，或确认快照来源正确、生成时间在 5 分钟内。"
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "计划与连接监测",
+        "description": "复用现有的每分钟一次读取。可选实体仅在读取时查看。维护期间或维护状态未知时暂停提醒。",
+        "data": {
+          "monitor_enabled": "启用只读监测",
+          "grace_minutes": "计划开始后的宽限分钟数",
+          "failure_threshold": "连续异常多少次后提示",
+          "maintenance_entity": "维护开关或日历（可选）",
+          "host_sensor": "Mac 可达性传感器（可选）"
+        },
+        "data_description": {
+          "grace_minutes": "1 至 180 分钟。只核对先前已看到的定时。",
+          "failure_threshold": "1 至 10 次。授权失效立即提示重新配对。",
+          "maintenance_entity": "开启或日历事件进行中时暂停。恢复后只跟踪后续计划。",
+          "host_sensor": "选择已有的二进制传感器，开启表示可达。不会主动探测 Mac。"
+        }
+      }
+    },
+    "error": {
+      "whole_number": "请输入整数。"
+    },
+    "abort": {
+      "unsupported_source": "仅远程 HTTPS 和本地文件支持此设置。"
+    }
+  },
   "entity": {
     "sensor": {
+      "source_health": {
+        "name": "数据源健康",
+        "state": {
+          "healthy": "正常",
+          "checking": "正在复查",
+          "source_error": "无法确认连接",
+          "service_error": "接口异常",
+          "host_unreachable": "Mac 可能离线",
+          "auth_required": "需要重新配对",
+          "file_error": "文件不可读或无效",
+          "stale": "快照已过期",
+          "clock_skew": "快照时间异常",
+          "maintenance": "维护中",
+          "maintenance_unknown": "维护状态未知"
+        }
+      },
+      "schedule_status": {
+        "name": "计划核对",
+        "state": {
+          "unscheduled": "暂无定时",
+          "watching": "等待计划时间",
+          "grace": "宽限期内",
+          "deferred": "任务占用，可能顺延",
+          "unobserved": "未观察到启动",
+          "observed": "已观察到启动",
+          "uncertain": "记录不足",
+          "paused": "已暂停核对"
+        }
+      },
       "state": {
         "name": "运行状态",
         "state": {

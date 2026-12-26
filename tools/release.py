@@ -36,6 +36,7 @@ HA_FILES = (
     "config_flow.py",
     "coordinator.py",
     "entity.py",
+    "monitor.py",
     "sensor.py",
     "transport.py",
     "manifest.json",

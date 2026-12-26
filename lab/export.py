@@ -47,7 +47,19 @@ QUERIES = (
     "MAA 账号 副号",
     "MAA 账号 备用",
 )
-SAFE_ATTRS = ("automaa_source", "account_number", "maximum", "observed_at", "readings", "accounts")
+SAFE_ATTRS = (
+    "automaa_source",
+    "account_number",
+    "maximum",
+    "observed_at",
+    "readings",
+    "accounts",
+    "scheduled_at",
+    "grace_minutes",
+    "failure_threshold",
+    "consecutive_failures",
+    "last_valid_at",
+)
 
 
 def offline(event, args):
@@ -169,6 +181,20 @@ async def preview(root):
     return frames
 
 
+def card_bundle(root):
+    """Bundle the unmodified production card and the local stand-in for HA icons."""
+    script = root / "custom_components/automaa/www"
+    model = (
+        (script / "model.js").read_text(encoding="utf-8").replace("export function ", "function ")
+    )
+    card = (
+        (script / "automaa-card.js")
+        .read_text(encoding="utf-8")
+        .replace('import { discover, headline } from "./model.js";', "")
+    )
+    return model + "\n" + card + "\n" + (LAB / "card_icons.js").read_text(encoding="utf-8")
+
+
 def build(root):
     with ZipFile(DIST / "astrbot_plugin_automaa.zip") as bundle:
         bundle.extractall(root)
@@ -186,20 +212,12 @@ def build(root):
     sys.path.insert(0, str(root))
     sys.addaudithook(offline)
     data = asyncio.run(preview(root))
-    script = root / "custom_components/automaa/www"
-    model = (
-        (script / "model.js").read_text(encoding="utf-8").replace("export function ", "function ")
-    )
-    card = (
-        (script / "automaa-card.js")
-        .read_text(encoding="utf-8")
-        .replace('import { discover, headline } from "./model.js";', "")
-    )
+    bundle = card_bundle(root)
     frames = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     html = (LAB / "export.html").read_text(encoding="utf-8")
     copy = (LAB / "command_copy.js").read_text(encoding="utf-8")
     html = html.replace("/*COPY*/", copy.replace("export function ", "function "))
-    html = html.replace("/*BUNDLE*/", model + "\n" + card).replace("/*SCENES*/", frames)
+    html = html.replace("/*BUNDLE*/", bundle).replace("/*SCENES*/", frames)
     keyboard = json.loads((ROOT / "examples/qq-keyboard.json").read_text(encoding="utf-8"))
     rows = keyboard["keyboard"]["content"]["rows"]
     html = html.replace(

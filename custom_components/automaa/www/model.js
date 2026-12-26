@@ -13,6 +13,10 @@ export function discover(entities, states, requested = "auto", registry = {}) {
   const sourceFor = id => states[id]?.attributes?.automaa_source;
   const groups = [...devices.values()];
   const hubs = groups.filter(g => g.state);
+  const hubSource = g => {
+    const fallback = sourceFor(g.source_health);
+    return sourceFor(g.state) ?? (["remote","file"].includes(fallback) ? fallback : null);
+  };
   // Keep the registered client visible when its current snapshot has expired.
   const clients = requested === "auto" || requested === "ecosystem"
     ? groups.filter(g => g.integration_state).map(g => {
@@ -24,13 +28,13 @@ export function discover(entities, states, requested = "auto", registry = {}) {
   const clientsOnly = clients.length ? { source:"ecosystem", hub:null, plans:[], clients } : null;
   if (requested === "ecosystem") return clientsOnly;
   // An unavailable HA sensor may lose its attributes. Never substitute sample data.
-  if (requested === "auto" && hubs.some(g => !sourceFor(g.state))) {
+  if (requested === "auto" && hubs.some(g => !hubSource(g))) {
     return clientsOnly && { ...clientsOnly, primaryUnavailable:true };
   }
   const source = requested === "auto"
-    ? ["remote", "file", "demo"].find(kind => hubs.some(g => sourceFor(g.state) === kind))
+    ? ["remote", "file", "demo"].find(kind => hubs.some(g => hubSource(g) === kind))
     : requested;
-  const hub = hubs.find(g => sourceFor(g.state) === source);
+  const hub = hubs.find(g => hubSource(g) === source);
   if (!source || !hub || (source === "demo" && clients.length)) return clientsOnly;
   const number = p => Number(states[p.number]?.state);
   const plans = groups.filter(p => p.number && sourceFor(p.number) === source && number(p) > 0)
@@ -48,6 +52,10 @@ export function headline(status, active, results) {
     note:pending?"有未确认的作战结果，请查看下方记录。":"可在下方查看各方案的理智与结果。"};
   if (status==="busy") return {...base,badge:"忙碌",title:"任务占用中",note:"当前没有进度信息。",symbol:"timer-sand",label:"等待更新"};
   if (status!=="idle") return {accent:"#b6c5cc",badge:"离线",title:"状态不可用",note:"等待快照恢复。",symbol:"connection",label:"等待更新"};
+  const missed = results.filter(p=>p.schedule==="unobserved");
+  if (missed.length) return {badge:"待查看",accent:"#ffd694",
+    title:missed.length===1 ? "方案 "+missed[0].number+" 未见启动" : missed.length+" 个方案未见启动",
+    note:"已过宽限期，请查看运行记录。",symbol:"alert-outline",label:"待查看"};
   if (pending) return {badge:"待核对",accent:"#ffd694",title:"有作战结果待核对",note:"请在 Mac 上查看未确认的记录。",symbol:"alert-outline",label:"等待核对"};
   if (failed) return {badge:"有失败",accent:"#ffb3a9",title:"有步骤执行失败",note:"请查看下方各方案的失败和未确认步骤数。",symbol:"close",label:"有失败"};
   if (results.length && results.every(p=>p.outcome==="completed"))
