@@ -1,6 +1,5 @@
 """Single-writer checkpoint with an ordered, bounded at-least-once outbox (macOS/Linux)."""
 
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from automaa_status import Snapshot
+from automaa_status.ecosystem import Observation
 
 from .events import DEFAULT_POLICY, Monitor, PlanState, Policy, State
 
@@ -67,6 +67,8 @@ def write_private(path: Path, data: bytes, *, exclusive: bool = False) -> None:
             os.link(name, path)
         else:
             os.replace(name, path)
+        if os.name == "nt":
+            return  # Windows collect uses the private directory's inherited ACL.
         folder = os.open(path.parent, os.O_RDONLY)
         try:
             os.fsync(folder)
@@ -121,14 +123,19 @@ class Outbox:
 
     def capture(
         self,
-        snapshot: Snapshot | None,
+        snapshot: Snapshot | Observation | None,
         now: datetime,
         policy: Policy = DEFAULT_POLICY,
         *,
         error: str = "unavailable",
+        kind: str | None = None,
     ) -> None:
         monitor = Monitor(policy, deepcopy(self.state))
-        events = monitor.observe(snapshot, now, error=error)
+        events = (
+            monitor.integration(kind, snapshot, now)
+            if kind
+            else monitor.observe(snapshot, now, error=error)
+        )
         if len(self.pending) + len(events) > MAX_PENDING:
             raise StoreError("outbox full, restore delivery and restart")
         if not events and monitor.state == self.state:
@@ -169,6 +176,8 @@ class Outbox:
 
 @contextmanager
 def checkpoint(directory: Path | None, source: str, destination: str) -> Iterator[Outbox]:
+    import fcntl
+
     binding = _digest([source, destination])
     if directory is None:
         yield Outbox(None, binding)

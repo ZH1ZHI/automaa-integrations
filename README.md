@@ -1,13 +1,15 @@
 # AutoMAA Integrations
 
-为 [AutoMAA](https://github.com/Rememorio/AutoMAA) 提供第三方只读集成。在 Home Assistant 查看进度，通过 AstrBot 查询状态或订阅私聊提醒，用 AutoMAA Watch 把异常和恢复事件发到 Webhook，也可以直接在 Python 中读取状态。离线演示使用虚构数据，默认不向外发送消息。
+在 Home Assistant 和 AstrBot 中查看 [AutoMAA](https://github.com/Rememorio/AutoMAA)、终末地 MXU、maa-cli、MaaCore 和 Windows MAA 的只读状态。可用 Watch 采集本机状态、订阅异常与恢复提醒，或直接在 Python 中使用共享解析库。离线演示使用虚构数据，默认不向外发送消息。
+
+**第一次体验**　准备好开发依赖后运行 `make ecosystem-demo`，打开 `dist/maa-ecosystem-demo.html`。可以切换 6 个模拟场景，对照 HA 卡片和插件生成的私聊回复。所有结果都在文件内，指令输入框仅供回放。要接入其他客户端，请看[各来源的能力与设置](docs/ecosystem.md)。
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
-| [Home Assistant 0.3.0](custom_components/automaa/) | 演示、本地 JSON、只读 HTTPS 配对 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.3.0](astrbot_plugin_automaa/) | 演示、本地 JSON、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
-| [AutoMAA Watch](automaa_watch/) | 演示、Runner、JSON、只读 HTTPS 配对 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
-| [Python 状态库 0.4.0](custom_components/automaa/automaa_status/) | JSON 对象、文件、可注入传输的 HTTPS 客户端 | [读取快照](#python-状态库) |
+| [Home Assistant 0.4.0](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、本机 MXU | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
+| [AstrBot 0.4.0](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、MXU、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
+| [Python 状态库 0.5.0](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 
 各集成分别安装，使用同一份状态解析代码和示例快照。它们不共享登录凭据，均不执行游戏任务。仓库包含多个项目，安装时请使用对应的构建产物。
 
@@ -51,7 +53,7 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 已安装开发依赖后，在项目目录运行 `make preview`，打开 [AutoMAA 运行总览](http://127.0.0.1:18123/automaa-lab/overview)。关闭页面后实例仍在运行。使用 `make preview-stop` 停止。未设置开机启动。
 
 - 「运行总览」可切换模拟场景。[只读卡片](http://127.0.0.1:18123/automaa-lab/card) 显示相同的模拟数据，使用随集成打包的卡片。
-- 场景切换使用独立实例里的 HA 选择器。它只改写本地模拟快照，通过集成刷新 28 个实体。点击进度和理智可以查看原生实体详情。
+- 场景切换使用独立实例里的 HA 选择器。它只改写本地模拟快照，通过集成刷新 55 个实体，其中 28 个来自 AutoMAA，另外 27 个来自四种模拟客户端。点击指标查看原生实体详情。
 - 试试「等待核对 → 续跑中 → 已完成」。未确认数应依次为 1、1、0。切换到「作战失败」后，失败数为 1，未确认数为 0。时间按切换场景时的北京时间生成，快照保持静止。
 - 测试实例只监听 `127.0.0.1:18123`，本机访问自动进入独立的非管理员演示用户。其他本机用户也可访问模拟面板。请勿转发这个端口或将真实凭据、设备、账号数据放进演示目录。
 - `config/preview/` 只存放此实例的配置、模拟数据、日志和 HA 会话，不纳入 Git。启动时会重新生成仪表盘与模拟快照。服务端在本进程内限制非回环网络访问，只加载面板需要的默认组件。演示代码位于 [lab/](lab/)，不会随集成压缩包发布。
@@ -72,6 +74,8 @@ make test
 
 单独运行 `make test-retry` 可用 Python 3.11+ 对 AstrBot 提醒队列做离线压测。测试让 32 个模拟好友接收 320 个事件，注入拒收、异常和重复请求，多次重开临时 SQLite 数据库，检查每位好友的送达顺序和重试时间。测试使用虚拟时钟，无需安装 AstrBot 或启动常驻服务。
 
+`make test-ecosystem` 用随机回环端口模拟 MXU 和 Windows MAA，检查合并查询、断线轮询、拒绝重定向、空任务列表和脱敏回执。`make test-astrbot` 还会用打包的插件及 Watch 验证离线消息和签名提醒。两项均无需 QQ 或游戏，后者需要单独准备 [AstrBot 开发环境](astrbot_plugin_automaa/README.md#本地开发)。
+
 可选的 `make test-https` 用临时证书在 `127.0.0.1` 的随机端口分别测试 HA 客户端与打包的 AstrBot 插件，覆盖验证证书、配对、读取、拒绝重定向和超大响应、撤销配对。临时证书只在测试进程中受信，结束后清理。`make test-webhook` 使用两个本机 HTTPS 服务测试实际打包的监控程序。这两项单独运行，不属于 `make test` 或 `make dist`。
 
 在另一台机器上重新准备开发环境时，先用 Python 3.14.2 或更高的 3.14 版本创建虚拟环境。第一次安装依赖需要可用的包源。当前验证环境为 macOS、Python 3.14.7 和 Home Assistant Core 2026.12.3。
@@ -89,7 +93,8 @@ make dist
 1. 将 `dist/automaa-homeassistant.zip` 解压到 HA 配置目录，使 `custom_components/automaa/manifest.json` 位于配置目录下。也可以直接复制仓库内同名的组件目录。
 2. 重启 HA，在「设置 → 设备与服务 → 添加集成」中搜索 AutoMAA。HA 会提示这是自定义集成。
 3. 选择「使用内置演示」，无需准备账号或文件。示例包含两个方案，注册 6 个全局实体和每个方案 11 个实体。
-4. 如要回放本地快照，先把 [demo.json](custom_components/automaa/demo.json) 复制到 HA 配置目录的 `automaa/status.json`，再添加「读取本地 JSON 文件」。三种来源可以共存，各自限一个实例。
+4. 如要回放本地快照，先把 [demo.json](custom_components/automaa/demo.json) 复制到 HA 配置目录的 `automaa/status.json`，再添加「读取本地 JSON 文件」。
+5. 也可以直接选择「接入终末地或其他 MAA 客户端」。端口 0 读取 `automaa/sources/<来源>.json`。仅 MXU 支持填写本机端口。每种来源各限一个配置条目，MXU 一个条目可以汇总多实例。[设置与数据含义](docs/ecosystem.md)
 
 本地模式每 60 秒统一读取一次文件。支持 Runner 输出和含 `status` 的 HTTP 响应对象。外部程序负责更新文件，建议先写临时文件再原子替换。快照上限为 2,000,000 字节。文件缺失、损坏或版本不兼容时，首次添加会提示检查文件，已加载的实体会变为不可用。恢复后下次刷新自动恢复。
 
@@ -118,7 +123,8 @@ type: custom:automaa-card
 source: auto
 ```
 
-- `auto` 依次选择远程状态、本地快照、内置演示。若已注册的来源暂时无法识别，卡片会提示检查来源。顶部标明当前来源。
+- `auto` 优先显示远程 AutoMAA，其次使用本地文件，同时显示已添加的其他客户端。只有未添加其他来源时才选择演示。若来源暂时无法识别，卡片提示检查来源并保留可用的其他客户端。
+- `ecosystem` 只显示 MXU、MAA CLI、MaaCore 和 Windows MAA。每个来源独立刷新。超过 5 分钟、文件损坏或读取失败时，该来源显示不可用。
 - `remote` 只显示远程状态。`file` 只显示本地快照。`demo` 只显示内置演示。固定来源后，缺失数据会显示提示，不会切换到另一种来源。
 - 卡片通过 HA 的设备和实体注册信息识别方案，按当前序号排列。请保持「运行状态」和「方案序号」实体启用。点击指标可打开 HA 原生详情。时间按 HA 配置的时区显示。
 - 若卡片没有出现在列表中，确认已复制整个 `custom_components/automaa` 目录（含 `www`），集成加载成功后重新加载页面。
@@ -138,7 +144,7 @@ source: auto
 
 ## Python 状态库
 
-[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.4.0-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库，可以单独解析对象或文件。0.4.0 的快照新增当前运行 `active`、最近记录 `history` 和是否具有完整关联字段的 `history_complete`。这些记录供本地去重，不能直接作为通知正文。
+[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.5.0-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库。AutoMAA 快照的 `active`、`history` 和 `history_complete` 用于本地关联和去重，不能直接作为通知正文。其他客户端使用独立的 [Observation](docs/ecosystem.md)，不虚构方案、账号或理智。
 
 ```python
 from pathlib import Path

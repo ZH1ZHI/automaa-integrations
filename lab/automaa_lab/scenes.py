@@ -73,10 +73,78 @@ def scenario(fixture, name, now):
     return doc
 
 
+def client_samples(name, now, api):
+    """Exercise the adapter code from the package actually under test."""
+    if name not in SCENES:
+        raise ValueError("Unknown simulation")
+    states = {
+        "运行中": ("succeeded", "running", "pending"),
+        "等待核对": ("succeeded", "cancelled", "cancelled"),
+        "续跑中": ("succeeded", "succeeded", "running"),
+        "已完成": ("succeeded", "succeeded", "succeeded"),
+        "作战失败": ("succeeded", "failed", "cancelled"),
+    }[name]
+    running = "running" in states
+    overall = "Running" if running else "Succeeded" if name == "已完成" else "Failed"
+    run = {
+        "pending_task_ids": [1, 2, 3],
+        "current_task_index": states.index("running") if running else 3,
+        "mappings": {str(i): f"private-{i}" for i in range(1, 4)},
+        "statuses": {f"private-{i}": s for i, s in enumerate(states, 1)},
+        "overall_status": overall,
+    }
+    mxu = api.from_mxu(
+        {
+            "instances": {
+                "private-instance": {
+                    "connected": True,
+                    "is_running": running,
+                    "task_run_state": run,
+                }
+            }
+        },
+        now,
+    )
+    core = api.TaskObserver("maa-core")
+    cli = api.TaskObserver("maa-cli")
+    for task, state in zip(("Fight", "Infrast", "Award"), states, strict=True):
+        core_obs = core.callback(10001, now)
+        cli_obs = cli.log(task + " Start", now)
+        if state == "running":
+            break
+        msg, word = {
+            "succeeded": (10002, "Completed"),
+            "failed": (10000, "Error"),
+            "cancelled": (10004, "Stopped"),
+        }[state]
+        core_obs = core.callback(msg, now)
+        cli_obs = cli.log(task + " " + word, now)
+        if state != "succeeded":
+            break
+    if not running:
+        core_obs = core.callback(3, now)
+        cli_obs = cli.log("AllTasksCompleted", now)
+    wpf = (
+        api.Observation("maa-wpf", now, "polling")
+        if running
+        else api.Observation("maa-wpf", now, "unknown", "notice", notice_at=now)
+    )
+    return {value.kind: value for value in (mxu, cli_obs, core_obs, wpf)}
+
+
 def write_scene(config_dir, name):
+    from custom_components.automaa.automaa_status import ecosystem
+
     fixture = json.loads((Path(config_dir) / "custom_components/automaa/demo.json").read_bytes())
     dest = Path(config_dir) / "automaa/status.json"
-    data = scenario(fixture, name, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    data = scenario(fixture, name, now)
+    directory = dest.parent / "sources"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    for kind, value in client_samples(name, now, ecosystem).items():
+        pending = directory / f"{kind}.tmp"
+        pending.write_bytes(value.encode())
+        pending.replace(directory / f"{kind}.json")
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(dest)

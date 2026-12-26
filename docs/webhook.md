@@ -1,6 +1,6 @@
 # AutoMAA Watch
 
-AutoMAA Watch 在前台读取 [AutoMAA v1 状态](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/development/remote-status.md)，发现变化时输出中文、逐行 JSON 或向一个 HTTPS 地址投递事件。它独立于 Home Assistant 和 AstrBot，只用 Python 标准库。在 macOS 上开发和验证，文件锁依赖 POSIX。
+AutoMAA Watch 在前台读取 [AutoMAA v1 状态](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/development/remote-status.md) 或[其他客户端的观测文件](ecosystem.md)。可输出中文、逐行 JSON 或向一个 HTTPS 地址投递事件。它独立于 Home Assistant 和 AstrBot，常规读取只用 Python 标准库。只有可选的 MXU 事件流需要 aiohttp。持久投递依赖 POSIX 文件锁，Windows 端只开放 `collect` 和 `demo`。
 
 如果要发现家里 Mac 断电或休眠，**把监控进程放在另一台常在线设备上，用只读 HTTPS 配对**。同机运行时，整台 Mac 离线也会让监控一起停下。投递端自身无法上网时，消息会留在本机，恢复后才能送到。
 
@@ -25,6 +25,10 @@ python3 -I -S -B dist/automaa-watch.pyz demo --json
 ## 选择一种读取方式
 
 下方的 `watch` 命令会实际读取指定的数据源。默认每轮结束后等待 60 秒，按 Ctrl+C 退出，不安装后台服务。先用 `--once --text` 检查一次。返回 0 且没有输出，表示当前没有新的提醒。去掉 `--once` 持续观察，去掉 `--text` 改为每行一个 JSON 对象。`--text` 和 `--send` 互斥。
+
+### 读取单个客户端的脱敏结果
+
+先用 [collect](ecosystem.md) 生成当前快照。使用 `watch --observation /path/to/sources/mxu.json` 监控一个来源。文件名必须与来源一致。每个来源使用独立的 `--state-dir`。额外来源不支持定时或理智提醒。它们的通知内容只有固定的 `source` 字段，接收端选择对应的中文提示。
 
 ### 和 AutoMAA 在同一台 Mac
 
@@ -85,6 +89,9 @@ python3 -I -S -B dist/automaa-watch.pyz logout \
 | `source.auth_required` | 会话被撤销、被拒绝或权限不合要求时立即提醒。恢复也使用 `source.recovered` |
 | `schedule.unobserved` / `schedule.observed` | 可选。提前记住的开跑时间已过宽限期，空闲且找不到运行证据时提醒。后续观察到运行再通知 |
 | `sanity.near_full` | 可选。方案内最早的有效回满时间进入预警范围，且早于下次运行或未安排运行。按方案合并，附带有读数的账号数和总数 |
+| `integration.failed` / `integration.recovered` | 新观察到的任务失败或中断。确认完成后才报告恢复。仅空闲、停止和 Windows 命令回执均不算恢复 |
+| `integration.unavailable` / `integration.restored` | 该来源的读数连续失效或重新可用。对于事件型来源，长时间没有新事件也可能过期 |
+| `integration.notice` | 观察到新的 Windows MAA 通知时间。只保留最近一条时间，短时间内多条通知可能合并 |
 
 - `--interval 60`、`--max-age 300` 单位均为秒。超过最大快照年龄、时间倒退或未来超过 60 秒视为不可用。`--failure-threshold 3` 指连续失败次数。单次读取失败会使 `--once` 返回非零，事件仍遵循阈值。
 - `--schedule-grace-minutes 15` 开启计划提醒。v1 只提供最近 20 次历史，且无法区分手动与定时开跑。忙碌时暂缓判断，监控中断、排程取消或记录不足时跳过。提醒只表示在观察窗口内没有看到该方案启动。它不证明任务一定漏跑，也不会补跑。

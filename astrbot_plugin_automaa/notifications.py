@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .messages import summary
+from .messages import INTEGRATION_MESSAGES, SOURCE_NAMES, summary
 from .queries import Caller, authorized, local
 from .verify_webhook import verify_event
 
@@ -25,6 +25,7 @@ IDLE_POLL = 30.0
 HEADS = "SELECT MIN(seq) FROM pending GROUP BY subscriber"
 Sender = Callable[[str, str, str, str], Awaitable[bool]]
 FIELDS = {
+    **dict.fromkeys(INTEGRATION_MESSAGES, "source"),
     "run.failed": "plan failed_steps",
     "run.interrupted": "plan failed_steps",
     "run.partial": "plan failed_steps",
@@ -57,7 +58,13 @@ def format_notice(event: dict) -> str:
     ):
         raise ValueError
     for name, value in data.items():
-        if name == "needs_review":
+        if name == "source":
+            valid = value in SOURCE_NAMES
+            if kind == "integration.notice":
+                valid = value == "maa-wpf"
+            elif kind in ("integration.failed", "integration.recovered"):
+                valid = valid and value != "maa-wpf"
+        elif name == "needs_review":
             valid = type(value) is bool
         elif name == "reason":
             valid = value in ("auth", "unavailable", "invalid", "stale") and (

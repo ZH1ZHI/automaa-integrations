@@ -17,7 +17,13 @@ PLUGIN_FILES = (
     "_conf_schema.json",
     "README.md",
 )
-SHARED_FILES = ("automaa_status/__init__.py", "automaa_status/remote.py", "demo.json")
+SHARED_FILES = (
+    "automaa_status/__init__.py",
+    "automaa_status/remote.py",
+    "automaa_status/ecosystem.py",
+    "automaa_status/mxu.py",
+    "demo.json",
+)
 
 
 def build(output: Path) -> Path:

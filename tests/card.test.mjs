@@ -75,22 +75,64 @@ test("HA card picker registers one read-only card with an automatic source", asy
   assert.deepEqual(window.customCards.map(item => item.type), ["automaa-card"]);
   assert.equal(Card.getStubConfig().source, "auto");
   const options = Card.getConfigForm().schema[0].selector.select.options;
-  assert.deepEqual(options.map(o => o.value), ["auto", "remote", "file", "demo"]);
+  assert.deepEqual(options.map(o => o.value), ["auto", "remote", "file", "ecosystem", "demo"]);
   const card = Object.create(Card.prototype);
   card.main = { querySelectorAll: () => [] };
   card.setConfig({});
-  const { entities, states } = fixture();
+  const { entities, states, add } = fixture();
+  add("sensor.end","client-a","integration_state","running","mxu");
+  add("sensor.pos","client-a","position","2");
+  add("sensor.total","client-a","total","3");
+  add("sensor.done","client-a","completed","1");
+  add("sensor.win","client-b","integration_state","polling","maa-wpf");
+  add("sensor.winstatus","client-b","integration_result","acknowledged");
   card.hass = { entities, states };
   assert.match(card.main.innerHTML, /本地快照/);
   assert.match(card.main.innerHTML, /方案 02/);
+  assert.match(card.main.innerHTML, /终末地/);
+  assert.match(card.main.innerHTML, /第 2\/3 项/);
+  assert.match(card.main.innerHTML, /命令回执成功/);
+  assert.match(card.main.innerHTML, /收到轮询/);
+  assert.match(card.main.innerHTML, /data-entity="sensor.end"/);
   assert.doesNotMatch(card.main.innerHTML, /切换场景|data-scene/);
+  card.setConfig({source:"ecosystem"});
+  assert.match(card.main.innerHTML,/MAA Windows/);
+  assert.doesNotMatch(card.main.innerHTML,/方案|预计理智|进度|已完成/);
+  const changed={...states,"sensor.end":{state:"unavailable",attributes:{}},
+    "sensor.winstatus":{state:"<img id='danger'>",attributes:{}}};
+  card.hass={entities,states:changed,devices:{"client-a":{model_id:"mxu"}}};
+  assert.match(card.main.innerHTML,/不可用/);
+  assert.match(card.main.innerHTML,/终末地/);
+  assert.doesNotMatch(card.main.innerHTML,/第 2\/3 项|danger/);
+  card.setConfig({source:"auto"});
+  card.hass={entities,states:{...states,"sensor.not_automaa":{state:"unavailable",attributes:{}}}};
+  assert.match(card.main.innerHTML,/AutoMAA 状态暂不可用/);
+  assert.match(card.main.innerHTML,/终末地/);
+  card.hass={entities,states};
   card.setConfig({ source: "demo" });
   assert.match(card.main.innerHTML, /内置演示/);
+  assert.doesNotMatch(card.main.innerHTML, /终末地/);
   assert.doesNotMatch(card.main.innerHTML, /方案 02/);
   card.setConfig({ source: "remote" });
   assert.match(card.main.innerHTML, /暂未收到/);
   assert.doesNotMatch(card.main.innerHTML, /内置演示/);
   assert.throws(() => card.setConfig({ source: "unknown" }));
+});
+
+test("auto uses available clients alone instead of mixing in the built-in demo",()=>{
+  const {entities,states,add}=fixture();
+  delete entities["sensor.not_automaa"];
+  add("sensor.core","4","integration_state","undetermined","maa-core");
+  add("sensor.unknown","5","integration_state","idle","<tag>","other");
+  const view=discover(entities,states);
+  assert.equal(view.source,"ecosystem");
+  assert.equal(view.clients.length,1);
+  assert.equal(view.clients[0].kind,"maa-core");
+  assert.equal(view.plans.length,0);
+  delete states["sensor.core"];
+  assert.equal(discover(entities,states).source,"ecosystem");
+  assert.equal(discover(entities,states,"demo").clients.length,0);
+  assert.equal(discover(entities,states,"remote"),null);
 });
 
 test("prefer HTTPS and never show a sample when a registered source goes offline",()=>{

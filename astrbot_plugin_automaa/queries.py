@@ -11,10 +11,23 @@ from pathlib import Path
 
 from . import pairing
 from .automaa_status import InvalidStatus, Snapshot, read_snapshot
+from .automaa_status.ecosystem import SOURCES, Observation, read_observation
+from .automaa_status.mxu import read_mxu
 from .automaa_status.remote import Client, RemoteError
+from .messages import SOURCE_NAMES
 
 PREFIX = r"(?i)^/?maa(?=\s|$)"
-QUERY = re.compile(r"(?i)/?maa[ \t]+(状态|理智|上次|计划)")
+QUERY = re.compile(
+    r"(?i)/?maa[ \t]+(?:(方舟|终末地|官方|AutoMAA|MXU|CLI|Core|Windows)[ \t]+)?(状态|理智|上次|计划)"
+)
+TARGETS = {
+    "终末地": "mxu",
+    "mxu": "mxu",
+    "cli": "maa-cli",
+    "core": "maa-core",
+    "windows": "maa-wpf",
+    "automaa": "automaa",
+}
 ID = re.compile(r"[1-9][0-9]{0,19}")
 BEIJING = timezone(timedelta(hours=8))
 STATES = {"running": "运行中", "busy": "忙碌", "stopping": "停止中", "idle": "空闲"}
@@ -26,6 +39,7 @@ OUTCOMES = {
     "interrupted": "已中断",
 }
 HELP = "只读查询可用 MAA 状态、MAA 理智、MAA 上次、MAA 计划。"
+EXTRA_HELP = "\n可按来源查询，如 MAA 终末地 状态、MAA 官方 状态、MAA 方舟 状态。"
 ERRORS = {
     "unpaired": "请管理员先在 AstrBot 主机完成只读配对。",
     "invalid_auth": "配对已失效，请管理员重新配对。",
@@ -127,6 +141,47 @@ def authorized(config: dict, who: Caller) -> bool:
     return who.kind == "group" and who.group in ids(config.get("groups"))
 
 
+def extra_settings(config: dict) -> tuple[tuple[str, ...], int]:
+    if config.get("source") not in ("file", "https", "off"):
+        return (), 0
+    values = config.get("extra_sources", [])
+    port = config.get("mxu_port", 0)
+    kinds = tuple(s for s in SOURCES if isinstance(values, list) and s in values)
+    return kinds, port if type(port) is int and 0 <= port <= 65535 else -1
+
+
+def describe(obs: Observation, query: str, group: bool) -> str:
+    state = {
+        "idle": "空闲",
+        "running": "运行中",
+        "unknown": "运行状态未知",
+        "no_instance": "无实例",
+        "polling": "收到轮询，运行状态未知",
+    }[obs.state]
+    if group:
+        return state
+    result = {
+        **OUTCOMES,
+        "notice": "收到通知",
+        "acknowledged": "命令回执成功",
+        "rejected": "命令回执失败",
+    }.get(obs.outcome)
+    if query == "上次":
+        return result or "暂无可确认的结果"
+    parts = [state]
+    if obs.instances:
+        parts.append(f"已连接 {obs.connected}/{obs.instances}")
+    if obs.position:
+        parts.append(f"第 {obs.position}/{obs.total} 项")
+    if obs.completed is not None:
+        parts.append(f"完成 {obs.completed}，失败 {obs.failed}")
+    elif obs.kind == "mxu":
+        parts.append(f"共 {obs.total} 项，结果计数不完整")
+    if result:
+        parts.append(result)
+    return " · ".join(parts)
+
+
 class Queries:
     def __init__(self, config: dict, path: Path):
         self.config = config
@@ -137,6 +192,9 @@ class Queries:
         self.last: LastRead | None = None
         self.device: pairing.Session | None = None
         self.pending: asyncio.Task | None = None
+        self.extras, self.port = extra_settings(config)
+        self.reads: dict[str, asyncio.Task] = {}
+        self.timestamps: dict[str, datetime] = {}
         self.closed = False
 
     def authorized(self, who: Caller) -> bool:
@@ -144,6 +202,11 @@ class Queries:
 
     async def close(self) -> None:
         self.closed = True
+        reads = list(self.reads.values())
+        for task in reads:
+            task.cancel()
+        await asyncio.gather(*reads, return_exceptions=True)
+        self.timestamps.clear()
         if self.pending:
             self.pending.cancel()
             with suppress(asyncio.CancelledError):
@@ -188,7 +251,56 @@ class Queries:
             not self.closed
             and self.authorized(who)
             and self.config.get("source", "demo") == self.source
+            and extra_settings(self.config) == (self.extras, self.port)
         )
+
+    async def _observe(self, kind: str) -> Observation | str:
+        try:
+            if kind == "mxu" and self.port:
+                obs = await asyncio.to_thread(read_mxu, self.port)
+            else:
+                obs = await asyncio.to_thread(
+                    read_observation, self.file.parent / "sources" / f"{kind}.json", kind
+                )
+            problem = obs.problem(
+                datetime.now(timezone.utc), self.max_age, self.timestamps.get(kind)
+            )
+            if problem:
+                return {
+                    "stale": "快照已过期",
+                    "future": "快照时间异常",
+                    "rollback": "快照时间倒退",
+                }[problem]
+            self.timestamps[kind] = obs.generated
+            return obs
+        except InvalidStatus:
+            return "状态暂不可用"
+        finally:
+            self.reads.pop(kind, None)
+
+    async def _extra(self, kind: str, query: str, group: bool) -> str:
+        label = SOURCE_NAMES[kind]
+        if query not in ("上次", "状态"):
+            return f"{label} 不提供{query}。"
+        if kind not in self.reads:
+            self.reads[kind] = asyncio.create_task(self._observe(kind))
+        obs = await asyncio.shield(self.reads[kind])
+        if isinstance(obs, str):
+            return f"【{label}】状态暂不可用" if group else f"【{label}】{obs}"
+        stamp = "" if group else f" · {local(obs.generated)}"
+        return f"【{label}{stamp}】{describe(obs, query, group)}"
+
+    def _targets(self, target: str, query: str) -> list[str]:
+        native = [] if self.source == "off" else ["automaa"]
+        enabled = [*native, *self.extras]
+        if target in TARGETS:
+            kind = TARGETS[target]
+            return [kind] if kind in enabled else []
+        if target == "官方":
+            return [k for k in self.extras if k != "mxu"]
+        if query != "状态":
+            return native
+        return [k for k in enabled if target != "方舟" or k != "mxu"]
 
     async def answer(self, who: Caller, message: str) -> str | None:
         if not self._allowed(who):
@@ -199,10 +311,35 @@ class Queries:
         group = who.kind == "group"
         match = QUERY.fullmatch(message)
         if not match:
-            return "群聊仅支持只读查询 MAA 状态。" if group else HELP
-        query = match.group(1)
+            return (
+                "群聊仅支持只读查询 MAA 状态。"
+                if group
+                else HELP + (EXTRA_HELP if self.extras else "")
+            )
+        target, query = (match.group(1) or "").lower(), match.group(2)
         if group and query != "状态":
             return "请在授权私聊中查询。"
+        targets = self._targets(target, query)
+        if not targets:
+            return "该来源未启用。"
+        try:
+            replies = await asyncio.gather(
+                *(
+                    self._native(who, query, group)
+                    if k == "automaa"
+                    else self._extra(k, query, group)
+                    for k in targets
+                )
+            )
+        except asyncio.CancelledError:
+            if self.closed:
+                return None
+            raise
+        if not self._allowed(who) or None in replies:
+            return None
+        return "\n".join(replies)
+
+    async def _native(self, who: Caller, query: str, group: bool) -> str | None:
         if self.source == "https":
             # Concurrent callers share the read, never the rendered reply or permissions.
             if self.pending is None:

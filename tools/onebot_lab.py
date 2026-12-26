@@ -89,12 +89,15 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.3.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.4.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
     assert cfg["users"] == [] and cfg["groups"] == [] and cfg["bot_id"] == ""
     assert cfg["source"] == "demo" and cfg["max_age"] == 300
+    assert (
+        cfg["extra_sources"] == [] and cfg["mxu_port"] == 0 and "off" in schema["source"]["options"]
+    )
     assert "https" in schema["source"]["options"]
     assert cfg["notify_mode"] == "off" and cfg["notify_host"] == "127.0.0.1"
     handlers = star_handlers_registry.get_handlers_by_module_name(module.__name__)
@@ -301,6 +304,42 @@ async def run(directory, chat, pipe=False, notify=False):
         )
     await plugin.terminate()
     session.unlink()
+    sys.path.insert(0, str(ROOT / "lab/automaa_lab"))
+    from scenes import client_samples
+
+    api = importlib.import_module(f"data.plugins.{PACKAGE}.automaa_status.ecosystem")
+    sources = status.parent / "sources"
+    sources.mkdir()
+    cfg.update({"source": "file", "extra_sources": list(api.SOURCES)})
+    plugin = module.AutoMAA(None, cfg)
+    await plugin.initialize()
+    for scene, expected in (("运行中", "第 2/3 项"), ("作战失败", "失败 1"), ("已完成", "完成 3")):
+        for kind, obs in client_samples(scene, datetime.now(timezone.utc), api).items():
+            (sources / f"{kind}.json").write_bytes(obs.encode())
+        text = await check(payload("MAA 终末地 状态"), expected)
+        assert "方案" not in text and "private" not in text
+        text = await check(payload("MAA 状态"), "40%")
+        assert all(label in text for label in ("MXU", "MAA CLI", "MaaCore", "Windows"))
+        if scene == "运行中":
+            print("\n五个模拟来源 · MAA 状态\n" + text)
+            assert "第 2/3 项" not in await check(payload("MAA 状态", group=10002), "MXU")
+            await check(payload("MAA 终末地 状态", member=10003))
+            await check(payload("MAA 终末地 理智"), "不提供")
+            await check(payload("MAA 方舟 理智"), "130/135")
+            await check(payload("MAA 官方 状态"), "MAA CLI")
+            await check(payload("MAA Windows 状态"), "轮询")
+        if scene == "作战失败":
+            await check(payload("MAA CLI 上次"), "失败")
+            await check(payload("MAA Core 上次"), "失败")
+    await plugin.terminate()
+    cfg.update({"source": "off"})
+    plugin = module.AutoMAA(None, cfg)
+    (sources / "maa-cli.json").write_bytes(b"broken")
+    subset = await check(payload("MAA 状态"), "不可用")
+    assert "MXU" in subset and "40%" not in subset and "模拟" not in subset
+    await check(payload("MAA 理智"), "未启用")
+    await plugin.terminate()
+    cfg.update({"extra_sources": []})
     assert not ATTEMPTS, ATTEMPTS
     await use_notifications()
     print(f"\n通过 {count} 条合成 OneBot 事件。消息处理期间无联网或外部进程调用。")

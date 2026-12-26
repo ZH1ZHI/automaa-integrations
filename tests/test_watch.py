@@ -61,6 +61,59 @@ class WatchTests(unittest.TestCase):
         self.assertNotIn("never-echo", result.stderr + result.stdout)
         return result
 
+    def test_callbacks_to_snapshots_to_alerts_preserve_privacy(self):
+        d = self.home / "sources"
+        collect = ("collect", "maa-core", "--directory", d)
+        path = d / "maa-core.json"
+        watch = ("watch", "--observation", path, "--once", "--state-dir", self.home / "state")
+        self.invoke(*collect, stdin='{"msg": 10001,"details":{"account":"never-echo"}}\n')
+        self.assertEqual(json.loads(path.read_bytes())["state"], "running")
+        self.assertNotIn("never-echo", path.read_text())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(self.invoke(*watch).stdout)
+        self.invoke(*collect, stdin='{"msg": 10000}\n{"msg":3}\n')
+        failure = json.loads(self.invoke(*watch).stdout)
+        self.assertEqual(failure["type"], "integration.failed")
+        self.assertEqual(failure["data"], {"source": "maa-core"})
+        self.assertFalse(self.invoke(*watch).stdout)
+        self.invoke(*collect, stdin='{"msg":10001}\n')
+        self.assertFalse(self.invoke(*watch).stdout)
+        self.invoke(*collect, stdin='{"msg":10001}\n{"msg":10002}\n{"msg":3}\n')
+        self.assertEqual(json.loads(self.invoke(*watch).stdout)["type"], "integration.recovered")
+        self.invoke(*watch, "--sanity-lead-minutes", "5", code=2)
+        self.invoke("watch", "--observation", self.home / "other.json", "--once", code=2)
+        self.invoke(
+            "watch",
+            "--observation",
+            d / "mxu.json",
+            "--once",
+            "--state-dir",
+            self.home / "state",
+            code=2,
+        )
+
+    def test_cli_collector_ignores_non_events_and_untrusted_input(self):
+        d = self.home / "sources"
+        collect = ("collect", "maa-cli", "--directory", d)
+        path = d / "maa-cli.json"
+        self.invoke(*collect, stdin="[Synthetic] Unstarted\nnever-echo\n", code=1)
+        self.assertFalse(path.exists())
+        self.invoke(*collect, stdin="Fight Start\nFight Completed\nAllTasksCompleted\n")
+        value = json.loads(path.read_bytes())
+        self.assertEqual((value["kind"], value["outcome"]), ("maa-cli", "completed"))
+        before = path.read_bytes()
+        self.invoke(*collect, stdin="X" * 65537 + "Fight Error\n", code=1)
+        self.assertEqual(path.read_bytes(), before)
+        self.invoke(
+            "collect", "maa-core", "--directory", d, stdin='{"msg":true}\n{"msg":5}\n', code=1
+        )
+        self.invoke("collect", "mxu", "--port", "0", "--once", "--directory", d, code=2)
+        self.invoke("collect", "mxu", "--events", "--once", "--directory", d, code=2)
+        self.invoke("collect", "maa-wpf", "--directory", d, code=2)
+        link = self.home / "link"
+        link.symlink_to(d)
+        self.invoke("collect", "maa-core", "--directory", link, stdin='{"msg":10001}\n', code=2)
+
     def test_standalone_demo_and_json_have_no_network_or_side_effects(self):
         with ZipFile(self.app) as archive:
             self.assertEqual(
@@ -69,6 +122,10 @@ class WatchTests(unittest.TestCase):
                     "__main__.py",
                     "automaa_status/__init__.py",
                     "automaa_status/remote.py",
+                    "automaa_status/ecosystem.py",
+                    "automaa_status/mxu.py",
+                    "automaa_watch/collect.py",
+                    "automaa_watch/wpf.py",
                     "automaa_watch/__init__.py",
                     "automaa_watch/events.py",
                     "automaa_watch/outbox.py",

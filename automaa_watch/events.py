@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from automaa_status import Plan, Run, Snapshot
+from automaa_status.ecosystem import SOURCES, Observation
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,9 @@ class State:
     stale_id: str | None = None
     stale_count: int = 0
     plans: dict[str, PlanState] = field(default_factory=dict)
+    task_problem: bool = False
+    last_notice: float | None = None
+    monitoring_since: float | None = None
 
 
 def _problem(run: Run) -> str | None:
@@ -89,6 +93,59 @@ class Monitor:
     def __init__(self, policy: Policy = DEFAULT_POLICY, state: State | None = None):
         self.policy = policy
         self.state = state or State()
+
+    def integration(self, kind: str, obs: Observation | None, now: datetime) -> list[Event]:
+        """No plan data, commands or inferred game outcomes. First reading is a baseline."""
+        if kind not in SOURCES or (obs is not None and obs.kind != kind):
+            raise ValueError("inconsistent source")
+        state = self.state
+        data = {"source": kind}
+        previous = (
+            datetime.fromtimestamp(state.last_generated, timezone.utc)
+            if state.last_generated is not None
+            else None
+        )
+        if obs is None or obs.problem(now, self.policy.max_age_seconds, previous):
+            if state.monitoring_since is None:
+                state.monitoring_since = now.timestamp()
+            if self._failure("invalid" if obs is None else "stale"):
+                return [Event("integration.unavailable", data)]
+            return []
+        events = []
+        if state.incident:
+            events.append(Event("integration.restored", data))
+        state.incident = None
+        state.failures = 0
+        if obs.outcome in ("failed", "interrupted"):
+            new_after_start = (
+                state.monitoring_since is not None
+                and obs.generated.timestamp() > state.monitoring_since
+            )
+            if (previous or new_after_start) and not state.task_problem:
+                events.append(Event("integration.failed", data))
+            state.task_problem = True
+        elif obs.outcome == "completed":
+            if state.task_problem:
+                events.append(Event("integration.recovered", data))
+            state.task_problem = False
+        if obs.notice_at:
+            stamp = obs.notice_at.timestamp()
+            if (
+                (
+                    (previous is not None and obs.notice_at >= previous)
+                    or (
+                        previous is None
+                        and state.monitoring_since is not None
+                        and stamp > state.monitoring_since
+                    )
+                )
+                and (state.last_notice is None or stamp > state.last_notice)
+                and (now - obs.notice_at).total_seconds() <= self.policy.max_age_seconds
+            ):
+                events.append(Event("integration.notice", data))
+            state.last_notice = max(stamp, state.last_notice or stamp)
+        state.last_generated = obs.generated.timestamp()
+        return events
 
     def observe(
         self, snapshot: Snapshot | None, now: datetime, *, error: str = "unavailable"

@@ -1,0 +1,168 @@
+"""Export a standalone local preview from real HA entities and packaged query handlers."""
+
+import asyncio
+import json
+import logging
+import os
+import shutil
+import sys
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from homeassistant import bootstrap, config_entries, core, loader
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+
+LAB = Path(__file__).resolve().parent
+ROOT = LAB.parent
+DIST = ROOT / "dist"
+sys.path.insert(0, str(LAB))
+from prepare import setup_sources  # noqa: E402
+
+QUERIES = (
+    "MAA 状态",
+    "MAA 方舟 状态",
+    "MAA 终末地 状态",
+    "MAA 官方 状态",
+    "MAA 理智",
+    "MAA 上次",
+    "MAA 计划",
+    "MAA CLI 上次",
+    "MAA Core 状态",
+    "MAA Windows 状态",
+)
+SAFE_ATTRS = ("automaa_source", "account_number", "maximum", "observed_at", "readings", "accounts")
+
+
+def offline(event, args):
+    # Python's platform.processor() falls back to an empty string on systems
+    # where this optional probe is unavailable. Do not execute it in the lab.
+    if event == "subprocess.Popen" and args[1] == ["uname", "-p"]:
+        raise PermissionError("CPU probe disabled")
+    if event in (
+        "socket.connect",
+        "socket.getaddrinfo",
+        "socket.bind",
+        "socket.sendto",
+        "os.system",
+        "subprocess.Popen",
+    ):
+        raise AssertionError("External operation in preview")
+
+
+def capture(hass):
+    registry = er.async_get(hass)
+    registered = dr.async_get(hass)
+    devices = {}
+    groups = {}
+    entities = {}
+    states = {}
+    for entry in hass.config_entries.async_entries("automaa"):
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+            current = hass.states.get(item.entity_id)
+            # Keep only the fields which the read-only card actually needs.
+            key = f"{item.domain}.sample_{len(entities)}"
+            device = groups.setdefault(item.device_id, f"sample-{len(groups)}")
+            devices[device] = {"model_id": registered.async_get(item.device_id).model_id}
+            entities[key] = {
+                "device_id": device,
+                "translation_key": item.translation_key,
+                "platform": "automaa",
+            }
+            states[key] = {
+                "state": current.state,
+                "attributes": {
+                    k: current.attributes[k] for k in SAFE_ATTRS if k in current.attributes
+                },
+            }
+    return {"entities": entities, "states": states, "devices": devices}
+
+
+async def preview(root):
+    from custom_components.automaa_lab.scenes import SCENES, write_scene
+
+    from astrbot_plugin_automaa.queries import Caller, Queries
+    from custom_components.automaa.automaa_status.ecosystem import SOURCES, read_observation
+
+    hass = core.HomeAssistant(str(root))
+    hass.config.skip_pip = True
+    loader.async_setup(hass)
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    query = Queries(
+        {"bot_id": "10000", "users": ["10001"], "source": "file", "extra_sources": list(SOURCES)},
+        root / "automaa/status.json",
+    )
+    caller = Caller("aiocqhttp", "10000", "10001", "private")
+    frames = {}
+    try:
+        await loader.async_get_custom_components(hass)
+        assert await bootstrap.async_load_base_functionality(hass)
+        await hass.async_add_executor_job(write_scene, root, SCENES[0])
+        assert await setup_sources(hass) == 55
+        for name in [*SCENES, "数据过期"]:
+            expired = name == "数据过期"
+            await hass.async_add_executor_job(write_scene, root, SCENES[0] if expired else name)
+            if expired:
+                path = root / "automaa/sources/mxu.json"
+                obs = await hass.async_add_executor_job(read_observation, path, "mxu")
+                old = replace(obs, generated=obs.generated - timedelta(minutes=15))
+                await hass.async_add_executor_job(path.write_bytes, old.encode())
+            for entry in hass.config_entries.async_entries("automaa"):
+                await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            frames[name] = capture(hass)
+            frames[name]["answers"] = {
+                command: await query.answer(caller, command) for command in QUERIES
+            }
+    finally:
+        await query.close()
+        await hass.async_stop(force=True)
+    return frames
+
+
+def build(root):
+    with ZipFile(DIST / "astrbot_plugin_automaa.zip") as bundle:
+        bundle.extractall(root)
+    if "--archive" in sys.argv:
+        with ZipFile(DIST / "automaa-homeassistant.zip") as bundle:
+            bundle.extractall(root)
+    else:
+        shutil.copytree(
+            ROOT / "custom_components/automaa",
+            root / "custom_components/automaa",
+            ignore=shutil.ignore_patterns("*.egg-info", "__pycache__"),
+        )
+    shutil.copytree(LAB / "automaa_lab", root / "custom_components/automaa_lab")
+    (root / "automaa").mkdir()
+    sys.path.insert(0, str(root))
+    sys.addaudithook(offline)
+    data = asyncio.run(preview(root))
+    script = root / "custom_components/automaa/www"
+    model = (
+        (script / "model.js").read_text(encoding="utf-8").replace("export function ", "function ")
+    )
+    card = (
+        (script / "automaa-card.js")
+        .read_text(encoding="utf-8")
+        .replace('import { discover, headline } from "./model.js";', "")
+    )
+    frames = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+    html = (LAB / "export.html").read_text(encoding="utf-8")
+    html = html.replace("/*BUNDLE*/", model + "\n" + card).replace("/*SCENES*/", frames)
+    output = DIST / "maa-ecosystem-demo.html"
+    output.write_text(html, encoding="utf-8")
+    print(output)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Please enable assertions")
+    os.umask(0o077)
+    with TemporaryDirectory(prefix="automaa-preview-") as tmp:
+        os.environ.clear()
+        os.environ.update(HOME=tmp, TMPDIR=tmp, LANG="en_US.UTF-8", PATH=os.defpath)
+        logging.getLogger("custom_components.automaa.coordinator").setLevel(logging.CRITICAL)
+        build(Path(tmp))

@@ -4,10 +4,10 @@ from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .coordinator import DOMAIN, AutoMAACoordinator
+from .coordinator import DOMAIN, AutoMAACoordinator, ObservationCoordinator
 
 
-class AutoMAAEntity(CoordinatorEntity[AutoMAACoordinator]):
+class AutoMAAEntity(CoordinatorEntity[AutoMAACoordinator | ObservationCoordinator]):
     _attr_has_entity_name = True
 
     def __init__(self, coordinator, plan_id, key):
@@ -22,6 +22,11 @@ class AutoMAAEntity(CoordinatorEntity[AutoMAACoordinator]):
             identifiers={(DOMAIN, scope)},
             name=f"{title} · {plan_id[:8]}" if plan_id else title,
             entry_type=DeviceEntryType.SERVICE,
+            **(
+                {"model": title, "model_id": coordinator.mode}
+                if isinstance(coordinator, ObservationCoordinator)
+                else {}
+            ),
         )
 
     @property
@@ -32,6 +37,8 @@ class AutoMAAEntity(CoordinatorEntity[AutoMAACoordinator]):
 
     @property
     def plan(self):
+        if self.plan_id is None:
+            return None
         return self.coordinator.data.plans.get(self.plan_id)
 
 

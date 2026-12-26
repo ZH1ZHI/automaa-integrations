@@ -3,6 +3,20 @@
 from datetime import datetime
 from math import ceil
 
+SOURCE_NAMES = {
+    "mxu": "终末地 · MXU",
+    "maa-cli": "MAA CLI",
+    "maa-core": "MaaCore",
+    "maa-wpf": "MAA Windows",
+}
+INTEGRATION_MESSAGES = {
+    "integration.failed": "观察到任务失败或中断",
+    "integration.recovered": "已观察到新的完成结果",
+    "integration.unavailable": "暂时没有有效的新状态",
+    "integration.restored": "已重新收到有效状态",
+    "integration.notice": "收到一条客户端通知",
+}
+
 LABELS = {
     "plan.review_required": "请在 Mac 上核对作战结果",
     "plan.review_cleared": "核对提醒已解除",
@@ -21,6 +35,8 @@ LABELS = {
 def summary(message: dict) -> str:
     kind = message["type"]
     data = message["data"]
+    if kind in INTEGRATION_MESSAGES:
+        return f"{SOURCE_NAMES[data['source']]} · {INTEGRATION_MESSAGES[kind]}"
     if kind == "plan.review_required" and data.get("unconfirmed_steps"):
         return f"有 {data['unconfirmed_steps']} 步结果未确认，请在 Mac 上核对"
     if kind == "run.failed" and data.get("failed_steps"):

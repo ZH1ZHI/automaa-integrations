@@ -47,11 +47,22 @@ watch-demo: watch
 test-webhook: watch
 	$(PYTHON) -I -B tests/webhook_loopback.py -v
 
+.PHONY: test-ecosystem
+test-ecosystem: astrbot watch
+	$(PYTHON) -I -B tests/ecosystem_loopback.py -v
+
+.PHONY: ecosystem-demo
+ecosystem-demo: astrbot
+	$(PYTHON) -I -B lab/export.py
+	$(PYTHON) -I -B tests/preview_offline.py
+
 dist: lint test astrbot watch
 	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
 	$(PYTHON) -I -S -B tests/wheel_offline.py
 	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
 	$(PYTHON) -I tests/ha_offline.py --archive -v
+	$(PYTHON) -I -B lab/export.py --archive
+	$(PYTHON) -I -B tests/preview_offline.py
 
 preview:
 	$(PYTHON) -I lab/manage.py start

@@ -20,9 +20,21 @@
   "source": {
     "type": "string",
     "description": "状态来源",
-    "options": ["demo", "file", "https"],
-    "hint": "demo 使用虚构快照。file 读取插件数据目录的 status.json。https 需在 AstrBot 主机运行 pairing.py 完成只读配对，无需开启 Watch 提醒。",
+    "options": ["demo", "file", "https", "off"],
+    "hint": "demo 仅使用虚构快照。file 读取插件数据目录的 status.json。https 需在 AstrBot 主机运行 pairing.py 完成只读配对。off 仅查询下方额外来源。",
     "default": "demo"
+  },
+  "extra_sources": {
+    "type": "list",
+    "description": "额外只读来源",
+    "hint": "每项填 mxu、maa-cli、maa-core 或 maa-wpf。默认读取插件数据目录下的 sources/<来源>.json。demo 模式忽略此项。",
+    "default": []
+  },
+  "mxu_port": {
+    "type": "int",
+    "description": "本机 MXU 只读端口",
+    "hint": "0 读取 mxu.json。启用 mxu 后，可填 MXU 实际监听端口，例如 12701。仅访问 127.0.0.1。",
+    "default": 0
   },
   "max_age": {
     "type": "int",

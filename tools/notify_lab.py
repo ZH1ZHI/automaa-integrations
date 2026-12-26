@@ -70,6 +70,44 @@ async def request(app, body, headers):
     return (await app._handle(req)).status
 
 
+async def verify_integrations(plugin, inbox, home):
+    """Replay each actual collector output through a persisted outbox and a signed event."""
+    from automaa_status import ecosystem
+    from scenes import client_samples
+
+    from automaa_watch.messages import SOURCE_NAMES
+
+    before = len(inbox.actions)
+    for kind in ecosystem.SOURCES:
+        for scene in ("运行中", "作战失败", "已完成"):
+            when = datetime.now(timezone.utc)
+            if kind == "maa-wpf" and scene == "已完成":
+                continue
+            value = client_samples(scene, when, ecosystem)[kind]
+            path = home / "sources" / f"{kind}.json"
+            path.write_bytes(value.encode())
+            with checkpoint(home / ("outbox-" + kind), kind, "inbox") as queue:
+                value = ecosystem.read_observation(path, kind)
+                queue.capture(value, when, kind=kind)
+                queue.capture(value, when, kind=kind)
+                if scene == "运行中":
+                    assert not queue.pending
+                    continue
+                assert len(queue.pending) == 1
+                event = queue.pending[0]
+                assert event["data"] == {"source": kind}
+                raw, headers = sign(event)
+                assert await request(plugin.receiver.app, raw, headers) == 202
+                assert await request(plugin.receiver.app, raw, headers) == 204
+                text = await inbox.check(SOURCE_NAMES[kind])
+                word = "通知" if kind == "maa-wpf" else "失败" if scene == "作战失败" else "完成"
+                assert word in text and "private-" not in text
+                async with plugin.receiver.queue.lock:
+                    assert not ResultStore._futures
+                queue.flush(when, lambda item: 204)
+    assert len(inbox.actions) - before == 7
+
+
 async def preview(
     module,
     cfg,
@@ -225,6 +263,9 @@ async def preview(
                 await check(payload("MAA 订阅状态"), "待送达 0")
                 assert len(inbox.actions) == 4 and not decoy.actions
                 assert not ResultStore._futures
+                await verify_integrations(plugin, inbox, home)
+                await check(payload("MAA 订阅状态"), "待送达 0")
+                assert not decoy.actions
                 await plugin.terminate()
                 key.write_text("too-short")
                 plugin = module.AutoMAA(context, cfg)

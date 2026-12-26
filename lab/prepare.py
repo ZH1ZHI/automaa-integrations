@@ -25,6 +25,37 @@ PORT = 18123
 MARKER = CONFIG / ".automaa-preview"
 
 
+async def setup_sources(hass):
+    """Only configure local fixtures. Never reuse credentials or a live MXU port."""
+    manager = hass.config_entries
+    modes = ("file", "mxu", "maa-cli", "maa-core", "maa-wpf")
+    entries = manager.async_entries("automaa")
+    if any(e.data.get("mode") not in modes or e.data.get("port", 0) != 0 for e in entries):
+        raise RuntimeError("Expected only file-based demo entries")
+    total = 0
+    for mode in modes:
+        entry = next((e for e in entries if e.data["mode"] == mode), None)
+        if entry is None:
+            flow = await manager.flow.async_init("automaa", context={"source": "user"})
+            result = await manager.flow.async_configure(
+                flow["flow_id"], {"next_step_id": "file" if mode == "file" else "ecosystem"}
+            )
+            if mode != "file":
+                result = await manager.flow.async_configure(
+                    result["flow_id"], {"kind": mode, "port": 0}
+                )
+            if "result" not in result:
+                raise RuntimeError("Demo entry creation failed for " + mode)
+            entry = result["result"]
+        elif entry.state != config_entries.ConfigEntryState.LOADED:
+            await manager.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        if entry.state != config_entries.ConfigEntryState.LOADED:
+            raise RuntimeError("Demo entry unavailable for " + mode)
+        total += len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id))
+    return total
+
+
 async def prepare():
     if CONFIG.is_symlink() or CONFIG.parent.is_symlink():
         raise SystemExit("Refusing a redirected directory")
@@ -114,19 +145,11 @@ async def prepare():
     (CONFIG / "configuration.yaml").write_text(
         yaml.safe_dump(conf, allow_unicode=True, sort_keys=False)
     )
-    manager = hass.config_entries
-    if not manager.async_entries("automaa"):
-        step = await manager.flow.async_init("automaa", context={"source": "user"})
-        await manager.flow.async_configure(step["flow_id"], {"next_step_id": "file"})
-    else:
-        await manager.async_setup(manager.async_entries("automaa")[0].entry_id)
-    await hass.async_block_till_done()
-    entry = manager.async_entries("automaa")[0]
-    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(entities) == 28
+    count = await setup_sources(hass)
+    assert count == 55
     card = {
         "type": "custom:automaa-preview",
-        "source": "file",
+        "source": "auto",
         "selector": "input_select.automaa_scene",
     }
     dashboard = {
@@ -142,7 +165,7 @@ async def prepare():
         yaml.safe_dump(dashboard, allow_unicode=True, sort_keys=False)
     )
     shutil.copy2(LAB / "automaa-preview.js", CONFIG / "www" / "automaa-preview.js")
-    print(f"Registered {len(entities)} entities in {CONFIG}")
+    print(f"Registered {count} entities in {CONFIG}")
     await hass.async_stop(force=True)
 
 

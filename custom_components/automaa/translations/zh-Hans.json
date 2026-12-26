@@ -4,11 +4,12 @@
     "step": {
       "user": {
         "title": "选择状态快照来源",
-        "description": "只读接入。可选用固定的模拟数据、每分钟读取一次本地快照，或配对一台开启 HTTPS 远程访问的 Mac。",
+        "description": "只读接入 AutoMAA、终末地 MXU、MAA CLI、MaaCore 或 Windows 客户端。",
         "menu_options": {
           "demo": "使用内置演示",
           "file": "读取本地 JSON 文件",
-          "remote": "配对远程 Mac（HTTPS，实验性）"
+          "remote": "配对远程 Mac（HTTPS，实验性）",
+          "ecosystem": "接入终末地或其他 MAA 客户端"
         }
       },
       "remote": {
@@ -24,6 +25,14 @@
         "description": "请在 {origin} 对应的 Mac 上生成新的只读配对码。原有实体将保留。",
         "data": {
           "code": "12 位一次性配对码"
+        }
+      },
+      "ecosystem": {
+        "title": "接入只读状态",
+        "description": "端口填 0 时，每 30 秒读取 HA 配置目录下 automaa/sources/ 中对应的 mxu.json、maa-cli.json、maa-core.json 或 maa-wpf.json。仅在 MXU 与 HA 共享本机网络时，才填写 MXU 实际端口，如 12701。超过 5 分钟没有新数据会显示不可用。",
+        "data": {
+          "kind": "客户端",
+          "port": "本机 MXU 端口，0 表示读取文件"
         }
       }
     },
@@ -41,7 +50,9 @@
       "rate_limited": "已达到配对限制。请在 Mac 检查已配对设备后再试。",
       "control_granted": "此配对码带有控制权限，无法保存。请在 Mac 上检查并撤销该设备，再生成只读配对码。",
       "cannot_connect": "暂时无法读取 AutoMAA。请确认 HA 能访问远程地址，必要时重新生成配对码。",
-      "invalid_response": "响应不符合 AutoMAA v1 的只读配对约定。请检查版本及代理设置。"
+      "invalid_response": "响应不符合 AutoMAA v1 的只读配对约定。请检查版本及代理设置。",
+      "invalid_port": "仅 MXU 支持本机端口 1 至 65535。读取文件请填 0。",
+      "invalid_observation": "未能读取有效状态。请检查端口，或确认快照来源正确、生成时间在 5 分钟内。"
     }
   },
   "entity": {
@@ -100,6 +111,49 @@
       },
       "schedule": {
         "name": "方案下次定时"
+      },
+      "integration_state": {
+        "name": "客户端状态",
+        "state": {
+          "idle": "空闲",
+          "running": "运行中",
+          "undetermined": "运行状态未知",
+          "no_instance": "无实例",
+          "polling": "收到轮询"
+        }
+      },
+      "integration_result": {
+        "name": "观测结果",
+        "state": {
+          "completed": "已完成",
+          "failed": "失败",
+          "stopped": "已停止",
+          "interrupted": "已中断",
+          "acknowledged": "命令回执成功",
+          "rejected": "命令回执失败",
+          "notice": "收到通知"
+        }
+      },
+      "notice_at": {
+        "name": "最近客户端通知"
+      },
+      "instances": {
+        "name": "实例总数"
+      },
+      "connected": {
+        "name": "已连接实例"
+      },
+      "running": {
+        "name": "运行中实例"
+      },
+      "total": {
+        "name": "参与任务数"
+      },
+      "completed": {
+        "name": "已完成任务数"
+      },
+      "position": {
+        "name": "当前任务序号"
       }
     },
     "binary_sensor": {
@@ -111,6 +165,9 @@
       },
       "needs_review": {
         "name": "方案需要人工核对"
+      },
+      "task_issue": {
+        "name": "任务失败或中断"
       }
     }
   }

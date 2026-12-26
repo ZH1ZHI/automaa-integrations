@@ -4,11 +4,12 @@
     "step": {
       "user": {
         "title": "Choose a snapshot source",
-        "description": "Read-only. Use sample data, read a local snapshot every minute, or pair a Mac with HTTPS remote access.",
+        "description": "View AutoMAA, MaaEnd via MXU, MAA CLI, MaaCore or Windows MAA in read-only mode.",
         "menu_options": {
           "demo": "Try the built-in demo",
           "file": "Read a local JSON file",
-          "remote": "Pair a remote Mac (HTTPS, experimental)"
+          "remote": "Pair a remote Mac (HTTPS, experimental)",
+          "ecosystem": "Connect MaaEnd or another MAA client"
         }
       },
       "remote": {
@@ -24,6 +25,14 @@
         "description": "Generate a new read-only code on the Mac for {origin}. Existing entities will be retained.",
         "data": {
           "code": "12-digit one-time pairing code"
+        }
+      },
+      "ecosystem": {
+        "title": "Read client status",
+        "description": "Use port 0 for mxu.json, maa-cli.json, maa-core.json or maa-wpf.json under automaa/sources/ in the HA configuration folder. For MXU on the same loopback network as HA, enter its listening port, e.g. 12701. Polls every 30 seconds. Data expires after 5 minutes.",
+        "data": {
+          "kind": "Client",
+          "port": "Local MXU port (0 for file)"
         }
       }
     },
@@ -41,7 +50,9 @@
       "rate_limited": "Pairing limit reached. Check paired devices on the Mac before trying again.",
       "control_granted": "This code grants control. Check and revoke the pairing on the Mac, then generate a read-only code.",
       "cannot_connect": "Cannot read AutoMAA. Check connectivity from HA and generate a fresh code if needed.",
-      "invalid_response": "Unexpected AutoMAA v1 pairing or status response. Check your version and proxy."
+      "invalid_response": "Unexpected AutoMAA v1 pairing or status response. Check your version and proxy.",
+      "invalid_port": "Only MXU supports a local port from 1 to 65535. Enter 0 for file mode.",
+      "invalid_observation": "No recent valid observation. Check the local port, source file and timestamp."
     }
   },
   "entity": {
@@ -100,6 +111,49 @@
       },
       "schedule": {
         "name": "Scheduled run"
+      },
+      "integration_state": {
+        "name": "Client status",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "undetermined": "Execution state unknown",
+          "no_instance": "No instances",
+          "polling": "Poll received"
+        }
+      },
+      "integration_result": {
+        "name": "Observed result",
+        "state": {
+          "completed": "Completed",
+          "failed": "Failed",
+          "stopped": "Stopped",
+          "interrupted": "Interrupted",
+          "acknowledged": "Command acknowledged",
+          "rejected": "Command rejected",
+          "notice": "Notification received"
+        }
+      },
+      "notice_at": {
+        "name": "Last client notification"
+      },
+      "instances": {
+        "name": "Instances"
+      },
+      "connected": {
+        "name": "Connected instances"
+      },
+      "running": {
+        "name": "Running instances"
+      },
+      "total": {
+        "name": "Participating tasks"
+      },
+      "completed": {
+        "name": "Completed tasks"
+      },
+      "position": {
+        "name": "Current task position"
       }
     },
     "binary_sensor": {
@@ -111,6 +165,9 @@
       },
       "needs_review": {
         "name": "Plan requires review"
+      },
+      "task_issue": {
+        "name": "Task failure or interruption"
       }
     }
   }

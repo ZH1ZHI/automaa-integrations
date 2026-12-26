@@ -5,6 +5,7 @@ const sources = [
   { value: "auto", label: "自动（优先远程状态）" },
   { value: "remote", label: "远程 HTTPS" },
   { value: "file", label: "本地快照" },
+  { value: "ecosystem", label: "MAA 客户端" },
   { value: "demo", label: "内置演示" }
 ];
 
@@ -18,7 +19,14 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3.3cqw,34px);letter-spacing:.3px;lin
 .green{background:#e1f6ef;color:#07795d}.gray{background:#f0f4f7;color:#536a80}.amber{background:#fff3dc;color:#9a5a06}.red{background:#ffebeb;color:#b52e37}.energy{display:block;width:100%;margin-top:20px;padding:0}.energy .spread{align-items:baseline}.energy b{font-size:30px;line-height:1.25;letter-spacing:-1px;color:#152a3f}.energy small{font-size:14px;color:#6b7b90;font-weight:500}.track{height:8px;background:#eaf0f4;border-radius:8px;overflow:hidden;margin:10px 0 8px}.track i{display:block;background:var(--fill);height:100%;border-radius:8px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0 16px}.metric{min-width:0;gap:10px}.metric ha-icon{color:var(--fill);--mdc-icon-size:21px}.metric div{display:grid}.metric strong{font-size:18px;font-weight:620}.metric span,.foot,.fine{color:var(--soft);font-size:12px}.metric:hover strong,.foot button:hover{color:var(--teal)}.foot{border-top:1px solid #edf1f5;padding-top:14px;gap:5px;flex-wrap:wrap}.foot button{font-size:13px}.foot b{font-weight:600;color:#263c53}.foot .warn{color:#a96810}.fine{margin-top:15px}.fine ha-icon{--mdc-icon-size:15px}.error{color:#aa3720;margin:12px 0}.hero button:hover{filter:brightness(1.2)}
 @container (max-width:790px){main{padding:17px}.plan{padding:15px}.stamp,.minor{font-size:12px}.hero{padding:22px 24px}.metrics{gap:6px}.metric{gap:6px}.foot button{font-size:12px}.ring{right:5%;height:128px;width:128px}.ring b{font-size:33px}}
 @container (max-width:650px){.plans{grid-template-columns:1fr;gap:12px}.stamp span,.section>.minor,.metric ha-icon{display:none}.hero{padding:20px}.ring{width:94px;height:94px;right:4%;top:47%}.ring b{font-size:26px}.ring b small{font-size:16px}.ring span{font-size:10px}.hero p{font-size:12px;max-width:65%}.hero h1{font-size:21px;max-width:67%}.hero .next{margin-top:22px;font-size:12px}.next strong{font-size:14px}.plan{padding:18px}.metric ha-icon{display:inline-flex}.section{margin-top:18px}.source{padding:3px 7px}.logo{width:30px;height:30px}.brand{font-size:20px}.fine{font-size:11px}main{padding:14px}.stamp{gap:4px}.hero .pill{font-size:11px}}
-@container (max-width:380px){.stamp ha-icon,.source ha-icon{display:none}.hero{padding:16px}.ring{width:78px;height:78px}.hero h1{font-size:18px}main{padding:10px}}
+.clients{background:white;border:1px solid var(--line);border-radius:18px;padding:0 18px}
+.client{display:grid;grid-template-columns:minmax(175px,1fr) minmax(0,1.35fr) auto;align-items:center;gap:14px;padding:17px 0}
+.client+.client{border-top:1px solid var(--line)}.client .icon{background:#e9f3fa;color:#28698a;flex:none}
+.client h3{font-size:15px}.client .minor{display:block;font-size:12px}.client-detail{font-size:13px;display:flex;gap:3px 14px;flex-wrap:wrap;color:#455b70}
+.client-detail button:hover,.client h3:hover{color:var(--teal)}.client-detail .warn{color:#b52e37}
+.clients-only .section{margin-top:0}
+@container (max-width:580px){.client{grid-template-columns:1fr auto;gap:10px;padding:13px 0}.client-detail{grid-area:2/1/3/3;gap:5px 12px;font-size:12px}.clients{padding:0 13px}}
+@container (max-width:380px){.stamp ha-icon,.source ha-icon{display:none}.hero{padding:16px}.ring{width:78px;height:78px}.hero h1{font-size:18px}main{padding:10px}.client .icon{display:none}}
 `;
 
 const icon = name => '<ha-icon icon="mdi:'+name+'"></ha-icon>';
@@ -43,6 +51,50 @@ const art = `<svg class="art" viewBox="0 0 800 235" preserveAspectRatio="xMidYMi
 <g fill="#86f5dd"><circle cx="382" cy="41" r="3"/><circle cx="382" cy="41" r="9" opacity=".18"/><circle cx="778" cy="37" r="2"/></g></svg>`;
 
 const outcomes = {completed:"已完成",partial:"部分完成",failed:"失败",stopped:"已停止",interrupted:"已中断"};
+const clientNames = {mxu:"终末地 · MXU","maa-cli":"MAA CLI","maa-core":"MaaCore","maa-wpf":"MAA Windows"};
+const clientStates = {idle:"空闲",running:"运行中",no_instance:"无实例",polling:"收到轮询",undetermined:"运行状态未知"};
+const clientResults = {...outcomes,acknowledged:"命令回执成功",rejected:"命令回执失败",notice:"收到通知"};
+
+function clientList(clients, states, time) {
+  if (!clients.length) return "";
+  const render = c => {
+    const value = id => states[id]?.state;
+    const current = value(c.integration_state);
+    const valid = c.kind && Object.hasOwn(clientStates,current);
+    const label = valid ? clientStates[current] : "不可用";
+    const result = value(c.integration_result);
+    const problem = valid && ["failed","interrupted","rejected"].includes(result);
+    const color = problem ? "red" : valid && current==="running" ? "green" : "gray";
+    const detail = [];
+    const metric = (id, text, warn=false) => {
+      if (id && valid) detail.push(`<button class="${warn?"warn":""}" data-entity="${esc(id)}">${esc(text)}</button>`);
+    };
+    const count = id => num(value(id)) ?? "—";
+    if (c.kind==="mxu") {
+      metric(c.connected, `连接 ${count(c.connected)}/${count(c.instances)}`);
+      if (num(value(c.position))) metric(c.position, `第 ${count(c.position)}/${count(c.total)} 项`);
+      else if (num(value(c.running))) metric(c.running, `运行 ${count(c.running)} 个实例`);
+    }
+    metric(c.completed, "完成 "+count(c.completed));
+    metric(c.failed, "失败 "+count(c.failed),num(value(c.failed))>0);
+    if (Object.hasOwn(clientResults,result)) metric(c.integration_result,clientResults[result],problem);
+    if (c.kind==="maa-wpf") {
+      if (time(value(c.notice_at))!=="—") metric(c.notice_at,"最近通知 "+time(value(c.notice_at)));
+      if (!detail.length) metric(c.integration_state,"尚无任务结果");
+    }
+    const symbol = c.kind==="mxu" ? "layers-outline" : c.kind==="maa-wpf" ? "monitor" : "console";
+    return `<div class="client">
+      <button class="row" data-entity="${esc(c.integration_state)}">
+        <span class="icon">${icon(symbol)}</span><div><h3>${clientNames[c.kind] || "MAA 客户端"}</h3>
+        <span class="minor">${valid?"更新 "+time(value(c.generated),true):"等待新数据"}</span></div>
+      </button>
+      <div class="client-detail">${detail.join("")}</div>
+      <button class="pill ${color}" data-entity="${esc(c.integration_state)}"><i class="dot"></i>${label}</button>
+    </div>`;
+  };
+  return `<div class="section spread"><div class="row"><h2>MAA 客户端</h2><div class="count">${clients.length}</div></div><span class="minor">只读状态</span></div>
+    <div class="clients">${clients.map(render).join("")}</div>`;
+}
 class AutoMAACard extends HTMLElement {
   constructor(){
     super();
@@ -73,7 +125,7 @@ class AutoMAACard extends HTMLElement {
 
   setConfig(config) {
     if (config.source !== undefined && !sources.some(s => s.value === config.source)) {
-      throw new Error("请选择 auto、remote、file 或 demo 作为数据来源。");
+      throw new Error("请选择 auto、remote、file、ecosystem 或 demo 作为数据来源。");
     }
     this.config = config;
     this.old = null;
@@ -81,7 +133,7 @@ class AutoMAACard extends HTMLElement {
   }
 
   set hass(value) {
-    const changed = this.ha?.entities !== value.entities ||
+    const changed = this.ha?.entities !== value.entities || this.ha?.devices !== value.devices ||
       this.ha?.config?.time_zone !== value.config?.time_zone;
     this.ha = value;
     if (!this.config) return;
@@ -95,7 +147,7 @@ class AutoMAACard extends HTMLElement {
 
   draw() {
     const states = this.old = this.ha.states;
-    const data = discover(this.ha.entities, states, this.config.source);
+    const data = discover(this.ha.entities, states, this.config.source, this.ha.devices);
     if (!data) {
       this.main.innerHTML = '<h2>AutoMAA</h2><p role="status">暂未收到所选来源的状态。请检查 AutoMAA 集成及卡片的数据来源。</p>';
       return;
@@ -103,6 +155,14 @@ class AutoMAACard extends HTMLElement {
     const { hub, plans, source } = data;
     const zone = this.ha.config?.time_zone || "UTC";
     const time = (value, seconds = false) => formatTime(value, seconds, zone);
+    const extra = clientList(data.clients, states, time);
+    if (!hub) {
+      const notice = data.primaryUnavailable ? '<p class="error" role="status">AutoMAA 状态暂不可用，其他客户端仍可单独查看。</p>' : "";
+      this.main.innerHTML = `${notice}<div class="clients-only">${extra}</div>
+        <div class="fine row">${icon("information-outline")}点击查看 HA 实体 · 时间按 ${esc(zone)} 显示</div>`;
+      this.disableMissing(states);
+      return;
+    }
     const state=id=>states[id]?.state;
     const attr=id=>states[id]?.attributes||{};
     const v=id=>num(state(id))??"—";
@@ -164,8 +224,13 @@ class AutoMAACard extends HTMLElement {
       </div>
       <div class="section spread"><div class="row"><h2>方案概览</h2><div class="count">${plans.length}</div></div><span class="minor">优先显示各方案中最早回满的账号</span></div>
       <div class="plans">${plans.length ? plans.map(plan).join("") : "暂无可用方案"}</div>
+      ${extra}
       <div class="fine row">${icon("information-outline")}点击指标查看 HA 实体 · 快照中的时间按 ${esc(zone)} 显示</div>`;
 
+    this.disableMissing(states);
+  }
+
+  disableMissing(states) {
     for (const button of this.main.querySelectorAll("button[data-entity]")) {
       button.disabled = !states[button.dataset.entity];
     }
@@ -177,6 +242,6 @@ if (!customElements.get("automaa-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "automaa-card", name: "AutoMAA", preview: true,
-    description: "自动发现方案，查看运行状态、预计理智、定时与待核对结果。"
+    description: "自动发现 AutoMAA 方案、终末地 MXU 和其他 MAA 客户端的只读状态。"
   });
 }

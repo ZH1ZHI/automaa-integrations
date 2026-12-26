@@ -60,6 +60,8 @@ class PackageTests(unittest.TestCase):
                 "demo.json",
                 "automaa_status/__init__.py",
                 "automaa_status/remote.py",
+                "automaa_status/ecosystem.py",
+                "automaa_status/mxu.py",
             }
             self.assertCountEqual(archive.namelist(), [f"{NAME}/{file}" for file in files])
             for file, source in (
@@ -69,7 +71,13 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(
                     archive.read(f"{NAME}/{file}"), (ROOT / source / file).read_bytes()
                 )
-            for path in ("automaa_status/__init__.py", "automaa_status/remote.py", "demo.json"):
+            for path in (
+                "automaa_status/__init__.py",
+                "automaa_status/remote.py",
+                "demo.json",
+                "automaa_status/ecosystem.py",
+                "automaa_status/mxu.py",
+            ):
                 self.assertEqual(archive.read(f"{NAME}/{path}"), (COMPONENT / path).read_bytes())
 
 
@@ -80,6 +88,83 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.bot = Queries(CONFIG, self.path)
         self.clock = self.enterContext(patch("astrbot_plugin_automaa.queries.datetime"))
         self.clock.now.return_value = NOW
+
+    async def test_aggregate_partial_failure_and_specific_queries(self):
+        from astrbot_plugin_automaa.automaa_status.ecosystem import Observation
+
+        cfg = dict(CONFIG, source="file", extra_sources=["mxu", "maa-core", "maa-cli", "maa-wpf"])
+        bot = Queries(cfg, self.path)
+        self.path.write_text(json.dumps(snapshot()))
+        directory = self.path.parent / "sources"
+        directory.mkdir()
+        mxu = Observation("mxu", NOW, "running", None, 1, 1, 1, 3, 1, 0, 2)
+        (directory / "mxu.json").write_bytes(mxu.encode())
+        (directory / "maa-cli.json").write_bytes(
+            Observation("maa-cli", NOW, "idle", "failed", completed=2, failed=1).encode()
+        )
+        (directory / "maa-wpf.json").write_bytes(Observation("maa-wpf", NOW, "polling").encode())
+        text = await bot.answer(PRIVATE, "MAA 状态")
+        for word in (
+            "40%",
+            "终末地",
+            "第 2/3",
+            "完成 1",
+            "CLI",
+            "失败",
+            "Core",
+            "不可用",
+            "Windows",
+            "轮询",
+        ):
+            self.assertIn(word, text)
+        self.assertNotIn("方案", await bot.answer(GROUP, "MAA 状态"))
+        self.assertNotIn("第 2/3", await bot.answer(GROUP, "MAA 终末地 状态"))
+        self.assertIn("130/135", await bot.answer(PRIVATE, "MAA 方舟 理智"))
+        self.assertIn("失败", await bot.answer(PRIVATE, "/maa cli 上次"))
+        self.assertIn("私聊", await bot.answer(GROUP, "MAA CLI 上次"))
+        self.assertIn("不提供", await bot.answer(PRIVATE, "MAA 终末地 理智"))
+        self.assertNotIn("40%", await bot.answer(PRIVATE, "MAA 终末地 状态"))
+        self.assertNotIn("终末地", await bot.answer(PRIVATE, "MAA 方舟 状态"))
+        self.assertNotIn("40%", await bot.answer(PRIVATE, "MAA 官方 状态"))
+        self.assertNotIn("CLI", await bot.answer(PRIVATE, "MAA AutoMAA 状态"))
+        self.assertNotIn("40%", await bot.answer(PRIVATE, "MAA ../../ 状态"))
+        with patch("astrbot_plugin_automaa.queries.read_observation") as reader:
+            self.assertIsNone(
+                await bot.answer(Caller("aiocqhttp", "10000", "11111", "private"), "MAA 状态")
+            )
+            reader.assert_not_called()
+        self.clock.now.return_value = NOW + timedelta(seconds=301)
+        text = await bot.answer(PRIVATE, "MAA 终末地 状态")
+        self.assertIn("过期", text)
+        self.assertNotIn("运行中", text)
+
+    async def test_opt_in_isolation_coalescing_and_revocation(self):
+        from astrbot_plugin_automaa.automaa_status.ecosystem import from_mxu
+
+        cfg = dict(CONFIG, source="demo", extra_sources=["mxu"], mxu_port=22222)
+        with patch(
+            "astrbot_plugin_automaa.queries.read_mxu", return_value=from_mxu({"instances": {}}, NOW)
+        ) as read:
+            demo = Queries(cfg, self.path)
+            self.assertIn("模拟", await demo.answer(PRIVATE, "MAA 状态"))
+            self.assertNotIn("模拟", await demo.answer(PRIVATE, "MAA 终末地 状态"))
+            read.assert_not_called()
+            cfg["source"] = "off"
+            bot = Queries(cfg, self.path)
+            texts = await asyncio.gather(
+                *(bot.answer(PRIVATE, "MAA 终末地 状态") for _ in range(8))
+            )
+            self.assertTrue(all("无实例" in text and "模拟" not in text for text in texts))
+            read.assert_called_once_with(22222)
+            self.assertIn("未启用", await bot.answer(PRIVATE, "MAA 理智"))
+
+            def revoke(port):
+                cfg["extra_sources"] = []
+                return from_mxu({"instances": {}}, NOW)
+
+            read.side_effect = revoke
+            self.assertIsNone(await bot.answer(PRIVATE, "MAA 状态"))
+            await bot.close()
 
     async def test_denied_never_reads_a_file(self):
         bot = Queries(dict(CONFIG, source="file"), self.path)

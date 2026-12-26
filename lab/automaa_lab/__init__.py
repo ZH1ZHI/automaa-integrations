@@ -20,7 +20,13 @@ async def async_setup(hass, config):
         async with lock:
             await hass.async_add_executor_job(write_scene, hass.config.config_dir, state.state)
             for entry in hass.config_entries.async_entries("automaa"):
-                if entry.data.get("mode") == "file" and hasattr(entry, "runtime_data"):
+                if entry.data.get("mode") in (
+                    "file",
+                    "mxu",
+                    "maa-cli",
+                    "maa-core",
+                    "maa-wpf",
+                ) and hasattr(entry, "runtime_data"):
                     await entry.runtime_data.async_refresh()
 
     async_track_state_change_event(hass, ["input_select.automaa_scene"], change)

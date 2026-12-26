@@ -8,11 +8,32 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "lab/automaa_lab"), str(ROOT / "custom_components/automaa")]
-from automaa_status import project  # noqa: E402
-from scenes import scenario  # noqa: E402
+from automaa_status import ecosystem, project  # noqa: E402
+from scenes import SCENES, client_samples, scenario  # noqa: E402
 
 
 class SceneTest(unittest.TestCase):
+    def test_same_five_scenarios_drive_all_clients_without_account_data(self):
+        now = datetime(2026, 12, 26, 9, 30, tzinfo=timezone.utc)
+        for name in SCENES:
+            samples = client_samples(name, now, ecosystem)
+            self.assertEqual(set(samples), set(ecosystem.SOURCES))
+            for source, value in samples.items():
+                self.assertEqual(ecosystem.Observation.decode(value.encode(), source), value)
+                self.assertEqual(value.generated, now)
+                self.assertNotIn(b"private", value.encode())
+            self.assertNotIn(samples["maa-wpf"].outcome, ("failed", "completed"))
+            for kind in ("mxu", "maa-cli", "maa-core"):
+                if name == "作战失败":
+                    self.assertEqual(samples[kind].outcome, "failed")
+                if name == "已完成":
+                    self.assertEqual(samples[kind].outcome, "completed")
+            if name == "运行中":
+                self.assertEqual(samples["mxu"].position, 2)
+                self.assertEqual(samples["mxu"].total, 3)
+        with self.assertRaises(ValueError):
+            client_samples("private", now, ecosystem)
+
     def test_scenario_transitions(self):
         fixture = json.loads((ROOT / "custom_components/automaa/demo.json").read_text())
         t = datetime(2026, 12, 25, 9, 30, tzinfo=timezone.utc)

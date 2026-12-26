@@ -1,28 +1,41 @@
 // Resolve registry metadata instead of assuming entity IDs or translated names.
-export function discover(entities, states, requested = "auto") {
+const order = ["mxu", "maa-cli", "maa-core", "maa-wpf"];
+export function discover(entities, states, requested = "auto", registry = {}) {
   const devices = new Map();
   for (const [id, entity] of Object.entries(entities ?? {})) {
     const { platform, device_id: device, translation_key: key } = entity;
     if (platform !== "automaa" || !device || !key) continue;
     // Retain a registered hub during reloads even when it has no current state.
-    if (!states[id] && key !== "state") continue;
+    if (!states[id] && key !== "state" && key !== "integration_state") continue;
     if (!devices.has(device)) devices.set(device, Object.create(null));
     devices.get(device)[key] = id;
   }
   const sourceFor = id => states[id]?.attributes?.automaa_source;
   const groups = [...devices.values()];
   const hubs = groups.filter(g => g.state);
+  // Keep the registered client visible when its current snapshot has expired.
+  const clients = requested === "auto" || requested === "ecosystem"
+    ? groups.filter(g => g.integration_state).map(g => {
+        const device = entities[g.integration_state].device_id;
+        const kind = sourceFor(g.integration_state) ?? registry?.[device]?.model_id;
+        return { ...g, kind: order.includes(kind) ? kind : null };
+      }).sort((a,b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+    : [];
+  const clientsOnly = clients.length ? { source:"ecosystem", hub:null, plans:[], clients } : null;
+  if (requested === "ecosystem") return clientsOnly;
   // An unavailable HA sensor may lose its attributes. Never substitute sample data.
-  if (requested === "auto" && hubs.some(g => !sourceFor(g.state))) return null;
+  if (requested === "auto" && hubs.some(g => !sourceFor(g.state))) {
+    return clientsOnly && { ...clientsOnly, primaryUnavailable:true };
+  }
   const source = requested === "auto"
     ? ["remote", "file", "demo"].find(kind => hubs.some(g => sourceFor(g.state) === kind))
     : requested;
   const hub = hubs.find(g => sourceFor(g.state) === source);
-  if (!source || !hub) return null;
+  if (!source || !hub || (source === "demo" && clients.length)) return clientsOnly;
   const number = p => Number(states[p.number]?.state);
   const plans = groups.filter(p => p.number && sourceFor(p.number) === source && number(p) > 0)
     .sort((a,b) => number(a) - number(b));
-  return { source, hub, plans };
+  return { source, hub, plans, clients };
 }
 
 export function headline(status, active, results) {

@@ -11,8 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from automaa_status import InvalidStatus, read_snapshot
+from automaa_status.ecosystem import SOURCES, read_observation
 from automaa_status.remote import Client, RemoteError, normalize_origin
 
+from . import collect
 from .demo import demo
 from .events import Policy
 from .messages import format_event
@@ -31,6 +33,11 @@ def positive(value: str) -> int:
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="automaa-watch", description="AutoMAA 只读事件监控")
     commands = parser.add_subparsers(dest="command", required=True)
+    collect.arguments(
+        commands.add_parser(
+            "collect", help="采集本机 MXU、MAA CLI、MaaCore 或 Windows MAA 的只读状态"
+        )
+    )
     sample = commands.add_parser("demo", help="用内置模拟数据离线演示")
     sample.add_argument("--json", action="store_true", help="每行输出一个事件")
     pair = commands.add_parser("pair", help="创建独立的只读 HTTPS 配对")
@@ -42,6 +49,7 @@ def arguments() -> argparse.Namespace:
     watch = commands.add_parser("watch", allow_abbrev=False, help="前台轮询，默认只在本机输出 JSON")
     source = watch.add_mutually_exclusive_group(required=True)
     source.add_argument("--file", type=Path, help="由外部程序定期更新的 v1 JSON")
+    source.add_argument("--observation", type=Path, help="collect 生成的脱敏来源文件")
     source.add_argument("--session", type=Path, help="由 pair 生成的只读配对文件")
     source.add_argument(
         "--runner", type=Path, help="可信 AutoMAARunner 的绝对路径，只执行 --status"
@@ -163,7 +171,15 @@ async def watch(args: argparse.Namespace) -> int:
     )
     if args.data_directory and (not args.runner or not args.data_directory.is_absolute()):
         raise StoreError("--data-directory requires --runner and an absolute directory")
-    if args.runner:
+    kind = None
+    if args.observation:
+        kind = args.observation.stem
+        if kind not in SOURCES or args.observation.name != f"{kind}.json":
+            raise StoreError("--observation requires a recognized source filename")
+        if args.schedule_grace_minutes or args.sanity_lead_minutes:
+            raise StoreError("observations do not contain plans or sanity")
+        source = "observation:" + str(args.observation.absolute())
+    elif args.runner:
         if not args.runner.is_absolute():
             raise StoreError("--runner requires an absolute executable path")
         source = "runner:" + json.dumps([str(args.runner), str(args.data_directory or "default")])
@@ -180,7 +196,9 @@ async def watch(args: argparse.Namespace) -> int:
             error = "unavailable"
             snapshot = None
             try:
-                if args.runner:
+                if args.observation:
+                    snapshot = read_observation(args.observation, kind)
+                elif args.runner:
                     snapshot = await runner_status(args.runner, args.data_directory)
                 elif args.file:
                     snapshot = read_snapshot(args.file)
@@ -194,9 +212,9 @@ async def watch(args: argparse.Namespace) -> int:
                 elif str(exc) == "invalid_response":
                     error = "invalid"
             now = datetime.now(timezone.utc)
-            queue.capture(snapshot, now, policy, error=error)
+            queue.capture(snapshot, now, policy, error=error, kind=kind)
             if queue.state.failures:
-                print("AutoMAA", error if snapshot is None else "stale", file=sys.stderr)
+                print(kind or "AutoMAA", error if snapshot is None else "stale", file=sys.stderr)
             if retry is None:
                 retry = queue.flush(now, send)
             if retry is not None:
@@ -207,6 +225,10 @@ async def watch(args: argparse.Namespace) -> int:
 
 
 async def run(args: argparse.Namespace) -> int:
+    if args.command == "collect":
+        return await collect.collect(args)
+    if os.name == "nt" and args.command != "demo":
+        raise StoreError("Windows supports collect and demo. Use macOS or Linux for delivery.")
     if args.command == "demo":
         demo(args.json)
     elif args.command == "pair":

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>MAA 生态预览 · 离线模拟</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e7eef3;color:#183149;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+body>main{max-width:1450px;padding:22px clamp(10px,2.5vw,38px) 30px;margin:auto}
+header,nav,.identity,.head,.input,footer,.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}header{margin-bottom:19px}.logo{background:#143344;border-radius:11px;width:38px;height:38px;display:grid;place-content:center}
+h1,h2,p{margin:0}h1{font-size:22px;font-weight:700;letter-spacing:-.6px}h2{font-size:18px}
+.muted,.sub,footer{color:#546d82;font-size:12px}.badge{font-size:12px;color:#046956;background:#d4f2e8;border-radius:8px;padding:4px 9px;margin-left:4px}
+button,input{font:inherit;color:inherit}button{border:0;background:white;border-radius:9px;cursor:pointer;transition:background .15s}
+button:focus-visible,input:focus-visible{outline:3px solid #308bef;outline-offset:2px}button:hover{background:#d9e9ee}
+nav{border-radius:12px;background:#d9e3ec;padding:4px;gap:4px}nav button{background:transparent;padding:7px 14px;font-weight:540;font-size:13px}
+nav button[aria-pressed=true]{color:#115f54;background:white;box-shadow:0 2px 5px #2d506e1a}
+.grid{display:grid;grid-template-columns:minmax(0,1.92fr) minmax(365px,1fr);gap:18px;align-items:start}
+.group,aside{min-width:0}automaa-card,aside{border-radius:20px;box-shadow:0 1px 4px #27425d0c,0 6px 25px #254b6806}
+aside{background:white;position:sticky;top:16px;overflow:hidden}.head{padding:19px 20px;gap:12px;border-bottom:1px solid #e4ebf0}
+.face{width:40px;height:40px;border-radius:15px;display:grid;place-items:center;background:#dbedf9;color:#236390}
+.head .dot{width:7px;height:7px;background:#10977e;border-radius:50%;display:inline-block;margin-right:5px}
+.transcript{background:linear-gradient(#f9fcfe,#f3f7fb);padding:18px;display:flex;flex-direction:column;gap:12px;min-height:245px}
+.ask,.reply{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px;border-radius:15px;line-height:1.75}
+.ask{align-self:flex-end;background:#1a685f;color:#fff;border-top-right-radius:4px}
+.reply{align-self:flex-start;max-width:100%;font-size:13px;background:white;box-shadow:0 1px 4px #2952720d;border-top-left-radius:4px}
+.reply strong{font-weight:640;display:block;color:#114e53;margin-top:7px}.reply strong:first-child{margin-top:0}
+.reply span{display:block;color:#35516a}
+.controls{padding:18px 20px 20px}.controls .muted{margin-bottom:11px}.commands{display:flex;flex-wrap:wrap;gap:7px}
+.commands button{font-size:12px;background:#eff4f8;color:#244961;padding:7px 10px}
+.commands button:hover,.commands button[aria-pressed=true]{background:#d8f1e9;color:#076454}
+.input{margin-top:15px;gap:8px;flex-wrap:nowrap}input{background:#f3f7fb;min-width:0;width:100%;flex:1;border:1px solid #dce5ed;border-radius:10px;padding:11px 12px}
+#run{background:#15374a;color:white;font-size:13px;padding:12px 15px}#run:hover{background:#165b62}
+footer{padding:14px 4px}.popover{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90%;background:#102a40;color:white;box-shadow:0 4px 24px #142c4866;padding:12px 20px;border-radius:12px;z-index:5;font-size:13px}
+@media(max-width:1030px){.grid{grid-template-columns:1fr}aside{position:static}.transcript{min-height:0}header{align-items:start;flex-direction:column}nav{width:100%}nav button{flex:1}}
+@media(max-width:650px){body>main{padding:13px 8px}header{margin-bottom:10px}h1{font-size:19px}.logo{width:32px;height:32px}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}nav button{padding:6px;font-size:12px}.grid{gap:12px}.identity{padding-left:5px}.controls,.head,.transcript{padding:14px}footer{gap:3px}}
+</style>
+</head>
+<body><main>
+<header><div class="identity"><div class="logo"><svg width="28" height="28" viewBox="0 0 32 32" fill="none"><path d="M3 23 11 9l5 9 5-9 8 14H3Z" stroke="#8ff4db" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="7" r="2" fill="#ecfffc"/></svg></div><h1>MAA 生态预览</h1><span class="badge">离线模拟</span></div>
+<nav aria-label="选择模拟场景"></nav></header>
+<div class="grid"><div class="group"><automaa-card></automaa-card></div>
+<aside><div class="head"><div class="face"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 10h2m2 0h2m2 0h2m-9 4h8"/></svg></div><div><h2>AstrBot 私聊预览</h2><div class="sub"><span class="dot"></span>模拟回复 · 未连接 QQ</div></div></div>
+<div class="transcript"><div class="ask"></div><div class="reply" aria-live="polite"></div></div>
+<div class="controls"><p class="muted">选择指令填入输入框，按回车或点「查看」回放结果。</p><div class="commands"></div>
+<div class="input"><input aria-label="离线指令" maxlength="48" autocomplete="off" value="MAA 状态"><button id="run">查看</button></div></div></aside></div>
+<footer><span>Home Assistant 卡片与 AstrBot 插件共用同一批虚构数据。</span><span>本页只回放本地结果，不发送消息或执行任务。</span></footer>
+<div class="popover" role="status" hidden></div>
+</main>
+<script id="scenes" type="application/json">/*SCENES*/</script>
+<script type="module">
+/*BUNDLE*/
+// A few local outline glyphs stand in for HA's icon component in the exported file.
+const glyphs={
+  "robot-outline":"M4 7H20V20H4ZM12 3V7M8 12V13M16 12V13M9 17H15M1 11V16M23 11V16",
+  "console":"M4 5L11 12 4 19M13 19H21",
+  "layers-outline":"M2 8L12 3 22 8 12 13ZM2 12L12 17 22 12M2 16L12 21 22 16",
+  "monitor":"M3 4H21V17H3ZM12 17V21M8 21H16",
+  "cube-outline":"M3 7L12 2 21 7V17L12 22 3 17ZM3 7L12 12 21 7M12 12V22",
+  "file-document-outline":"M6 2H14L19 7V22H6ZM14 2V7H19M9 12H16M9 16H14",
+  "calendar-clock-outline":"M3 5H20V10M3 5V20H10M3 9H20M7 2V6M16 2V6M22 16A5 5 0 1 1 12 16A5 5 0 1 1 22 16M17 14V16L19 17",
+  "clock-outline":"M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14",
+  "information-outline":"M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 7V8M12 11V17",
+  "battery-clock-outline":"M5 4H15V9M5 4V21H10M8 2H12M21 16A5 5 0 1 1 11 16A5 5 0 1 1 21 16M16 14V16L18 17",
+  "check":"M4 12L10 18 21 6","close":"M5 5L19 19M5 19L19 5","pause":"M8 5V19M16 5V19",
+  "alert-outline":"M12 3L22 21H2ZM12 9V14M12 17V18"
+};
+customElements.define("ha-icon",class extends HTMLElement{
+  connectedCallback(){
+    const glyph=glyphs[(this.getAttribute("icon")||"").slice(4)] || glyphs["information-outline"];
+    this.innerHTML=`<svg aria-hidden="true" style="width:var(--mdc-icon-size,18px);height:var(--mdc-icon-size,18px)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="${glyph}"/></svg>`;
+  }
+});
+const find=selector=>document.querySelector(selector);
+const frames=JSON.parse(find("#scenes").textContent);
+const dashboard=find("automaa-card"), field=find("input");
+dashboard.setConfig({source:"auto"});
+let selected=Object.keys(frames)[0],command="MAA 状态",timer;
+function play(){
+  const reply=find(".reply");
+  find(".ask").textContent=command;
+  reply.replaceChildren();
+  const text=Object.hasOwn(frames[selected].answers,command)?frames[selected].answers[command]:"请选择下方一条已录制的只读指令。";
+  for(const part of text.split("\n")){
+    const match=part.match(/^【([^】]+)】(.*)$/);
+    if(match) reply.append(Object.assign(document.createElement("strong"),{textContent:match[1]}));
+    const body=match?match[2]:part;
+    if(body) reply.append(Object.assign(document.createElement("span"),{textContent:body}));
+  }
+}
+function update(){
+  for(const button of document.querySelectorAll("nav button"))button.setAttribute("aria-pressed",button.textContent===selected);
+  dashboard.hass={...frames[selected],config:{time_zone:"Asia/Shanghai"}};
+  play();
+}
+function option(selector,label,click){
+  const button=document.createElement("button");
+  button.textContent=label;
+  button.addEventListener("click",click);
+  find(selector).append(button);
+}
+for(const name of Object.keys(frames))option("nav",name,()=>{selected=name;update();});
+function mark(){for(const b of document.querySelectorAll(".commands button")) b.setAttribute("aria-pressed",field.value===b.textContent);}
+for(const name of Object.keys(frames[selected].answers))option(".commands",name,()=>{field.value=name;field.focus();mark();});
+function run(){command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}
+find("#run").onclick=run;
+field.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)run();};
+field.oninput=mark;
+dashboard.addEventListener("hass-more-info",e=>{
+  const id=e.detail.entityId,frame=frames[selected],el=find(".popover");
+  const labels={state:"状态",progress:"进度",next_run:"下次定时",generated:"快照时间",number:"方案序号",needs_review:"待核对",sanity:"预计理智",observed:"实测理智",coverage:"读数覆盖率",full_at:"预计回满",schedule:"方案定时",outcome:"运行结果",failed:"失败数",unconfirmed:"未确认数",connected:"已连接",completed:"已完成",running:"运行中实例",integration_state:"客户端状态",integration_result:"观测结果",position:"任务序号",notice_at:"通知时间"};
+  const key=frame.entities[id].translation_key,raw=frame.states[id].state;
+  const values={...clientStates,...clientResults,unknown:"未知",unavailable:"不可用",on:"是",off:"否"};
+  const value=Object.hasOwn(values,raw)?values[raw]:raw.includes("T")?formatTime(raw,true,"Asia/Shanghai"):raw;
+  el.textContent=(labels[key]||"模拟实体")+" · "+value;
+  el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,2500);
+});
+mark();update();
+</script></body></html>

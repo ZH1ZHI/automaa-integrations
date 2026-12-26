@@ -3,6 +3,7 @@
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import PERCENTAGE
 
+from .automaa_status.ecosystem import OUTCOMES, SOURCES, STATES
 from .entity import AutoMAAEntity, register
 
 PARALLEL_UPDATES = 0
@@ -19,19 +20,32 @@ PER_PLAN = (
     "schedule",
 )
 OPTIONS = {
+    "integration_state": ["undetermined" if state == "unknown" else state for state in STATES],
+    "integration_result": list(OUTCOMES),
     "state": ["idle", "busy", "running", "stopping"],
     "outcome": ["completed", "partial", "failed", "stopped", "interrupted"],
 }
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    mode = entry.runtime_data.mode
+    if mode in SOURCES:
+        fields = ["integration_state", "integration_result", "generated"]
+        if mode == "maa-wpf":
+            fields.append("notice_at")
+        else:
+            fields.extend(["completed", "failed"])
+        if mode == "mxu":
+            fields.extend(["instances", "connected", "running", "total", "position"])
+        async_add_entities([AutoMAASensor(entry.runtime_data, None, key) for key in fields])
+        return
     register(entry, async_add_entities, AutoMAASensor, GLOBAL, PER_PLAN)
 
 
 class AutoMAASensor(AutoMAAEntity, SensorEntity):
     @property
     def device_class(self):
-        if self.key in {"next_run", "generated", "schedule", "full_at"}:
+        if self.key in {"next_run", "generated", "schedule", "full_at", "notice_at"}:
             return SensorDeviceClass.TIMESTAMP
         if self.key in OPTIONS:
             return SensorDeviceClass.ENUM
@@ -48,6 +62,10 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
     @property
     def native_value(self):
         status = self.coordinator.data
+        if self.key == "integration_state":
+            return "undetermined" if status.state == "unknown" else status.state
+        if self.key == "integration_result":
+            return status.outcome
         if self.key == "active_plan":
             active = status.plans.get(status.active_plan)
             return active.number if active else None
@@ -67,7 +85,7 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        if self.key in {"state", "number"}:
+        if self.key in {"state", "number", "integration_state"}:
             return {"automaa_source": self.coordinator.mode}
         if not (p := self.plan):
             return None

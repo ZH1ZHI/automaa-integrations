@@ -88,6 +88,23 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
     def post(self, msg, now=NOW):
         return self.queue.accept(*signed(msg, now=now), now=now)
 
+    async def test_signed_integration_envelope_only_accepts_known_sources(self):
+        self.cmd()
+        alert = message("integration.failed", {"source": "mxu"})
+        self.assertEqual(self.post(alert), 202)
+        self.assertLess(self.post(alert), 300)
+        for data in (
+            {"source": "anything"},
+            {"source": "mxu", "payload": "secret"},
+            {"source": False},
+        ):
+            self.assertEqual(self.post(message("integration.failed", data)), 400)
+        self.assertEqual(self.post(message("integration.notice", {"source": "maa-core"})), 400)
+        await self.queue.deliver(self.send, now=NOW)
+        self.send.assert_awaited_once()
+        self.assertIn("终末地", self.send.await_args.args[-1])
+        self.assertIn("失败", self.send.await_args.args[-1])
+
     async def test_private_user_opt_in_and_scope(self):
         self.assertEqual(self.post(message()), 202)
         await self.queue.deliver(self.send, now=NOW)

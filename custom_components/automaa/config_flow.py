@@ -8,14 +8,56 @@ from homeassistant.helpers import selector
 from . import transport
 from .automaa_status import InvalidStatus, read_snapshot
 from .automaa_status.remote import RemoteError
-from .coordinator import DEMO, DOMAIN, FILE, REMOTE, source
+from .coordinator import DEMO, DOMAIN, ECOSYSTEM, FILE, REMOTE, observe, source
+
+CLIENTS = {
+    "mxu": "MaaEnd · MXU",
+    "maa-cli": "MAA CLI",
+    "maa-core": "MaaCore",
+    "maa-wpf": "MAA Windows",
+}
 
 
 class AutoMAAFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=[DEMO, FILE, REMOTE])
+        return self.async_show_menu(step_id="user", menu_options=[DEMO, FILE, REMOTE, ECOSYSTEM])
+
+    async def async_step_ecosystem(self, user_input=None) -> ConfigFlowResult:
+        errors = {}
+        kind, port = "mxu", 0
+        if user_input is not None:
+            kind, port = user_input["kind"], user_input["port"]
+            if type(port) is not int or not 0 <= port <= 65535 or (port and kind != "mxu"):
+                errors["base"] = "invalid_port"
+            else:
+                await self.async_set_unique_id(kind)
+                self._abort_if_unique_id_configured()
+                try:
+                    await self.hass.async_add_executor_job(observe, self.hass, kind, port)
+                except InvalidStatus:
+                    errors["base"] = "invalid_observation"
+                else:
+                    return self.async_create_entry(
+                        title=CLIENTS[kind], data={"mode": kind, "port": port}
+                    )
+        return self.async_show_form(
+            step_id=ECOSYSTEM,
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required("kind", default=kind): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                {"label": title, "value": key} for key, title in CLIENTS.items()
+                            ]
+                        )
+                    ),
+                    vol.Required("port", default=port): int,
+                }
+            ),
+        )
 
     async def async_step_demo(self, user_input=None) -> ConfigFlowResult:
         return await self._select(DEMO, "AutoMAA Demo")
