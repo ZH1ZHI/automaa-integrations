@@ -13,7 +13,7 @@ h1,h2,h3,p{margin:0}button,select{color:inherit;cursor:pointer;background:transp
 :focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 button:disabled{cursor:default;opacity:.43}button:hover:not(:disabled){color:var(--accent)}[hidden]{display:none!important}
 header{border-bottom:1px solid var(--rule);background:var(--panel)}
-.wrap{max-width:1270px;padding:0 clamp(14px,3vw,44px);margin:auto}
+.wrap{max-width:1370px;padding:0 clamp(14px,3vw,44px);margin:auto}
 .row{display:flex;align-items:center;gap:10px}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;height:63px}
 .mark{color:var(--accent);width:30px;height:30px}.brand{font-size:19px;letter-spacing:-.35px;font-weight:740}
 .meta,.tip,.sub{font-size:13px;color:var(--soft)}.meta{padding-left:13px;margin-left:3px;border-left:1px solid var(--rule)}
@@ -23,7 +23,7 @@ header{border-bottom:1px solid var(--rule);background:var(--panel)}
 .title{display:flex;gap:12px;justify-content:space-between;align-items:flex-end;margin:0 0 22px}
 h1{font-size:clamp(24px,2.4vw,30px);font-weight:680;line-height:1.3;letter-spacing:-.6px}
 .title .sub{margin-top:6px;font-size:14px}.tip{padding-bottom:2px;white-space:nowrap}
-.layout{display:grid;grid-template-columns:226px minmax(0,1fr);gap:24px;align-items:start}
+.layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
 nav,.console,details,dialog{background:var(--panel);border:1px solid var(--rule);border-radius:18px;box-shadow:0 2px 6px var(--shade)}
 nav{padding:6px 10px 14px}nav h2{font-size:12px;font-weight:550;letter-spacing:.5px;color:var(--soft);padding:13px 12px 8px}
 nav h2:not(:first-child){border-top:1px solid var(--rule);margin:10px 6px 0;padding-left:6px}
@@ -67,6 +67,28 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-we
 @media(max-width:840px){.layout{display:block}nav{display:none}.mobile{display:flex;background:var(--panel);align-items:center;gap:13px;border:1px solid var(--rule);border-radius:12px;padding:0 14px;color:var(--soft);margin-bottom:12px}.mobile select{min-width:0;background:var(--panel);padding:8px;flex:1;height:46px;color:var(--fg);font-size:16px;font-weight:580}.title .sub{font-size:13px}}
 @media(max-width:540px){.wrap{padding-left:12px;padding-right:12px}.meta,.caption span,.top .sub{display:none}.title{margin:0 2px 14px}.page{padding-top:17px}header .wrap{height:54px}.console{border-radius:15px;padding:14px}.timeline{gap:4px;margin:12px 0}.timeline button{font-size:12px;padding:13px 0;min-height:44px}.timeline button[data-event=true]:after{top:5px;right:4px}#case{font-size:17px}#play{min-height:42px}.explain{display:block;min-height:70px;font-size:13px}#clock{font-size:14px;display:inline;margin-right:8px}.explain p{display:inline}.events{margin-top:5px;gap:7px;padding-top:9px}.events h3{flex-basis:57px}.caption{padding-top:14px}.tag{padding:4px 9px}}
 @media(max-width:350px){.timeline{gap:3px}.timeline button{font-size:11px}.console{padding:12px}.events h3{font-size:12px}}
+.compare{display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:16px;align-items:start}
+.compare>section{min-width:0}
+.compare-mode{display:none}
+.private{background:var(--panel);border:1px solid var(--rule);border-radius:18px;box-shadow:0 2px 6px var(--shade);padding:14px}
+.pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:var(--paper);border-radius:11px}
+.pick button,.compare-mode button{font-size:13px;line-height:1.3;min-height:34px;padding:4px;border-radius:8px;font-weight:540;color:var(--soft)}
+.pick button[aria-pressed=true],.compare-mode button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 5px var(--shade);color:var(--accent);font-weight:670}
+#quick-query{display:block;font-family:inherit;font-weight:560;font-size:15px;line-height:1.4;border-radius:13px 13px 3px 13px;padding:8px 12px;background:var(--wash);color:var(--accent);border:none;margin:17px 0 10px auto;text-align:center;max-width:100%;min-height:38px}
+#quick-reply{font-size:15px;white-space:pre-wrap;line-height:1.52;background:var(--paper);border-radius:14px 14px 14px 3px;padding:11px 13px;width:fit-content;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#quick-reply .squares{font-size:16px;white-space:nowrap;letter-spacing:0}
+.quick-tools{border-top:1px solid var(--rule);margin-top:15px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:var(--soft)}
+#quick-copy{color:var(--accent);font-size:13px;font-weight:620;min-height:34px;flex-shrink:0}
+#quick-context{margin:11px 2px;color:var(--soft);font-size:13px;line-height:1.6}
+@media(max-width:1090px){
+  .compare{display:block}.compare-mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid var(--rule);border-radius:12px;padding:3px;margin:14px 0 9px}
+  .compare-mode button{min-height:40px;font-size:14px}
+  .compare[data-mode=ha] #chat-panel,.compare[data-mode=chat] #ha-panel,.compare .caption{display:none}
+  .private{padding:16px}.pick{max-width:430px}#quick-reply{font-size:16px}
+  #quick-query{font-size:16px}.quick-tools{font-size:13px}
+}
+@media(pointer:coarse){.pick button,.compare-mode button,#quick-copy{min-height:44px}}
+@media(max-width:350px){.private{padding:11px}#quick-reply{font-size:15px;padding:10px}.quick-tools{font-size:12px}}
 </style>
 </head>
 <body>
@@ -76,14 +98,14 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-we
       <path d="M4 17V10L17 3L30 10V24L17 31L4 24"/>
       <path d="M2 20H10L14 12L19 23L23 16H27"/>
     </svg>
-    <span class="brand">AutoMAA</span><span class="meta">Home Assistant</span>
+    <span class="brand">AutoMAA</span><span class="meta">Home Assistant · AstrBot</span>
   </div>
   <span class="tag">离线模拟</span>
 </div></header>
 <main class="wrap page">
   <div class="title"><div>
     <h1>计划与连接监测</h1>
-    <p class="sub">方案 01 预计于 08:00 启动。选择场景和时间，查看 HA 如何判断。</p>
+    <p class="sub">方案 01 预计于 08:00 启动。选择场景和时间，对照 HA 卡片与模拟私聊。</p>
   </div><p class="tip">北京时间 · 宽限 15 分钟 · 连续异常 3 次提醒</p></div>
   <div class="layout">
     <nav id="scenarios" aria-label="回放场景"></nav>
@@ -100,12 +122,36 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-we
           <div class="events"><h3>累计事件</h3><div id="events"></div></div>
         </div>
       </div>
-      <div class="caption"><h2>HA 卡片回放</h2><span>点击卡片指标可查看这次采样的属性</span></div>
-      <automaa-card></automaa-card>
+      <div role="group" class="compare-mode" aria-label="选择查看方式">
+        <button type="button" data-mode="ha" aria-pressed="true" aria-controls="ha-panel">HA 卡片</button>
+        <button type="button" data-mode="chat" aria-pressed="false" aria-controls="chat-panel">模拟私聊</button>
+      </div>
+      <div class="compare" data-mode="ha">
+        <section id="ha-panel" aria-label="HA 卡片">
+          <div class="caption"><h2>HA 卡片回放</h2><span>点击指标查看本次采样的属性</span></div>
+          <automaa-card></automaa-card>
+        </section>
+        <section id="chat-panel" aria-label="AstrBot 模拟私聊">
+          <div class="caption"><h2>模拟私聊</h2><span>AstrBot · 只读</span></div>
+          <div class="private">
+            <div class="pick" role="group" aria-label="选择私聊指令">
+              <button type="button" data-query="MAA 上号">上号</button>
+              <button type="button" data-query="MAA 出门 1" aria-label="出门前查方案 1">出门</button>
+              <button type="button" data-query="MAA 理智">理智</button>
+              <button type="button" data-query="MAA 异常">异常</button>
+            </div>
+            <input type="text" id="quick-query" aria-label="当前模拟指令" readonly size="11">
+            <div id="quick-reply" aria-live="polite" aria-atomic="true"></div>
+            <div class="quick-tools"><span id="quick-note" role="status">仅模拟，不会发送。</span><button type="button" id="quick-copy">复制指令</button></div>
+          </div>
+          <p id="quick-context"></p>
+        </section>
+      </div>
       <details><summary>如何判断，哪些信息仍然未知？</summary>
         <p>以北京时间显示。HA 每分钟读取一次，保留提前见过的方案定时。超过 15 分钟且空闲时，只有在观测连续、历史足够的情况下才提醒。手动和定时启动的触发来源无法区分。</p>
         <p>连续异常 3 次才报告故障，授权失效立即要求重新配对。主机状态来自已有的 HA 传感器。维护期间暂停提醒。点击卡片指标可以查看经过筛选的实体属性。</p>
         <p>「日常提示」额外开启上号、课堂和实测理智提示。静默期间仅暂存待处理事项和高理智，下课后合并仍需关注的方案。点击累计事件查看本地事件内容。</p>
+        <p>模拟私聊与 HA 使用相同的接口响应。HA 保留此前看到的计划和课程状态，私聊只读取当前快照。切换指令不会发消息，点击复制只会复制所选指令。</p>
         <p>此页回放真实 HA Core 加载安装包后生成的模拟快照和本地事件。无网络请求，不登录、不发消息，也不执行游戏操作。</p>
       </details>
     </section>
@@ -118,6 +164,7 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-we
 <script id="scenes" type="application/json">/*SCENES*/</script>
 <script type="module">
 /*BUNDLE*/
+/*COPY*/
 const el = id => document.getElementById(id);
 const cases = JSON.parse(el("scenes").textContent);
 const card = document.querySelector("automaa-card");
@@ -160,7 +207,40 @@ function readable(value){
     return new Date(value).toLocaleString("zh-CN",{timeZone:zone,month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
   return String(value);
 }
-let current,index,timer=null;
+let current,index,timer=null,command="MAA 上号";
+const compare=document.querySelector(".compare");
+const modes=document.querySelectorAll(".compare-mode button");
+const questions=document.querySelectorAll(".pick button");
+const commandField=el("quick-query");
+const clearCopy=bindCopy(commandField,el("quick-copy"),el("quick-note"));
+const hints={
+  "MAA 上号":"只看当前占用和最近的下一次计划。此前是否漏跑需要 HA 的连续记录。",
+  "MAA 出门 1":"方案 1 只看近一小时实测占比最高的账号。切换到「理智」可以对照回满时间。",
+  "MAA 理智":"优先展示预计最早回满的账号。近期实测最高的可能是另一个账号。",
+  "MAA 异常":"显示当前快照中的异常。HA 另有历史记录和课中静默规则。"
+};
+function renderChat(){
+  const frame=cases[current].frames[index];
+  const reply=frame.private_replies[command];
+  for(const b of questions)b.setAttribute("aria-pressed",String(b.dataset.query===command));
+  if(commandField.value!==command){commandField.value=command;clearCopy()}
+  const box=el("quick-reply");
+  box.replaceChildren();
+  // Keep ten emoji cells together even in the narrow mobile layout.
+  for(const line of reply.split("\n")){
+    if(box.childNodes.length)box.append("\n");
+    if(/^[🟩🟥]+$/u.test(line))box.append(node("span",line,"squares"));
+    else box.append(document.createTextNode(line));
+  }
+  el("quick-context").textContent=reply.includes("⚪ 无法获取") || reply.includes("配对已失效")
+    ? "这次查询没有读到有效快照。私聊不会使用上一次成功的记录判断能否上号。"
+    : hints[command];
+}
+for(const b of modes)b.onclick=()=>{
+  compare.dataset.mode=b.dataset.mode;
+  for(const item of modes)item.setAttribute("aria-pressed",String(item===b));
+};
+for(const b of questions)b.onclick=()=>{pause();command=b.dataset.query;renderChat()};
 card.setConfig({source:"auto"});
 function pause(){
   clearTimeout(timer); timer=null;
@@ -169,6 +249,7 @@ function pause(){
 function selectFrame(n) {
   const story=cases[current], frame=story.frames[n];
   index=n;
+  renderChat();
   Array.from(timeline.children).forEach((b,i)=>b.setAttribute("aria-pressed",String(i===n)));
   el("clock").textContent=frame.time; el("note").textContent=frame.note;
   const events=el("events");
@@ -185,6 +266,7 @@ function selectFrame(n) {
 }
 function selectCase(name){
   pause();current=name;
+  command=name==="energy"?"MAA 出门 1":["course","resolved","progress"].includes(name)?"MAA 异常":"MAA 上号";
   const story=cases[name];
   document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.key===name)));
   el("choose").value=name;
@@ -225,7 +307,7 @@ el("play").onclick=()=>{
 };
 const noticeWords={
   attention:{clear:"暂无待处理项",undetermined:"暂无记录"},
-  sanity_notice:{normal:"实测低于九成",high:"实测已达九成且定时较晚",active:"本方案运行中",no_schedule:"下次时间未知",scheduled:"两小时内有计划",partial:"近期读数不全",undetermined:"暂无近期读数"}
+  sanity_notice:{normal:"实测低于九成",high:"实测已达九成且定时较晚",active:"本方案运行中",busy_unknown:"占用方案未知",no_schedule:"下次时间未知",scheduled:"两小时内有计划",partial:"近期读数不全",undetermined:"暂无近期读数"}
 };
 function inspect(title,fields,key=null){
   pause();

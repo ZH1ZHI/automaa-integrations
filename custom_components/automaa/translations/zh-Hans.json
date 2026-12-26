@@ -236,6 +236,7 @@
           "scheduled": "两小时内有计划",
           "no_schedule": "下次时间未知",
           "active": "本方案运行中",
+          "busy_unknown": "占用方案未知",
           "partial": "近期读数不全",
           "undetermined": "暂无近期读数"
         }

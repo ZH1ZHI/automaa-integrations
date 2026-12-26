@@ -15,6 +15,21 @@
 
 安装包的发布标签取自 [AstrBot 插件版本](../astrbot_plugin_automaa/metadata.yaml)。各组件独立维护版本号。升级前请备份现有配置和对应版本的安装包。升级后先检查只读来源，确认演示状态、配对和授权，再恢复所需提醒。
 
+## 升级前后怎么检查
+
+只更新需要的组件。使用模拟数据体验时，单独打开[预览页](../README.md#快速体验)即可，不需要改动已有服务。
+
+| 组件 | 覆盖过的本机路径 | 升级后检查 |
+| --- | --- | --- |
+| AstrBot 插件 | 0.6.0 直接到 0.8.0、0.7.0 到 0.8.0、0.6.0 经 0.7.0 到 0.8.0，最后各重启一次 | 在管理后台查看[连接自检](../astrbot_plugin_automaa/README.md#后台连接自检)。确认机器人号、允许的好友、来源和群聊选项。原 0.6.0 的订阅迁移为全部类别，0.7.0 已选的类别保留 |
+| HA 组件 | 两个 0.4.2 构建分别直升 0.5.1、经 0.5.0 升级、0.5.0 直升，最后各重启一次 | 替换组件目录、重启后检查原条目、实体 ID 与自定义名称。监测默认关闭。两方案从 28 个实体开始，开启全部[监测选项](ha-monitor.md#在自己的-ha-中启用)后为 36 个 |
+
+1. **留好备份。** 先暂停使用中的 Watch 发送端，再停止要升级的插件或服务。保留旧版安装包和同一时点的私有配置、数据目录。AstrBot 的 `notifications.sqlite3` 与 `daily.sqlite3` 可能含有收件路由和待发消息。使用 HA 自己的备份保留配置、注册表和检查点。不要把备份上传到问题报告或代码库。
+2. **先核对，再恢复。** 使用原插件标识和原 HA 条目。仅更新代码，保留配置和数据。旧订阅和待发事件可能在启动后继续投递。需要先静默核对时，启动前将 `notify_mode` 设为 `off`、`daily_enabled` 设为 `false`。保留应继续使用的好友白名单，撤权可清掉订阅。只读来源和名单核对后再按需恢复，授权好友可发 `MAA 16` 查看状态。
+3. **需要回退时，配套恢复。** 停止新实例，把旧代码与同一时点备份一起恢复。未验证旧版本能否读取升级后的数据库。恢复备份会丢失备份后的退订、发送回执和配置变化，重新投递前先核对授权和未决事件。避免两个实例同时消费同一份队列。
+
+验证使用独立目录中的合成数据，未覆盖平台管理器的卸载清理、真实配对或实际 QQ 投递。收到消息但没有回执时，Watch 重试可能重复，日报则可能漏掉当天这一份。[验证范围](verification.md)
+
 ## 命令行下载
 
 在源码根目录执行 `make download`，默认下载与当前源码版本一致的公开 AstrBot 安装包。下载工具不需要登录。也可以指定版本、附件和保存目录。
@@ -43,7 +58,7 @@ python3 -I -S -B tools/release.py build
 
 **仅在决定公开版本时执行。** 普通 Git 推送和 `make release` 都不会创建标签或发布页面。
 
-1. 更新插件版本，核对[验证记录](verification.md)，运行 `make dist test-astrbot test-astrbot-menu test-astrbot-dashboard test-retry test-daily test-https test-webhook test-ecosystem test-stack release`。完整测试需要本仓库的 [HA 开发环境](../README.md#在本机试用) 和 [AstrBot 环境](../astrbot_plugin_automaa/README.md#本地开发)。`make dist` 会同时生成三个离线预览页并验证提醒分类。调整定时或投递逻辑后，还可执行 `make test-astrbot-delivery`，它会等待真实时钟到点。
+1. 更新插件版本，核对[验证记录](verification.md)，运行 `make dist test-astrbot test-astrbot-menu test-astrbot-dashboard test-retry test-daily test-https test-webhook test-ecosystem test-stack test-insights test-monitor-calendar test-monitor-cadence release`。完整测试需要本仓库的 [HA 开发环境](../README.md#在本机试用) 和 [AstrBot 环境](../astrbot_plugin_automaa/README.md#本地开发)。`make dist` 会同时生成四个离线预览页并验证提醒分类。调整定时或投递逻辑后，还可执行 `make test-astrbot-delivery`，它会等待真实时钟到点。
 2. 提交并推送目标分支，确认工作区干净。通过安全的环境变量注入方式提供仅有目标仓库 Contents 读写权限的 `GH_TOKEN` 或 `GITHUB_TOKEN`。请勿把令牌写进命令参数、配置文件、问题报告或提交。
 3. 在目标分支执行 `make prerelease`。默认仓库为 `ZH1ZHI/automaa-integrations`。从自己的 fork 发布时，改用 `python3 -I -S -B tools/release.py prerelease --repo owner/repository`。
 4. 核对命令返回的页面、标签指向和四个附件。可用 `make download` 再做一次公开下载验证。其他仓库请为下载命令也指定对应的 `--repo`。

@@ -43,6 +43,7 @@ PERIOD = 30
 class Sequence(Simulation):
     enabled = False
     index = -1
+    latest_input = None
     clock = None
 
     def now(self):
@@ -60,6 +61,7 @@ class Sequence(Simulation):
             return await super().exchange(hass, method, url, headers, body)
         assert method == "GET" and url.endswith("/api/v1/status")
         self.index += 1
+        self.latest_input = None
         cycle, n = divmod(self.index, PERIOD)
         if self.clock is not None:
             self.clock.return_value += timedelta(minutes=1)
@@ -122,6 +124,7 @@ class Sequence(Simulation):
             doc["history"].insert(0, row)
         if n == 29:
             del a["nextRunAt"]
+        self.latest_input = doc
         return Response(200, json.dumps({"device": {"canControl": False}, "status": doc}).encode())
 
 
@@ -152,7 +155,7 @@ def expected(n, cycle, scheduled):
     return []
 
 
-async def run(hass, sim, clock, *, cycles):
+async def run(hass, sim, clock, *, cycles, report=None):
     sim.clock = clock
     if clock is not None:
         clock.return_value = datetime(2028, 1, 1, tzinfo=timezone.utc)
@@ -226,18 +229,17 @@ async def run(hass, sim, clock, *, cycles):
         if n == 29:
             assert state == "unscheduled"
         total += len(sim.events)
-        print(
-            json.dumps(
-                dict(
-                    sample=i + 1,
-                    seconds=round(previous - first, 3),
-                    health=health,
-                    plan=state,
-                    events=[e["type"] for e in sim.events],
-                )
-            ),
-            flush=True,
+        sample = dict(
+            sample=i + 1,
+            seconds=round(previous - first, 3),
+            health=health,
+            plan=state,
+            events=[e["type"] for e in sim.events],
         )
+        if report is None:
+            print(json.dumps(sample), flush=True)
+        else:
+            report(sample, sim)
         sim.events.clear()
     unsubscribe()
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -250,7 +252,7 @@ async def run(hass, sim, clock, *, cycles):
     return result
 
 
-def main():
+def main(*, report=None):
     if not __debug__:
         raise SystemExit("Enable assertions")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -272,7 +274,9 @@ def main():
         sys.path.insert(0, tmp)
         sys.addaudithook(offline)
         result = asyncio.run(
-            generate(Path(tmp), partial(run, cycles=args.cycles), Sequence, wall=args.wall)
+            generate(
+                Path(tmp), partial(run, cycles=args.cycles, report=report), Sequence, wall=args.wall
+            )
         )
         print(json.dumps(dict(result, wall=args.wall, status="passed", sha256=sha)), flush=True)
 

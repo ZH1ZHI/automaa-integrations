@@ -236,6 +236,7 @@
           "scheduled": "Scheduled within two hours",
           "no_schedule": "Next run unknown",
           "active": "Plan running",
+          "busy_unknown": "Busy with an unknown plan",
           "partial": "Incomplete recent coverage",
           "undetermined": "No recent readings"
         }

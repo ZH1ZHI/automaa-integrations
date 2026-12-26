@@ -78,6 +78,7 @@ class PackageTests(unittest.TestCase):
                 "pairing.py",
                 "queries.py",
                 "reports.py",
+                "readiness.py",
                 "mobile.py",
                 "aliases.py",
                 "brief.py",
@@ -95,6 +96,7 @@ class PackageTests(unittest.TestCase):
                 "demo.json",
                 "automaa_status/__init__.py",
                 "automaa_status/remote.py",
+                "automaa_status/insights.py",
                 "automaa_status/ecosystem.py",
                 "automaa_status/mxu.py",
             }
@@ -109,6 +111,7 @@ class PackageTests(unittest.TestCase):
             for path in (
                 "automaa_status/__init__.py",
                 "automaa_status/remote.py",
+                "automaa_status/insights.py",
                 "demo.json",
                 "automaa_status/ecosystem.py",
                 "automaa_status/mxu.py",
@@ -229,7 +232,13 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("MAA 1", answer)
                 self.assertIn("MAA 6", answer)
                 self.assertIn("MAA 16", answer)
-                for help_command in ("MAA 状态图", "MAA 理智图", "MAA 日报图", "MAA 提醒设置"):
+                for help_command in (
+                    "MAA 状态图",
+                    "MAA 理智图",
+                    "MAA 日报图",
+                    "MAA 出门图",
+                    "MAA 提醒设置",
+                ):
                     self.assertIn(help_command, answer)
                 self.assertNotIn("订阅", answer)
                 self.assertIn("私聊", await self.bot.answer(GROUP, query))

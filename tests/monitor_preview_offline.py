@@ -69,6 +69,15 @@ for name, case in scenes.items():
         assert not events, (name, events)
     for frame in frames:
         counts += 1
+        replies = frame["private_replies"]
+        assert set(replies) == {"MAA 上号", "MAA 出门 1", "MAA 理智", "MAA 异常"}
+        for command, reply in replies.items():
+            assert reply.startswith("AutoMAA")
+            assert all(
+                sum(1 if c.isascii() else 2 for c in line) <= 24 for line in reply.splitlines()
+            ), (name, command)
+            assert all(k not in reply for k in ("https:", "private-", "上次记录", "登录成功"))
+        login, energy = replies["MAA 上号"], replies["MAA 出门 1"]
         assert len(frame["states"]) == len(case["entities"]) == (36 if name in ADVICE else 31)
         assert frame["note"] and not any("private" in attr for attr in frame["states"])
 
@@ -95,13 +104,21 @@ for name, case in scenes.items():
 
             assert attributes("sanity_notice")[0]["account_number"] == 2
             assert attributes("sanity")[0]["account_number"] == 1
+            assert "实测 123/135" in energy and "账号 2" in energy and "🟡 理智偏高" in energy
+            assert "账号 1" in replies["MAA 理智"] and "回满 05-29 08:36" in replies["MAA 理智"]
+        if name == "energy" and frame["time"] == "08:12":
+            assert "理智偏高" not in energy and "2 小时内有计划" in energy
+            assert "10 分钟内有计划" in login
         if name == "login":
             if frame["time"] == "07:58":
                 assert values("login_hint") == ["soon"]
+                assert "10 分钟内有计划" in login
             if frame["time"] == "08:05":
                 assert values("login_hint") == ["running"]
+                assert "账号 2" in login and "🟩" * 4 + "🟥" * 6 in login
             if frame["time"] == "08:15":
                 assert values("login_hint") == ["idle"]
+                assert "当前未见占用" in login
         if name == "done" and frame["time"] == "08:15":
             assert "observed" in values("schedule_status") and values("state") == ["idle"]
         if name == "busy" and frame["time"] == "08:15":
@@ -111,6 +128,12 @@ for name, case in scenes.items():
         if health not in ("healthy", "maintenance", "maintenance_unknown"):
             assert values("state") == ["unavailable"]
             assert set(values("schedule_status")) == {"paused"}
+            for reply in replies.values():
+                assert ("配对已失效" if name == "auth" else "无法获取最新状态") in reply
+                assert "实测" not in reply and "未见占用" not in reply
+        else:
+            assert "无法检测手机登录" in login
+            assert "近期读数" in energy
         if health == "healthy":
             assert "paused" not in values("schedule_status")
         if frame["events"]:
@@ -128,6 +151,9 @@ for name, case in scenes.items():
                     "recent",
                     "accounts",
                 }
+assert 'id="quick-reply"' in PAGE and 'id="quick-query"' in PAGE
+assert "navigator.clipboard.writeText" in PAGE and "clipboard.read" not in PAGE
+assert "/*COPY*/" not in PAGE
 print(
     f"HA monitor replay verified: {len(scenes)} scenarios, {counts} frames, 31 or 36 HA entities per frame"
 )

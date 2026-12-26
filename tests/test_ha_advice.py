@@ -314,6 +314,25 @@ class AdviceTest(unittest.TestCase):
         self.assertEqual(self.tick(120), [])
         self.assertEqual(self.view("sanity_notice").state, "active")
 
+    def test_busy_without_a_matching_plan_does_not_trigger_a_high_sanity_alert(self):
+        self.tick(0)
+        self.reading(1, 96)
+        self.doc["busy"] = True
+        self.assertEqual(self.tick(20), [])
+        peak = self.view("sanity_notice")
+        self.assertEqual(peak.state, "busy_unknown")
+        self.assertEqual(peak.attributes["observed"], 96)
+        self.active(planID="00000000-0000-4200-8000-000000000099")
+        self.assertEqual(self.tick(40), [])
+        self.assertEqual(self.view("sanity_notice").state, "busy_unknown")
+        self.doc.update(active=None, busy=False)
+        self.assertEqual(self.tick(60), ["sanity.high"])
+        self.doc.update(busy=True)
+        self.assertEqual(self.tick(70), [])
+        self.restart()
+        self.doc.update(busy=False)
+        self.assertEqual(self.tick(80), [])
+
     def test_no_energy_event_when_suppressed_peak_drops_before_end(self):
         self.tick(0)
         row = self.reading(1, 95)

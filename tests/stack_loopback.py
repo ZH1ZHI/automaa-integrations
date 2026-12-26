@@ -223,6 +223,16 @@ async def exercise(root, settings, core):
                     "快照损坏": "状态不可用",
                 }[scene]
                 assert expected in native, (scene, native)
+                if scene == "快照损坏":
+                    for command in ("上号", "出门 1"):
+                        text = await ask(ws, command, "状态不可用")
+                        assert all(k not in text for k in ("上次记录", "实测", "占用", "🟩"))
+                else:
+                    login = await ask(ws, "上号", "无法检测手机登录")
+                    assert ("当前未见占用" if "%" not in expected else expected) in login
+                    measured = await ask(ws, "出门 1", "实测 120/135")
+                    assert "主号" in measured and "130/135" not in measured
+                    assert "近期读数 1/2" in measured
                 if "%" in expected:
                     greens = int(expected[:-1]) // 10
                     assert "🟩" * greens + "🟥" * (10 - greens) in native

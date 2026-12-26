@@ -125,6 +125,16 @@ class ReleaseTests(unittest.TestCase):
                     schema = json.loads(z.read("astrbot_plugin_automaa/_conf_schema.json"))
                     self.assertEqual(schema["account_aliases"]["default"], [])
 
+    def test_both_installed_integrations_share_the_pure_status_layer(self):
+        with ZipFile(self.files[release.BOT]) as bot, ZipFile(self.files[release.HA]) as ha:
+            for filename in ("__init__.py", "insights.py", "remote.py", "ecosystem.py", "mxu.py"):
+                path = "automaa_status/" + filename
+                self.assertEqual(
+                    bot.read("astrbot_plugin_automaa/" + path),
+                    ha.read("custom_components/automaa/" + path),
+                    path,
+                )
+
     def publish(self, revision=SHA):
         return release.publish(self.remote, REPO, "feat/sample", revision, self.files)
 

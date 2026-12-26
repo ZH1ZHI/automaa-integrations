@@ -13,6 +13,7 @@ PLUGIN_FILES = (
     "pairing.py",
     "queries.py",
     "reports.py",
+    "readiness.py",
     "mobile.py",
     "aliases.py",
     "brief.py",
@@ -29,6 +30,7 @@ PLUGIN_FILES = (
 SHARED_FILES = (
     "automaa_status/__init__.py",
     "automaa_status/remote.py",
+    "automaa_status/insights.py",
     "automaa_status/ecosystem.py",
     "automaa_status/mxu.py",
     "demo.json",

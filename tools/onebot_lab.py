@@ -114,7 +114,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.7.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.8.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
@@ -184,7 +184,12 @@ async def run(directory, chat, pipe=False, notify=False):
 
                         from PIL import Image as PNG
 
-                        assert raw["raw_message"] in ("MAA 状态图", "MAA 理智图", "MAA 日报图")
+                        assert raw["raw_message"] in (
+                            "MAA 状态图",
+                            "MAA 理智图",
+                            "MAA 日报图",
+                            "MAA 出门图",
+                        )
                         assert len(value) <= 512_000 and value.startswith(b"\x89PNG")
                         with PNG.open(BytesIO(value)) as image:
                             assert image.width == 864 and 600 <= image.height <= 1800
@@ -211,7 +216,7 @@ async def run(directory, chat, pipe=False, notify=False):
             expected and raw["raw_message"] == "MAA 卡片" and raw["message_type"] == "private"
         )
         if (
-            raw["raw_message"] in ("MAA 状态图", "MAA 理智图", "MAA 日报图")
+            raw["raw_message"] in ("MAA 状态图", "MAA 理智图", "MAA 日报图", "MAA 出门图")
             and expected
             and raw["message_type"] == "private"
         ):
@@ -251,8 +256,8 @@ async def run(directory, chat, pipe=False, notify=False):
             # File-backed samples are synthetic too. Put that label inside every image.
             read_brief = module.collect
 
-            async def simulated_brief(q):
-                return replace(await read_brief(q), demo=True)
+            async def simulated_brief(q, **options):
+                return replace(await read_brief(q, **options), demo=True)
 
             module.collect = simulated_brief
         plugin = module.AutoMAA(None, cfg)
@@ -267,7 +272,12 @@ async def run(directory, chat, pipe=False, notify=False):
             answer = {"reply": result}
             if images and event.get("raw_message") == "MAA 卡片":
                 answer["card"] = True
-            elif images and event.get("raw_message") in ("MAA 状态图", "MAA 理智图", "MAA 日报图"):
+            elif images and event.get("raw_message") in (
+                "MAA 状态图",
+                "MAA 理智图",
+                "MAA 日报图",
+                "MAA 出门图",
+            ):
                 answer["png"] = base64.b64encode(images[0]).decode("ascii")
             print(json.dumps(answer, ensure_ascii=False), flush=True)
         await plugin.terminate()
@@ -347,6 +357,14 @@ async def run(directory, chat, pipe=False, notify=False):
     )
     await check(payload("MAA 账号 主号", group=10002), "私聊")
     await check(payload("MAA 账号 主号", member=10003))
+    for command, expected in (
+        ("MAA 上号", "账号 2 · 主号"),
+        ("MAA 出门", "实测 120/135"),
+        ("MAA 出门 2", "暂无近期实测"),
+    ):
+        await check(payload(command), expected)
+        await check(payload(command, group=10002), "私聊")
+        await check(payload(command, member=10003))
     cfg["account_aliases"] = []
     await check(payload("MAA 2"), "130/135")
     await check(payload("MAA 3"), "未确认 1")
@@ -359,7 +377,12 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("MAA 订阅"), "尚未开启")
     await check(payload("MAA 订阅", member=10003))
     await check(payload("MAA 日报"), "快照内已结束")
-    for command, label in (("状态图", "运行状态"), ("理智图", "理智看板"), ("日报图", "每日汇总")):
+    for command, label in (
+        ("状态图", "运行状态"),
+        ("理智图", "理智看板"),
+        ("日报图", "每日汇总"),
+        ("出门图", "出门检查"),
+    ):
         await check(payload("MAA " + command), label)
         await check(payload("MAA " + command, member=10003))
         await check(payload("MAA " + command, group=10002), "私聊")

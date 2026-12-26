@@ -8,7 +8,7 @@ import stat
 import subprocess
 import sys
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -158,6 +158,47 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
                         ("POST", "/api/v1/logout"),
                     ],
                 )
+
+    async def test_private_advice_one_read_no_stale_advice_after_disconnect(self):
+        sys.path.insert(0, str(self.plugin.parent))
+        self.addCleanup(sys.path.remove, str(self.plugin.parent))
+        from astrbot_plugin_automaa.queries import Caller, Queries
+
+        who = Caller("aiocqhttp", "10000", "10001", "private")
+        other = Caller("aiocqhttp", "10000", "10003", "private")
+        config = {"source": "https", "bot_id": who.bot, "users": [who.user]}
+        bot = Queries(config, self.home / "status.json")
+        self.addAsyncCleanup(bot.close)
+        self.enterContext(patch.dict(os.environ, SSL_CERT_FILE=str(self.ca)))
+        await self.invoke(*self.pair)
+        now = datetime.now(timezone.utc)
+        self.status.update(active=None, busy=False)
+        first, second = self.status["plans"]
+        first.update(nextRunAt=(now + timedelta(hours=3)).isoformat())
+        first["sanity"][0].update(current=123, observedAt=now.isoformat())
+        second.update(nextRunAt=(now + timedelta(minutes=9)).isoformat())
+        self.assertIsNone(await bot.answer(other, "MAA 上号"))
+        for mode, expected in (
+            ("ok", ("10 分钟内有计划", "实测 123/135")),
+            ("down", ("无法获取", "无法获取")),
+            ("revoked", ("配对已失效", "配对已失效")),
+            ("control", ("控制权限", "控制权限")),
+            ("ok", ("10 分钟内有计划", "理智偏高")),
+        ):
+            self.mode = mode
+            previous = len(self.calls)
+            replies = await asyncio.gather(
+                *(bot.answer(who, cmd) for cmd in ("MAA 上号", "MAA 出门 1"))
+            )
+            self.assertEqual(self.calls[previous:], [("GET", "/api/v1/status")])
+            for text, key in zip(replies, expected, strict=True):
+                self.assertIn(key, text)
+                for value in ("上次记录", "private-response", self.origin, TOKEN):
+                    self.assertNotIn(value, text)
+                if mode != "ok":
+                    self.assertNotIn("理智偏高", text)
+                    self.assertNotIn("10 分钟内有计划", text)
+        self.assertEqual(len(self.calls), 7)
 
     async def test_queries_timeout_recovery_and_live_revocation(self):
         sys.path.insert(0, str(self.plugin.parent))

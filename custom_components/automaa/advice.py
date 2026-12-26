@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from fractions import Fraction
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+if __package__:
+    from .automaa_status.insights import login_hint, measured_sanity
+else:  # Standalone replays do not load Home Assistant.
+    from automaa_status.insights import login_hint, measured_sanity
+
 if TYPE_CHECKING:
-    from .automaa_status import Plan, Run, Snapshot
+    from .automaa_status import Run, Snapshot
     from .monitor import Check
 
 REASONS = ("unconfirmed", "review", "failed", "interrupted", "partial", "stale")
@@ -21,15 +25,13 @@ ADVICE_STATES = {
         "scheduled",
         "no_schedule",
         "active",
+        "busy_unknown",
         "partial",
         "undetermined",
     ),
     "login_hint": ("idle", "soon", "busy", "running", "stopping", "pending"),
 }
 ALL = tuple(ADVICE_STATES)
-RECENT = timedelta(hours=1)
-LONG_WAIT = timedelta(hours=2)
-IMMINENT = timedelta(minutes=10)
 HISTORY = 20
 MAX_DIGEST_ITEMS = 8
 
@@ -192,58 +194,33 @@ def _attention(snapshot: Snapshot, key: str, memory: Memory) -> tuple[str, bool]
     return ("clear" if outcome is not None else "undetermined"), False
 
 
-def _sanity(plan: Plan, now: datetime, generated: datetime, active: bool) -> View:
-    rows = [
-        r
-        for r in plan.readings
-        if r.observed_at <= generated and timedelta(0) <= now - r.observed_at <= RECENT
-    ]
-    attrs = {"recent": len(rows), "accounts": plan.accounts}
-    if not rows:
-        return View("undetermined", attrs)
-    best = max(rows, key=lambda r: (Fraction(r.observed, r.maximum), r.observed_at, -r.number))
-    attrs.update(
-        account_number=best.number,
-        observed=best.observed,
-        maximum=best.maximum,
-        observed_at=best.observed_at.isoformat(),
-    )
-    if best.observed * 10 < best.maximum * 9:
-        return View("normal" if len(rows) == plan.accounts else "partial", attrs)
-    if active:
-        return View("active", attrs)
-    if plan.next_run is None or plan.next_run < now:
-        return View("no_schedule", attrs)
-    if plan.next_run - now < LONG_WAIT:
-        return View("scheduled", attrs)
-    return View("high", attrs)
+def _sanity(snapshot: Snapshot, key: str, now: datetime) -> View:
+    insight = measured_sanity(snapshot, key, now)
+    attrs = {"recent": insight.recent, "accounts": insight.accounts}
+    if best := insight.peak:
+        attrs.update(
+            account_number=best.number,
+            observed=best.observed,
+            maximum=best.maximum,
+            observed_at=best.observed_at.isoformat(),
+        )
+    return View(insight.state, attrs)
 
 
 def _login(snapshot: Snapshot, now: datetime, checks: dict[str, Check]) -> View:
-    active = snapshot.plans.get(snapshot.active_plan)
-    next_run = min(
-        (p for p in snapshot.plans.values() if p.next_run and p.next_run >= now),
-        key=lambda p: (p.next_run, p.number),
-        default=None,
-    )
-    attrs = dict(
-        active_plan=active.number if active else None,
-        active_account=snapshot.active_account,
-        next_plan=next_run.number if next_run else None,
-        next_at=next_run.next_run.isoformat() if next_run else None,
-    )
-    if snapshot.state != "idle":
-        return View(snapshot.state, attrs)
-    if next_run and next_run.next_run - now <= IMMINENT:
-        return View("soon", attrs)
-    if any(p.next_run and p.next_run < now for p in snapshot.plans.values()):
-        # The target time has passed but the source has not rolled it forward yet.
-        return View("pending", attrs)
-    if any(
+    pending = any(
         check.state in {"grace", "deferred", "unobserved", "uncertain"} for check in checks.values()
-    ):
-        return View("pending", attrs)
-    return View("idle", attrs)
+    )
+    hint = login_hint(snapshot, now, pending=pending)
+    return View(
+        hint.state,
+        dict(
+            active_plan=hint.active_plan,
+            active_account=hint.active_account,
+            next_plan=hint.next_plan,
+            next_at=hint.next_at.isoformat() if hint.next_at else None,
+        ),
+    )
 
 
 class Advice:
@@ -338,10 +315,10 @@ class Advice:
                     dict(reasons=list(memory.reasons), quiet=mode, queued=bool(memory.queued)),
                 )
             if "sanity_notice" in self.enabled:
-                reading = _sanity(plan, now, snapshot.generated, snapshot.active_plan == key)
+                reading = _sanity(snapshot, key, now)
                 high = reading.state == "high"
                 notify = not first and high and not memory.high
-                if reading.state != "undetermined":
+                if reading.state not in {"undetermined", "busy_unknown"}:
                     memory.high = high
                 if not high:
                     memory.high_queued = False

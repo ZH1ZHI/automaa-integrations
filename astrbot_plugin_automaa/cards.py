@@ -9,11 +9,13 @@ from io import BytesIO
 from pathlib import Path
 
 from .aliases import Aliases
+from .automaa_status.insights import login_hint
 from .brief import Brief, earliest
 from .mobile import BEIJING, OUTCOMES, STATES, dot, local, short_time
+from .readiness import LOGIN_LABELS, MAX_NUMBER, PEAK_LABELS, ranked_readings
 from .reports import valid_runs
 
-TITLES = {"状态图": "运行状态", "理智图": "理智看板", "日报图": "每日汇总"}
+TITLES = {"状态图": "运行状态", "理智图": "理智看板", "日报图": "每日汇总", "出门图": "出门检查"}
 COLORS = {"🟢": "#087C64", "🟡": "#916100", "🟠": "#B45608", "🔴": "#BF3C44", "⚪": "#566D7F"}
 LIGHT = {"🟢": "#6BE5B9", "🟡": "#FFDC77", "🟠": "#FFBA6D", "🔴": "#FF8B80", "⚪": "#BDD0D9"}
 
@@ -148,6 +150,75 @@ def _energy(status, aliases):
     return top, "按回满时间排序", rows, "MAA 13  ·  查看账号编号与读数", None
 
 
+def _departure(view):
+    status = view.status
+    now = view.clock
+    hint = login_hint(status, now)
+    title = "AutoMAA"
+    if hint.active_plan and hint.active_plan <= MAX_NUMBER:
+        title += f"  ·  方案 {hint.active_plan}"
+        if hint.active_account and hint.active_account <= MAX_NUMBER:
+            title += f"  ·  账号 {hint.active_account}"
+    if hint.state in LOGIN_LABELS:
+        value = LOGIN_LABELS[hint.state]
+        sign = "⚪" if hint.state == "idle" else "🟡"
+    else:
+        value = STATES[hint.state]
+        sign = dot(hint.state)
+    if status.progress is not None:
+        value += f"   {status.progress:g}%"
+    if hint.next_plan and hint.next_at:
+        label = f"下次方案 {hint.next_plan}" if hint.next_plan <= MAX_NUMBER else "下次定时"
+        note = f"{label}  ·  {local(hint.next_at)}"
+    else:
+        note = "计划待核对" if status.next_run else "暂无定时"
+    if status.stale:
+        note = "进度久未更新  ·  " + note
+        sign = "🟡"
+    top = Row(title, value, note, sign)
+    rows = []
+    ordered = ranked_readings(status, now)
+    if len({plan.number for plan, _ in ordered}) != len(ordered):
+        rows = [Row("方案编号重复", "需核对", "请在 Mac 核对编号", "🟡")]
+    elif not ordered:
+        rows = [Row("暂无方案", "—", "快照没有可用的方案")]
+    else:
+        for plan, summary in ordered[:6]:
+            peak = summary.peak
+            label = f"方案 {plan.number}" if plan.number <= MAX_NUMBER else "方案编号过长"
+            if (
+                max(plan.number, plan.accounts) > MAX_NUMBER
+                or peak
+                and max(peak.observed, peak.maximum) > MAX_NUMBER
+            ):
+                rows.append(Row(label, "数值超出范围", "请在 Mac 核对"))
+                continue
+            coverage = f"近期 {summary.recent}/{plan.accounts}"
+            if not peak:
+                rows.append(Row(label, "暂无近期实测", coverage))
+                continue
+            label += f"  ·  账号 {peak.number}"
+            time = short_time(peak.observed_at, now)
+            note = f"实测 {time}  ·  {coverage}"
+            reason = PEAK_LABELS.get(summary.state)
+            if summary.state == "no_schedule":
+                reason = "计划待核对" if plan.next_run else "暂无定时"
+            if reason:
+                note += "  ·  " + reason
+            sign = {"high": "🟡", "active": "🟠", "normal": "🟢"}.get(summary.state, "⚪")
+            rows.append(
+                Row(
+                    label,
+                    f"{peak.observed}/{peak.maximum}",
+                    note,
+                    sign,
+                    peak.observed / peak.maximum,
+                )
+            )
+    section = "近 1 小时最高实测" + ("  ·  前 6 项" if len(ordered) > 6 and len(rows) == 6 else "")
+    return top, section, rows, "无法检测手机登录  ·  MAA 出门 查详情", status.progress
+
+
 def _day(view):
     status = view.status
     if not view.same_day:
@@ -207,6 +278,8 @@ def build_card(view: Brief, kind: str, aliases: Aliases) -> Card:
             "MAA 12  ·  查看来源时间",
             None,
         )
+    elif kind == "出门图":
+        result = _departure(view)
     elif kind == "理智图":
         result = _energy(status, labels)
     else:

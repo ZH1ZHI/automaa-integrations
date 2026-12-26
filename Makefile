@@ -54,7 +54,10 @@ test-astrbot-delivery: astrbot watch
 test-astrbot-dashboard: astrbot
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_dashboard.py
 
-.PHONY: test-stack ha-zip
+.PHONY: test-stack test-insights ha-zip
+test-insights: astrbot watch ha-zip
+	$(ASTRBOT_PYTHON) -I -B tests/insights_loopback.py "$(PYTHON)"
+
 test-stack: astrbot watch ha-zip
 	$(ASTRBOT_PYTHON) -I -B tests/stack_loopback.py "$(PYTHON)"
 
@@ -103,7 +106,7 @@ test-monitor-calendar:
 test-monitor-cadence: ha-zip
 	$(PYTHON) -I -B tests/monitor_cadence.py
 
-monitor-demo: ha-zip
+monitor-demo: ha-zip astrbot
 	$(PYTHON) -I -B lab/monitor_preview.py
 	$(PYTHON) -I -B tests/monitor_preview_offline.py
 

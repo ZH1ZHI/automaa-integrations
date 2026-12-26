@@ -17,12 +17,14 @@ from .automaa_status.mxu import read_mxu
 from .automaa_status.remote import Client, RemoteError
 from .messages import SOURCE_NAMES
 from .mobile import STATES, client_status, local, native_status
+from .readiness import readiness
 from .reports import details
 
 PREFIX = r"(?i)^/?maa(?=\s|$)"
 QUERY = re.compile(
     r"(?i)/?maa[ \t]+(?:(方舟|终末地|官方|AutoMAA|MXU|CLI|Core|Windows)[ \t]+)?"
     r"(状态|理智|上次|计划|回满|异常|今日|历史|进度|来源|"
+    r"上号|出门(?:[ \t]+[1-9][0-9]{0,5})?|"
     r"方案(?:[ \t]+[1-9][0-9]{0,5})?|账号(?:[ \t]+[1-9][0-9]{0,5}){0,2})"
 )
 TARGETS = {
@@ -79,6 +81,7 @@ MENU_TEXT = (
         for n, label in zip(SHORTCUTS, MENU_LABELS, strict=True)
     )
     + "\n\n查方案　MAA 方案 2\n查账号　MAA 账号 1 2"
+    + "\n\nMAA 上号\nMAA 出门\nMAA 出门图\n单查 MAA 出门 1"
     + "\n\nMAA 状态图\nMAA 理智图\nMAA 日报图\nMAA 提醒设置"
 )
 MENU_HINT = f"120 秒内可选一次\n回复编号 1–{len(SHORTCUTS)}"
@@ -169,6 +172,7 @@ class Queries:
         limit = config.get("max_age", 300)
         self.max_age = limit if type(limit) is int and 1 <= limit <= 86400 else 300
         self.last: LastRead | None = None
+        self.latest: datetime | None = None
         self.device: pairing.Session | None = None
         self.pending: asyncio.Task | None = None
         self.extras, self.port = extra_settings(config)
@@ -190,14 +194,14 @@ class Queries:
             self.pending.cancel()
             with suppress(asyncio.CancelledError):
                 await self.pending
-        self.device = self.last = None
+        self.device = self.last = self.latest = None
 
     async def _remote(self) -> Snapshot | str:
         home = self.file.parent
         try:
             device = await asyncio.to_thread(pairing.read_session, home)
             if device != self.device:
-                self.last = None
+                self.last = self.latest = None
                 self.device = device
             client = Client(device.origin, pairing.exchange)
             try:
@@ -209,7 +213,7 @@ class Queries:
             return result
         except RemoteError as error:
             if str(error) != "cannot_connect":
-                self.device = self.last = None
+                self.device = self.last = self.latest = None
             return str(error)
         finally:
             self.pending = None
@@ -375,8 +379,24 @@ class Queries:
             return "快照时间异常\n请检查设备时钟"
         if age > self.max_age:
             return "快照已过期"
-        if self.last and status.generated < self.last.generated:
+        if self.latest and status.generated < self.latest:
             return "快照时间倒退"
+        return None
+
+    def accept_snapshot(
+        self, status: Snapshot, now: datetime, *, private_check: bool = False
+    ) -> str | None:
+        """Watch for time moving backwards even when the last query was an image.
+
+        The timestamp is independent of the optional, explicitly historical
+        status fallback. Short-lived hints must not inherit a long cache policy.
+        """
+        if problem := self.snapshot_problem(status, now):
+            return problem
+        if self.source != "demo":
+            if private_check and (now - status.generated).total_seconds() > 300:
+                return "快照已过期\n此项仅看 5 分钟内"
+            self.latest = status.generated
         return None
 
     async def _native(self, who: Caller, query: str, group: bool) -> str | None:
@@ -389,7 +409,9 @@ class Queries:
             return "AutoMAA\n⚪ 数据源不可用"
         if isinstance(status, str):
             return self._unavailable(status, query, group)
+        check = query.split()[0] in ("上号", "出门")
         if self.source == "demo":
+            now = status.generated
             if query == "来源":
                 return "【模拟】\nAutoMAA\n内置数据不检查时效"
             time = "" if group else local(status.generated)
@@ -397,7 +419,7 @@ class Queries:
         else:
             now = datetime.now(timezone.utc)
             age = (now - status.generated).total_seconds()
-            if problem := self.snapshot_problem(status, now):
+            if problem := self.accept_snapshot(status, now, private_check=check):
                 detail = f"\n{ago(age)}生成" if not group and age > self.max_age else ""
                 return f"AutoMAA\n⚪ {problem}{detail}"
             # Cached replies are labelled historical and never carry a live status dot or bar.
@@ -431,5 +453,10 @@ class Queries:
                 if timing:
                     text += "\n" + timing
             return prefix + text
-        report = details(status, query, names)
+        if check:
+            report = readiness(
+                status, query, names, now, compact=self.config.get("compact_progress") is True
+            )
+        else:
+            report = details(status, query, names)
         return f"{prefix}AutoMAA · {query.split()[0]}\n{time}\n\n{report}"

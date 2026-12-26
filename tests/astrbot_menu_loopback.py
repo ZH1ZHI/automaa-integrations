@@ -83,11 +83,15 @@ async def open_mock(root, settings, process):
 async def exercise(root, settings, process):
     ws = await open_mock(root, settings, process)
     replies = ignored = pngs = 0
+    friend_inputs = 0
+    longest_wait = 0.0
 
     async def ask(command, expected=None, image=False, sender=lab.FRIEND):
-        nonlocal replies, ignored, pngs
+        nonlocal replies, ignored, pngs, friend_inputs, longest_wait
         event = lab.payload(command)
         event["user_id"] = event["sender"]["user_id"] = sender
+        friend_inputs += int(sender == lab.FRIEND)
+        started = asyncio.get_running_loop().time()
         await ws.send(json.dumps(event))
         if expected is None:
             try:
@@ -96,7 +100,11 @@ async def exercise(root, settings, process):
                 ignored += 1
                 return
             raise AssertionError("Unexpected activity for unrelated input")
-        frame = json.loads(await asyncio.wait_for(ws.recv(), 10))
+        # AstrBot 4.29.4 queues the 31st message from a session until the
+        # 60-second window rolls over. Keep the default Core policy in the lab.
+        timeout = 70 if friend_inputs > 30 else 10
+        frame = json.loads(await asyncio.wait_for(ws.recv(), timeout))
+        longest_wait = max(longest_wait, asyncio.get_running_loop().time() - started)
         assert frame["action"] == "send_private_msg", frame["action"]
         params = frame["params"]
         assert int(params["user_id"]) == lab.FRIEND and "group_id" not in params
@@ -149,6 +157,11 @@ async def exercise(root, settings, process):
         await ask("MAA 账号 副号", "副号")
         await ask("MAA 账号 主号", "120/135")
         await ask("MAA 账号 副号", sender=10003)
+        await ask("MAA 上号", "账号 2 · 副号")
+        await ask("MAA 出门", "实测 120/135")
+        await ask("MAA 出门 2", "暂无近期实测")
+        await ask("MAA 上号", sender=10003)
+        await ask("MAA 出门 1", sender=10003)
         await ask("MAA 7", "早于定时")
         await ask("MAA 16", "尚未订阅")
         await ask("MAA 订阅状态", "尚未订阅")
@@ -161,6 +174,8 @@ async def exercise(root, settings, process):
         await ask("MAA 日报图", "每日汇总", image="dynamic")
         await ask("MAA 理智图", "理智看板", image="dynamic")
         await ask("MAA 状态图", "运行状态", image="dynamic")
+        await ask("MAA 出门图", "出门检查", image="dynamic")
+        await ask("MAA 出门图", sender=10003)
         await ask("MAA 状态图", sender=10003)
         await ask("MAA 日报 20:40", sender=10003)
         await ask("MAA 退订", "已退订")
@@ -170,6 +185,7 @@ async def exercise(root, settings, process):
     print(
         f"AstrBot Core + OneBot loopback verified: {replies} private replies including {pngs} PNGs, {ignored} ignored inputs"
     )
+    print(f"Core session: {friend_inputs} simulated inputs, longest reply wait {longest_wait:.2f}s")
 
 
 def run_core(exercise, **options):

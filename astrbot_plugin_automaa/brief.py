@@ -51,7 +51,7 @@ class Brief:
             return False
 
 
-async def collect(q: Queries, *, now: datetime | None = None) -> Brief:
+async def collect(q: Queries, *, now: datetime | None = None, private_check: bool = False) -> Brief:
     """Use the query reader and its time limits. Do not log or persist raw responses."""
 
     async def native():
@@ -76,13 +76,14 @@ async def collect(q: Queries, *, now: datetime | None = None) -> Brief:
         )
         return ClientRow(kind, None, safe)
 
-    status, *others = await asyncio.gather(native(), *(extra(k) for k in q.extras))
+    sources = () if private_check else q.extras
+    status, *others = await asyncio.gather(native(), *(extra(k) for k in sources))
     stamp = now or datetime.now(timezone.utc)
     problem = ""
     if isinstance(status, str):
         problem = ERRORS.get(status, "快照不可用").splitlines()[0]
         status = None
-    if status and (issue := q.snapshot_problem(status, stamp)):
+    if status and (issue := q.accept_snapshot(status, stamp, private_check=private_check)):
         problem = issue.splitlines()[0]
         status = None
     return Brief(stamp, q.source == "demo", status, problem, tuple(others))

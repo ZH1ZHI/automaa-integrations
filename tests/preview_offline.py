@@ -25,8 +25,8 @@ assert (
     base64.b64decode(png, validate=True) == (root / "astrbot_plugin_automaa/menu.png").read_bytes()
 )
 for name, scene in scenes.items():
-    assert set(scene["images"]) <= {"MAA 日报图", "MAA 理智图", "MAA 状态图"}
-    for key in ["MAA 日报图", "MAA 理智图", "MAA 状态图"]:
+    assert set(scene["images"]) <= {"MAA 日报图", "MAA 理智图", "MAA 状态图", "MAA 出门图"}
+    for key in ["MAA 日报图", "MAA 理智图", "MAA 状态图", "MAA 出门图"]:
         assert "模拟" in scene["answers"][key]
         if key in scene["images"]:
             picture = base64.b64decode(scene["images"][key], validate=True)
@@ -74,6 +74,12 @@ for name, scene in scenes.items():
     ):
         assert scene["answers"][f"MAA {i}"] == scene["answers"]["MAA " + cmd]
     assert "MAA 16" in scene["answers"]["MAA 菜单"]
+    assert "无法检测手机登录" in scene["answers"]["MAA 上号"]
+    assert "实测 120/135" in scene["answers"]["MAA 出门 1"]
+    assert "近期读数 1/2" in scene["answers"]["MAA 出门 1"]
+    assert "130/135" not in scene["answers"]["MAA 出门"]
+    assert "实测 63/130" in scene["answers"]["MAA 出门 2"]
+    assert "备用" in scene["answers"]["MAA 出门"]
     assert "早于定时" in scene["answers"]["MAA 7"]
     assert "方案 2" in scene["answers"]["MAA 方案 2"]
     assert "120/135" in scene["answers"]["MAA 账号 1"]

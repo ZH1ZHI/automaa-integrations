@@ -12,6 +12,7 @@ WHEEL = ROOT / "dist" / f"automaa_status-{VERSION}-py3-none-any.whl"
 sys.path.insert(0, str(WHEEL))
 import automaa_status  # noqa: E402
 from automaa_status.ecosystem import Observation, TaskObserver, from_mxu  # noqa: E402
+from automaa_status.insights import login_hint, measured_sanity  # noqa: E402
 from automaa_status.mxu import read_mxu  # noqa: E402
 from automaa_status.remote import normalize_origin  # noqa: E402
 
@@ -22,6 +23,11 @@ assert snapshot.active and len(snapshot.history) == 2
 assert "130/135" in reply(snapshot, "MAA 理智", authorized=True)
 plan = snapshot.plans[snapshot.active_plan]
 assert [r.number for r in plan.readings] == [1, 2] and plan.reading.number == 2
+hint = login_hint(snapshot, snapshot.generated)
+assert (hint.state, hint.active_plan, hint.active_account) == ("running", 1, 2)
+reading = measured_sanity(snapshot, snapshot.active_plan, snapshot.generated)
+assert (reading.state, reading.recent, reading.accounts) == ("partial", 1, 2)
+assert reading.peak == plan.readings[0]
 assert callable(read_mxu)
 obs = from_mxu({"instances": {}}, snapshot.generated)
 assert Observation.decode(obs.encode(), "mxu").state == "no_instance"

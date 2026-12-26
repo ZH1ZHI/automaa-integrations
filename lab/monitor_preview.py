@@ -194,6 +194,7 @@ class Simulation:
         self.minute = -2
         self.events = []
         self.reads = 0
+        self.latest = None
 
     def stamp(self, minute):
         return (DUE + timedelta(minutes=minute)).isoformat()
@@ -335,16 +336,20 @@ class Simulation:
             )
         assert (method, route) == ("GET", "status")
         self.reads += 1
+        self.latest = self.response()
+        if self.latest is None:
+            raise RemoteError("cannot_connect")
+        return Response(*self.latest)
+
+    def response(self):
         if 13 <= self.minute < 18:
             if self.name == "service":
-                return Response(503, b"")
+                return 503, b""
             if self.name in {"host", "unknown"}:
-                raise RemoteError("cannot_connect")
+                return None
             if self.name == "auth" and self.minute >= 15:
-                return Response(401, b"")
-        return Response(
-            200, json.dumps(dict(status=self.status(), device={"canControl": False})).encode()
-        )
+                return 401, b""
+        return 200, json.dumps(dict(status=self.status(), device={"canControl": False})).encode()
 
     def signals(self, hass, clock, minute):
         self.minute = minute
@@ -394,6 +399,41 @@ async def pair_simulated(hass):
     entry = response["result"]
     await hass.async_block_till_done()
     return entry
+
+
+async def chat(root, latest, now):
+    """Ask the installed plugin against exactly the bytes HA saw on this tick."""
+    from astrbot_plugin_automaa.automaa_status.remote import RemoteError, Response
+
+    from astrbot_plugin_automaa import pairing
+    from astrbot_plugin_automaa.queries import Caller, Queries
+
+    calls = 0
+
+    async def exchange(method, url, headers, body):
+        nonlocal calls
+        calls += 1
+        assert method == "GET" and url.endswith("/api/v1/status") and body is None
+        if latest is None:
+            raise RemoteError("cannot_connect")
+        return Response(*latest)
+
+    session = pairing.Session("https://example.invalid", base64.b64encode(bytes(32)).decode())
+    caller = Caller("aiocqhttp", "10000", "10001", "private")
+    bot = Queries(dict(bot_id=caller.bot, users=[caller.user], source="https"), root / "unused")
+    commands = ("MAA 上号", "MAA 出门 1", "MAA 理智", "MAA 异常")
+    try:
+        with (
+            patch.object(pairing, "exchange", new=exchange),
+            patch.object(pairing, "read_session", return_value=session),
+            patch("astrbot_plugin_automaa.queries.datetime") as clock,
+        ):
+            clock.now.return_value = now
+            replies = await asyncio.gather(*(bot.answer(caller, command) for command in commands))
+            assert calls == 1 and all(replies)
+            return dict(zip(commands, replies, strict=True))
+    finally:
+        await bot.close()
 
 
 async def replay(hass, sim, clock):
@@ -451,6 +491,9 @@ async def replay(hass, sim, clock):
                     states=captured["states"],
                     note=FIRST if minute == -2 else notes[minute],
                     events=sim.events.copy(),
+                    private_replies=await chat(
+                        Path(hass.config.config_dir), sim.latest, clock.return_value
+                    ),
                 )
             )
             sim.events.clear()
@@ -479,14 +522,17 @@ async def generate(root, run=replay, scenario=Simulation, *, wall=False):
 
 
 def build(root):
-    with ZipFile(DIST / "automaa-homeassistant.zip") as archive:
-        assert archive.testzip() is None
-        archive.extractall(root)
+    for name in ("automaa-homeassistant.zip", "astrbot_plugin_automaa.zip"):
+        with ZipFile(DIST / name) as archive:
+            assert archive.testzip() is None
+            archive.extractall(root)
     sys.path.insert(0, str(root))
     sys.addaudithook(offline)
     data = asyncio.run(generate(root))
     frames = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     html = (LAB / "monitor_preview.html").read_text(encoding="utf-8")
+    copy = (LAB / "command_copy.js").read_text(encoding="utf-8")
+    html = html.replace("/*COPY*/", copy.replace("export function ", "function "))
     html = html.replace("/*BUNDLE*/", card_bundle(root)).replace("/*SCENES*/", frames)
     result = DIST / "ha-monitor-demo.html"
     result.write_text(html, encoding="utf-8")

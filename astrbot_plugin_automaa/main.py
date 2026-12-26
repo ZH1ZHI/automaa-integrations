@@ -32,7 +32,7 @@ from .queries import (
 from .receiver import Receiver
 
 HEALTH_ROUTE = "/astrbot_plugin_automaa/diagnostics"
-SPECIAL = re.compile(r"(?i)/?maa[ \t]+(日报|提醒设置|状态图|理智图|日报图)")
+SPECIAL = re.compile(r"(?i)/?maa[ \t]+(日报|提醒设置|状态图|理智图|日报图|出门图)")
 SETTINGS_HELP = (
     "Watch 提醒类别\n异常、恢复、设备\n理智、计划、通知\n"
     "MAA 订阅 理智 异常\nMAA 订阅 全部\nMAA 取消提醒\n\n"
@@ -301,7 +301,7 @@ class AutoMAA(Star):
                 elif special[1] == "提醒设置":
                     text = SETTINGS_HELP
                 elif special[1].endswith("图"):
-                    view = await collect(self.queries)
+                    view = await collect(self.queries, private_check=special[1] == "出门图")
                     aliases = self.queries.aliases()
                     card = build_card(view, special[1], aliases)
                     async with self.render_lock:

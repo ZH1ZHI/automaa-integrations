@@ -224,7 +224,7 @@ class DailyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("跨日", day.text())
         self.assertNotIn("2 次", day.text())
         empty = replace(old, status=None, problem="快照已过期")
-        for query in ("状态图", "理智图", "日报图"):
+        for query in ("状态图", "理智图", "日报图", "出门图"):
             card = build_card(empty, query, self.q.aliases())
             self.assertIn("快照已过期", card.text())
             self.assertNotIn("40%", card.text())
