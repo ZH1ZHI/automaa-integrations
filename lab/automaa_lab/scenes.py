@@ -148,3 +148,4 @@ def write_scene(config_dir, name):
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(dest)
+    return now

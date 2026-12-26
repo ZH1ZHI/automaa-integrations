@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from homeassistant import bootstrap, config_entries, core, loader
@@ -154,7 +155,9 @@ async def preview(root):
         assert await setup_sources(hass, include_mxu=False) == 44
         for name in [*SCENES, "数据过期"]:
             expired = name == "数据过期"
-            await hass.async_add_executor_job(write_scene, root, SCENES[0] if expired else name)
+            sampled = await hass.async_add_executor_job(
+                write_scene, root, SCENES[0] if expired else name
+            )
             if expired:
                 path = root / "automaa/sources/maa-core.json"
                 obs = await hass.async_add_executor_job(read_observation, path, "maa-core")
@@ -164,29 +167,35 @@ async def preview(root):
                 await entry.runtime_data.async_refresh()
             await hass.async_block_till_done()
             frames[name] = capture(hass)
-            frames[name]["answers"] = {
-                command: await query.answer(caller, command) for command in commands
-            }
-            frames[name]["answers"]["MAA 菜单"] += "\n\n" + MENU_HINT
-            frames[name]["answers"]["MAA 卡片"] = card_caption(True)
-            view = replace(await collect(query), demo=True)
-            frames[name]["answers"]["MAA 日报"] = digest(view)
-            frames[name]["images"] = {}
-            for kind in TITLES:
-                command = "MAA " + kind
-                model = build_card(view, kind, query.aliases())
-                png = await hass.async_add_executor_job(render, model)
-                if png:
-                    frames[name]["images"][command] = base64.b64encode(png).decode("ascii")
-                    frames[name]["answers"][command] = f"【模拟】\n{model.title} · {model.stamp}"
-                else:
-                    frames[name]["answers"][command] = "文字版\n" + model.text()
-            # Capture both layouts with the shipped plugin. Keep one copy of other replies.
-            frames[name]["compact"] = {
-                command: await compact.answer(caller, command)
-                for command, reply in frames[name]["answers"].items()
-                if "🟩" in reply or "🟥" in reply
-            }
+            # Evaluate every shortcut, full command and card at the sample time.
+            # Rendering a slower layout must not age only some replies by a second.
+            with patch("astrbot_plugin_automaa.queries.datetime") as clock:
+                clock.now.return_value = sampled
+                frames[name]["answers"] = {
+                    command: await query.answer(caller, command) for command in commands
+                }
+                frames[name]["answers"]["MAA 菜单"] += "\n\n" + MENU_HINT
+                frames[name]["answers"]["MAA 卡片"] = card_caption(True)
+                view = replace(await collect(query, now=sampled), demo=True)
+                frames[name]["answers"]["MAA 日报"] = digest(view)
+                frames[name]["images"] = {}
+                for kind in TITLES:
+                    command = "MAA " + kind
+                    model = build_card(view, kind, query.aliases())
+                    png = await hass.async_add_executor_job(render, model)
+                    if png:
+                        frames[name]["images"][command] = base64.b64encode(png).decode("ascii")
+                        frames[name]["answers"][command] = (
+                            f"【模拟】\n{model.title} · {model.stamp}"
+                        )
+                    else:
+                        frames[name]["answers"][command] = "文字版\n" + model.text()
+                # Capture both layouts with the shipped plugin. Keep one copy of other replies.
+                frames[name]["compact"] = {
+                    command: await compact.answer(caller, command)
+                    for command, reply in frames[name]["answers"].items()
+                    if "🟩" in reply or "🟥" in reply
+                }
     finally:
         await compact.close()
         await query.close()

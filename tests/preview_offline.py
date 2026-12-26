@@ -73,6 +73,9 @@ for name, scene in scenes.items():
         1,
     ):
         assert scene["answers"][f"MAA {i}"] == scene["answers"]["MAA " + cmd]
+    # Source age belongs to the sample, even when an export straddles a second.
+    live = 3 if name == "数据过期" else 4
+    assert scene["answers"]["MAA 来源"].count("刚刚生成") == live
     assert "MAA 16" in scene["answers"]["MAA 菜单"]
     assert "无法检测手机登录" in scene["answers"]["MAA 上号"]
     assert "实测 120/135" in scene["answers"]["MAA 出门 1"]
