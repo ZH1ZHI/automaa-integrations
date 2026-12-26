@@ -8,12 +8,13 @@
 
 | 想试什么 | 构建命令 | 打开 `dist/` 里的文件 |
 | --- | --- | --- |
+| [在手机上组合私聊指令](#在手机上组合私聊指令) | `make command-card` | `maa-command-card.html` |
 | 分类订阅、临时静默、取消和日报去重 | `make reminders-demo` | `astrbot-reminders-demo.html` |
 | 五种连接场景与两种提醒服务状态 | `make diagnostics-demo` | `astrbot-diagnostics-demo.html` |
 | 对照 HA 实体、QQ 文字与图片 | [装好开发依赖](#在本机试用)后运行 `make ecosystem-demo` | `maa-ecosystem-demo.html` |
 | 对照 HA 和私聊，核对计划、连接、实测理智与上号冲突 | [装好开发依赖](#在本机试用)后运行 `make monitor-demo` | `ha-monitor-demo.html` |
 
-四个页面都在本机回放模拟数据。分享完整预览时，请把四个 HTML 放在同一目录，方便从查询页进入提醒预览。查询、监测和提醒页的「复制指令」只在点击时复制当前选择的一条指令。浏览器禁止写入剪贴板时会选中文字，方便手动复制。
+手机指令卡可单独带走。其余四个页面在本机回放模拟数据，分享完整预览时请放在同一目录，便于从查询页进入提醒预览。各页仅在点击「复制指令」后复制当前选择的一条指令。浏览器拒绝写入时会选中文字，方便手动复制。
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
@@ -71,7 +72,20 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 
 本地和远程快照默认超过 5 分钟就提示过期。连接中断时，授权私聊可以看到标明时间的上次状态。主动提醒另由 Watch 发送。
 
+## 在手机上组合私聊指令
+
+先在仓库根目录运行 `make command-card`。没有 make 时可运行 `python3 -I -S -B lab/pocket.py`，只需 Python 3.11 及以上版本。将生成的 `dist/maa-command-card.html` 单独保存到手机，用支持脚本的浏览器打开。页面不需要服务器、账号、网络或其他文件。
+
+1. 点「查询」选择状态、上号、出门图等指令。16 个编号与插件的文字菜单一致。顶部会显示完整指令。
+2. 查方案 1 的第 2 个账号时，点「方案与账号 → 单个账号」，依次填 1 和 2。检查生成的 `MAA 账号 1 2`。填写快照里的序号，别填 QQ 号或游戏账号。
+3. 点「复制指令」，在自己已授权的 QQ 好友私聊里粘贴后发送。浏览器拒绝写入时，页面会选中文字供手动复制。文件预览不运行脚本时，仍可从文字清单选择指令。
+4. 在「提醒」中先查设置，再选静默时长、订阅类别或北京时间。标有「发送后修改提醒」的指令需要你发给插件才会生效。选中分类后生成的是完整替换指令，清空选择不会生成退订指令。「取消 Watch」保留日报，「取消日报」保留 Watch。
+
+页面不读系统剪贴板、不保存你的选择，也不能读取机器人当前设置。图片卡用于查看，个人 QQ 里点图不会把指令填进聊天框。想在本地试收发可打开[模拟提醒](#在本机体验-qq-主动提醒)。
+
 ## 验证私聊指令卡
+
+`make test-command-card` 用 Node.js 核对菜单、时间、编号、分类和复制行为。另可在配置好 AstrBot 开发环境后运行 `make test-command-routing`。它使用本地打包的插件、合成私聊和临时数据目录，将指令卡生成的命令实际送进离线消息处理流程，无需登录 QQ。
 
 准备好 [AstrBot 开发环境](astrbot_plugin_automaa/README.md#本地开发)后，在 macOS 或 Linux 运行 `make test-astrbot-menu`。它启动临时 AstrBot Core，通过回环 WebSocket 收发合成消息，检查图片内容、单次数字选择和陌生消息过滤。它不改动常驻实例，也不需要 QQ 登录。详见[指令与权限](astrbot_plugin_automaa/README.md#私聊指令卡)。
 

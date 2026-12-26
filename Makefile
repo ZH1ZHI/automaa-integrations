@@ -92,6 +92,16 @@ test-webhook: watch
 test-ecosystem: astrbot watch
 	$(PYTHON) -I -B tests/ecosystem_loopback.py -v
 
+.PHONY: command-card test-command-card test-command-routing
+command-card:
+	python3 -I -S -B lab/pocket.py
+
+test-command-card: command-card
+	node --test tests/pocket.test.mjs
+
+test-command-routing: command-card astrbot watch
+	node tests/pocket_routing.mjs "$(ASTRBOT_PYTHON)"
+
 .PHONY: ecosystem-demo diagnostics-demo reminders-demo test-reminders
 diagnostics-demo: astrbot
 	python3 -I -S -B lab/diagnostics_preview.py
@@ -121,7 +131,7 @@ monitor-demo: ha-zip astrbot
 	$(PYTHON) -I -B lab/monitor_preview.py
 	$(PYTHON) -I -B tests/monitor_preview_offline.py
 
-dist: lint test astrbot watch test-reminders ha-zip monitor-demo
+dist: lint test astrbot watch test-reminders test-command-card ha-zip monitor-demo
 	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
 	$(PYTHON) -I -S -B tests/wheel_offline.py
 	$(PYTHON) -I tests/ha_offline.py --archive -v

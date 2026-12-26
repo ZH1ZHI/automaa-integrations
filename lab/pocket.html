@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>MAA 指令卡 · 好友私聊</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f3f6f4;--paper:#fff;--ink:#122f39;--muted:#51696f;--rule:#d6e2df;
+  --tint:#dff4eb;--accent:#046553;--soft:#eaf0ee;--warn:#814411;--warnbg:#fff0d5;
+  --active:#09725c;--ice:#9ff4d8;--band:#102f39;--white:#f7fffe;
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#10191e;--paper:#19292e;--ink:#f3faf8;--muted:#b0c6cc;--rule:#344850;--tint:#193e36;--accent:#8ee8c9;--soft:#22363b;--warn:#ffd48c;--warnbg:#413522;--active:#70dcb4;--band:#112f38}
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+body>header,main,footer,.fallback{width:min(1050px,calc(100% - 48px));margin:auto}
+body>header,.brand,.tag,.head,.line,.chip,button,.row,footer{display:flex;align-items:center;gap:10px}
+body>header,.head,.line,footer{justify-content:space-between}
+body>header{padding:24px 0}
+@media(min-width:801px){.draft{display:flex;flex-direction:column}.draft #command{order:1}.draft #tip{order:2}.draft #copy{order:3}.draft #note{order:4}.draft #tip{min-height:0}}
+.brand svg{width:37px;height:37px}
+.tag{font-size:13px;color:var(--accent);font-weight:630;gap:7px}
+.tag:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+h1,h2,h3,p{margin:0}
+h1{font-size:21px;letter-spacing:-.035em;line-height:1.23}
+h2{font-size:17px;letter-spacing:-.02em}
+h3{font-size:15px}
+p,.small,small,footer{font-size:13px;color:var(--muted);line-height:1.6}
+.announce{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap}
+button,select,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;padding:10px 12px;line-height:1.4;background:var(--paper);border:1px solid var(--rule);border-radius:12px;justify-content:center;font-size:14px;font-weight:570;min-height:46px;touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--active);outline-offset:3px}
+button:disabled{opacity:.52;cursor:default}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--tint);font-weight:680}
+@media(hover:hover){button:hover:not(:disabled){border-color:var(--accent)}}
+button:active:not(:disabled){transform:translateY(1px)}
+main{display:grid;grid-template-columns:minmax(298px,.78fr) minmax(0,1.22fr);gap:clamp(16px,3.2vw,42px);align-items:start}
+aside{position:sticky;top:18px;align-self:start;z-index:2}
+.draft{background:var(--band);border-radius:22px;padding:23px;color:var(--white);border:1px solid #26505a}
+.head{color:#c1dce0;font-size:13px;font-weight:540}
+.chip{padding:4px 10px;border-radius:8px;line-height:1.45;font-size:12px;font-weight:670;color:#a3f4d6;background:#1b514b}
+.chip.change{background:#543f21;color:#ffe5ac}
+.chip.error{background:#60343b;color:#ffe3e0}
+textarea{display:block;appearance:none;width:100%;resize:none;padding:0;overflow:hidden;border-radius:2px;margin:22px 0 12px;border:0;background:transparent;font-size:24px;line-height:1.35;font-weight:675;color:var(--white);white-space:pre-wrap;overflow-wrap:anywhere;caret-color:transparent;outline-offset:4px}
+textarea::placeholder{color:#b7d0d4;opacity:1}
+textarea:focus-visible,.draft button:focus-visible{outline-color:var(--ice)}
+#tip{color:#d4e6e7;min-height:3.2em;overflow-wrap:anywhere}
+#copy{margin-top:16px;border:none;background:var(--ice);color:#073c35;padding:12px 18px;border-radius:11px;width:100%;font-size:16px;font-weight:660}
+#copy svg{width:18px;height:18px}
+#note{margin:10px 0 0;color:#c0dadd;font-size:13px;min-height:1.55em;text-align:center}
+.how{padding:18px 9px 0}
+.how p{margin:5px 0 16px}
+.steps{display:flex;gap:6px;padding:4px;border-radius:14px;background:var(--soft);margin-bottom:23px}
+.steps button{flex:1;min-height:44px;background:none;border:none;color:var(--muted);border-radius:11px;font-size:15px}
+.steps button[aria-pressed=true]{color:var(--accent);background:var(--paper);box-shadow:0 1px 4px #0b2a3720}
+.panel+.panel,.form+.panel{margin-top:22px}
+#extras{grid-template-columns:repeat(3,minmax(0,1fr))}
+#extras button{justify-content:center}
+.line{margin:0 0 12px;align-items:baseline;flex-wrap:wrap;gap:5px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid button{justify-content:flex-start;text-align:left;padding:11px 12px;gap:9px;min-height:50px}
+.grid button svg{color:var(--accent);width:19px;height:19px;flex:none;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+#menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.num{display:inline-flex;align-items:center;justify-content:center;background:var(--soft);color:var(--muted);font-size:.9em;font-weight:640;width:28px;height:25px;border-radius:7px;flex:none}
+[aria-pressed=true] .num{background:var(--accent);color:var(--paper)}
+fieldset{padding:0;border:0;margin:0}
+legend,label,.legend{font-size:14px;font-weight:600;padding:0}
+legend,.legend{margin:0 0 10px}
+.form{border-radius:18px;border:1px solid var(--rule);padding:20px;background:var(--paper)}
+.form+.form{margin-top:15px}
+.form button:not([aria-pressed=true]){background:var(--bg)}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.inputs{display:flex;gap:14px;margin:16px 0}
+.inputs label{flex:1}
+input,select{width:100%;font-size:16px;display:block;min-height:46px;color:var(--ink);background-color:var(--bg);padding:9px 12px;border:1px solid var(--rule);border-radius:10px;margin-top:6px;font-weight:570}
+select{appearance:none;-webkit-appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 52%),linear-gradient(135deg,currentColor 50%,transparent 52%);background-repeat:no-repeat;background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;background-size:5px 5px}
+input[aria-invalid=true]{border-color:var(--warn);background:var(--warnbg)}
+.tip{background:var(--soft);padding:12px 15px;border-radius:12px;margin-top:15px}
+.subhead{margin:20px 0 11px}
+.row{gap:7px;flex-wrap:wrap}
+.row button{flex:1;padding:10px 7px}
+.settings{display:grid;gap:8px;grid-template-columns:repeat(3,1fr)}
+#topic-list button{gap:6px}
+#topic-list button[aria-pressed=true]:before{content:'✓';font-size:12px;font-weight:750}
+#topic-list{margin:14px 0}
+#timing .inputs{align-items:end;margin:0 0 12px;gap:9px}
+#minutes{margin:0}
+#presets{margin-top:10px}
+#duration{margin:12px 0}
+#duration label{flex:1}
+#duration button{min-height:46px;align-self:flex-end}
+#duration input{width:100%}
+.fill{width:100%;margin:10px 0}
+.warning{color:var(--warn);background:var(--warnbg);padding:11px 14px;border-radius:12px;margin-top:12px}
+footer{margin:22px auto;padding:17px 0 10px;border-top:1px solid var(--rule);flex-wrap:wrap;gap:5px}
+.fallback{padding:20px 0}
+.fallback li{margin:6px 0}
+.fallback code{font-size:15px;color:var(--accent);font-weight:620}
+@media(max-width:940px){.grid button{padding:10px 7px;gap:6px}.grid{gap:7px}.draft{padding:19px}.grid button svg{width:17px;height:17px}.steps{margin-bottom:17px}}
+@media(max-width:800px){
+  body>header,main,footer,.fallback{width:min(580px,calc(100% - 30px))}
+  body>header{padding:15px 0}h1{font-size:19px}.brand svg{width:32px;height:32px}.tag{font-size:12px}
+  main{display:flex;flex-direction:column;gap:0}aside,article{width:100%}
+  aside{top:0;padding:4px 0 12px;background:var(--bg)}
+  .draft{padding:14px 16px 13px;border-radius:18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;align-items:center}
+  .draft .head{grid-column:1/-1}.draft #tip,.draft #note{grid-column:1/-1;min-height:0}
+  #note{text-align:left;margin:0;font-size:12px;line-height:1.45}
+  textarea{margin:0;font-size:20px;line-height:1.45}
+  #copy{margin:0;width:auto;font-size:14px;padding:10px 14px;gap:7px}
+  .draft #tip{font-size:13px;line-height:1.55}
+  .how{display:none}.steps button{font-size:14px}.form{padding:16px}
+  .grid button{padding:10px 12px}button,input,select{scroll-margin-top:230px;scroll-margin-bottom:36px}
+  footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+}
+@media(max-width:465px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid button{gap:8px}.line{margin-bottom:9px}.line small{font-size:12px}
+  .tag{gap:5px}.grid button{padding:9px 10px;font-size:14px;min-height:47px}
+  .steps button{padding:9px 4px}.steps{gap:3px}.form{padding:14px}.panel+.panel{margin-top:18px}
+  .modes button{padding:10px 6px}.settings button{padding:10px 6px}
+}
+@media(max-width:360px){
+  body>header,main,footer,.fallback{width:calc(100% - 22px)}
+  .tag{font-size:11px}.brand{gap:7px}.grid button{padding:9px 8px;font-size:13px}
+  .draft{padding:13px;gap:6px 8px}textarea{font-size:18px}#copy{font-size:13px;padding:10px}#copy svg{display:none}
+  .head{font-size:12px}.chip{font-size:11px}.line small{width:100%}.settings{grid-template-columns:repeat(2,1fr)}
+  .row button{font-size:13px}.form{padding:12px}.inputs{gap:8px}
+}
+@media(max-height:590px){aside{position:static}}
+@media print{main,.tag{display:none}.fallback[hidden]{display:block!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#102f39"/><path d="M5 19h6l4-9 5 16 4-9h7" stroke="#77eecc" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/></svg>
+    <h1>MAA 指令卡</h1>
+  </div>
+  <span class="tag">离线 · 仅本机</span>
+</header>
+<div id="plain" class="fallback">
+  <h2>好友私聊指令</h2>
+  <p>选择文字复制，再到 QQ 私聊粘贴发送。在支持脚本的浏览器中打开可点选和组合指令。</p>
+  <ol>/*LIST*/</ol>
+  <p>查看占用用 <code>MAA 上号</code>，看近期理智用 <code>MAA 出门图</code>。已订阅的好友发送 <code>MAA 静默 45</code> 可暂停 45 分钟的 Watch 提醒。</p>
+</div>
+<main id="app" hidden>
+  <aside>
+    <section class="draft" aria-label="确认要复制的指令">
+      <div class="head"><label for="command">待复制的指令</label><span class="chip" id="kind">只读查询</span></div>
+      <textarea id="command" readonly spellcheck="false" rows="1" placeholder="请检查选项" aria-describedby="tip"></textarea>
+      <button type="button" id="copy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" aria-hidden="true"><rect x="9" y="8" width="11" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/></svg>
+        复制指令
+      </button>
+      <p id="tip"></p>
+      <div class="announce" aria-live="polite" aria-atomic="true" id="announce"></div>
+      <p id="note" role="status">复制后到 QQ 好友私聊粘贴，手动发送。</p>
+    </section>
+    <div class="how">
+      <h3>先点选，再复制</h3>
+      <p>只在你点「复制指令」时写入剪贴板。此页不会登录、发送消息或保存选择。</p>
+      <h3>序号以当前快照为准</h3>
+      <p>不需要填写 QQ 号或游戏账号。若调整过方案顺序，先用「账号理智」核对编号。</p>
+    </div>
+  </aside>
+  <article>
+    <nav class="steps" aria-label="选择指令类别">
+      <button data-tab="lookup" aria-controls="lookup" aria-pressed="true">查询</button>
+      <button data-tab="plans" aria-controls="plans" aria-pressed="false">方案与账号</button>
+      <button data-tab="alerts" aria-controls="alerts" aria-pressed="false">提醒</button>
+    </nav>
+    <section id="lookup">
+      <div class="panel">
+        <div class="line"><h2>手机常用</h2><small>点选后核对指令</small></div>
+        <div class="grid" id="quick"></div>
+      </div>
+      <div class="panel">
+        <div class="line"><h2>全部查询</h2><small>编号与插件菜单一致</small></div>
+        <div class="grid" id="menu-grid"></div>
+      </div>
+      <div class="panel">
+        <div class="line"><h2>更多入口</h2></div>
+        <div class="grid" id="extras"></div>
+      </div>
+    </section>
+    <section id="plans" hidden>
+      <div class="line"><h2>按序号查询</h2><small>不会启动或停止任务</small></div>
+      <div class="form">
+        <fieldset><legend>想查哪一项？</legend>
+          <div class="modes" id="modes">
+            <button data-mode="方案" aria-pressed="true">方案详情</button>
+            <button data-mode="出门" aria-pressed="false">近期实测</button>
+            <button data-mode="账号" aria-pressed="false">方案内账号</button>
+            <button data-mode="单个账号" aria-pressed="false">单个账号</button>
+          </div>
+        </fieldset>
+        <div class="inputs">
+          <label>方案序号<input inputmode="numeric" id="plan" value="1" autocomplete="off" spellcheck="false" aria-describedby="tip"></label>
+          <label id="slot" hidden>账号序号<input inputmode="numeric" id="account" value="1" autocomplete="off" spellcheck="false" aria-describedby="tip"></label>
+        </div>
+        <p>只填方案和账号在列表中的位置。序号从 1 开始，最多 6 位。请勿填写真实账号或手机号。</p>
+        <p class="tip">例如，你想查方案 1 内的第二个账号，点「单个账号」，方案填 1，账号填 2。</p>
+      </div>
+      <div class="panel">
+        <div class="line"><h2>忘了序号？</h2></div>
+        <div class="modes" id="overview"></div>
+      </div>
+    </section>
+    <section id="alerts" hidden>
+      <div class="line"><h2>个人提醒</h2><small>先看自己的订阅，再决定是否修改</small></div>
+      <div class="modes" id="settings"></div>
+      <div class="form subhead">
+        <h3>上课静默</h3>
+        <p>适用于已订阅 Watch 的好友。静默结束后合并匹配的提醒，日报照常。</p>
+        <div class="row" id="presets">
+          <button data-duration="30">30 分钟</button>
+          <button data-duration="45">45 分钟</button>
+          <button data-duration="90">90 分钟</button>
+        </div>
+        <div class="row" id="duration">
+          <label>分钟数（1–180）<input id="minutes" inputmode="numeric" value="45" autocomplete="off" spellcheck="false" aria-describedby="tip"></label>
+          <button id="set-quiet">填入静默指令</button>
+        </div>
+        <div class="modes"><button id="preview">静默预览</button><button id="end">提前结束</button></div>
+      </div>
+      <div class="form">
+        <h3>Watch 订阅</h3>
+        <p>选择希望收到的分类。发送后会替换原范围，移除的分类会清掉对应的待发项。</p>
+        <div class="settings" id="topic-list" role="group" aria-label="提醒分类"></div>
+        <div class="modes"><button id="all">全选分类</button><button id="clear">清空选择</button></div>
+      </div>
+      <div class="form" id="timing">
+        <h3>每天收一份日报</h3>
+        <p>使用北京时间。管理员需先启用日报服务。</p>
+        <div class="inputs">
+          <label>小时<select id="hour"></select></label>
+          <label>分钟<select id="minute"></select></label>
+        </div>
+        <div class="modes"><button id="daily-check">查日报设置</button><button id="set-daily">填入日报指令</button></div>
+      </div>
+      <div class="form">
+        <h3>分别关闭</h3>
+        <p>两项独立。这里仅生成指令，发给机器人后才会生效。</p>
+        <div class="modes subhead">
+          <button id="stop-watch">取消 Watch</button>
+          <button id="stop-daily">取消日报</button>
+        </div>
+        <p class="warning">取消 Watch 会清除待发提醒和静默设置。临时免打扰请用「上课静默」。</p>
+      </div>
+    </section>
+  </article>
+</main>
+<footer><span>AutoMAA Integrations · AstrBot 0.9.0</span><span>不登录，不读取消息，不自动发送。</span></footer>
+<script id="menu" type="application/json">/*MENU*/</script>
+<script>
+/*MODEL*/
+/*COPY*/
+const byId=id=>document.getElementById(id);
+const menu=JSON.parse(byId("menu").textContent);
+const output=byId("command"), copy=byId("copy");
+const resetCopy=bindCopy(output,copy,byId("note"));
+const buttons=(el)=>[...el.querySelectorAll("button")];
+const pressed=(b,value)=>b.setAttribute("aria-pressed",String(value));
+const active=b=>b.getAttribute("aria-pressed")==="true";
+const actions=new Set();
+function resizeCommand(){
+  output.style.height="auto";
+  output.style.height=output.scrollHeight+"px";
+}
+function present(b,action,fields={}){
+  const state=draft(menu,action,fields);
+  for (const item of actions) pressed(item,b===item);
+  output.value=state.command;
+  copy.disabled=!state.command;
+  const badge=byId("kind");
+  badge.textContent=!state.command?"请检查":state.change?"发送后修改提醒":"只读查询";
+  badge.className="chip"+(!state.command?" error":state.change?" change":"");
+  byId("tip").textContent=state.tip;
+  byId("announce").textContent=state.command?badge.textContent+"，"+state.command:state.tip;
+  resetCopy();
+  resizeCommand();
+}
+function activate(b,run){
+  actions.add(b);
+  pressed(b,false);
+  b.onclick=()=>run(b);
+  return b;
+}
+function pick(id,key){
+  activate(byId(id),b=>present(b,"read",{key}));
+}
+function add(parent,label,go){
+  const b=document.createElement("button");
+  b.type="button";b.textContent=label;
+  byId(parent).append(b);
+  return activate(b,go);
+}
+function menuKey(parent,index){
+  const b=add(parent,menu[index][0],b=>present(b,"menu",{index}));
+  const n=document.createElement("span");
+  n.className="num";n.textContent=String(index+1).padStart(2,"0");
+  b.prepend(n);
+  return b;
+}
+const primary=[
+  ["上号","上号检查","M12 3l8 3v6q0 6-8 9-8-3-8-9V6z M8 12l3 3 5-6"],
+  ["出门","出门前","M4 21V4l10-2v19z M7 12h1 M17 7h3v14h-3"],
+  ["出门图","出门图","M4 4h16v16H4z M4 16l5-5 4 4 2-2 5 5 M15 8h1v1h-1z"],
+  ["状态图","状态图","M3 5h18v14H3z M5 12h3l2-4 4 8 2-4h3"],
+  ["理智图","理智图","M9 2h6 M12 3v3 M5 13a7 7 0 1 1 14 0 7 7 0 1 1-14 0 M12 13l3-3 M18 5l2 2"],
+  ["日报图","日报图","M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h8 M8 17h5"]
+];
+for(const [key,label,path] of primary){
+  const b=add("quick",label,b=>present(b,"read",{key}));
+  const ns=document.querySelector(".brand svg").namespaceURI;
+  const svg=document.createElementNS(ns,"svg");
+  const p=document.createElementNS(ns,"path");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("aria-hidden","true");
+  svg.setAttribute("fill","none");
+  svg.setAttribute("stroke","currentColor");
+  p.setAttribute("d",path);
+  svg.append(p);b.prepend(svg);
+}
+for(let n=0;n<menu.length;n++) menuKey("menu-grid",n);
+for(const key of ["日报","菜单","卡片"])add("extras",key,b=>present(b,"read",{key}));
+for(const n of [12,13])menuKey("overview",n);
+menuKey("settings",15);
+add("settings","提醒说明",b=>present(b,"read",{key:"提醒设置"}));
+function field(id,valid){
+  const element=byId(id);
+  element.setAttribute("aria-invalid",String(!valid(element.value)));
+  return element.value;
+}
+function planQuery(){
+  const mode=buttons(byId("modes")).find(active).dataset.mode;
+  const single=mode==="单个账号";
+  byId("slot").hidden=!single;
+  const valid=s=>/^[1-9][0-9]{0,5}$/.test(s);
+  const plan=field("plan",valid);
+  const account=single?field("account",valid):"";
+  present(null,"plan",{mode,plan,account});
+}
+for(const b of buttons(byId("modes"))){
+  b.onclick=()=>{
+    buttons(byId("modes")).forEach(v=>pressed(v,b===v));
+    planQuery();
+  };
+}
+for(const id of ["plan","account"]) byId(id).oninput=planQuery;
+
+
+function quietCommand(){
+  const minutes=field("minutes",s=>/^[1-9][0-9]{0,2}$/.test(s)&&Number(s)<=180);
+  const preset=buttons(byId("presets")).find(b=>b.dataset.duration===minutes);
+  present(preset||byId("set-quiet"),"quiet",{minutes});
+}
+for(const b of buttons(byId("presets"))){
+  activate(b,()=>{
+    byId("minutes").value=b.dataset.duration;
+    quietCommand();
+  });
+}
+activate(byId("set-quiet"),quietCommand);
+byId("minutes").oninput=quietCommand;
+pick("preview","静默预览");
+activate(byId("end"),b=>present(b,"end"));
+
+const options=byId("topic-list");
+function subscribe(){
+  const selected=buttons(options).filter(active).map(b=>b.textContent);
+  present(null,"filter",{selected});
+}
+for(const text of topics){
+  const b=document.createElement("button");
+  b.textContent=text;
+  pressed(b,false);
+  b.onclick=()=>{pressed(b,!active(b));subscribe();};
+  options.append(b);
+}
+for(const id of ["all","clear"]) byId(id).onclick=()=>{
+  buttons(options).forEach(b=>pressed(b,id==="all"));
+  subscribe();
+};
+function daily(){
+  const time=byId("hour").value+":"+byId("minute").value;
+  present(byId("set-daily"),"daily",{time});
+}
+for(const [id,size,selected] of [["hour",24,20],["minute",60,30]]){
+  const field=byId(id);
+  for(let i=0;i<size;i++) field.add(new Option(String(i).padStart(2,"0")));
+  field.selectedIndex=selected;
+  field.onchange=daily;
+}
+pick("daily-check","日报状态");
+activate(byId("set-daily"),daily);
+activate(byId("stop-watch"),b=>present(b,"stopWatch"));
+activate(byId("stop-daily"),b=>present(b,"stopDaily"));
+
+const tabs=buttons(document.querySelector(".steps"));
+for (const tab of tabs){
+  tab.onclick=()=>{
+    for(const b of tabs){
+      pressed(b,tab===b);
+      byId(b.dataset.tab).hidden=tab!==b;
+    }
+    // Switching pages always returns to a read-only choice.
+    if(tab.dataset.tab==="plans") planQuery();
+    else buttons(byId(tab.dataset.tab==="lookup"?"menu-grid":"settings"))[0].click();
+  };
+}
+window.addEventListener("resize",resizeCommand);
+output.onclick=()=>output.select();
+byId("app").hidden=false;
+byId("plain").hidden=true;
+tabs[0].click();
+</script>
+</body>
+</html>
