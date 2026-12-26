@@ -366,14 +366,14 @@ class Simulation:
         )
 
 
-async def configure(hass, entry, enabled, advice=False):
+async def configure(hass, entry, enabled, advice=False, *, grace_minutes=15):
     manager = hass.config_entries.options
     form = await manager.async_init(entry.entry_id)
     response = await manager.async_configure(
         form["flow_id"],
         dict(
             monitor_enabled=enabled,
-            grace_minutes=15,
+            grace_minutes=grace_minutes,
             failure_threshold=3,
             host_sensor=HOST,
             maintenance_entity=MAINTENANCE,

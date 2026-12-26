@@ -20,6 +20,7 @@ from .events import DEFAULT_POLICY, Monitor, PlanState, Policy, State
 
 MAX_PENDING = 256
 MAX_BYTES = 8_000_000
+MAX_TIMESTAMP = datetime.max.replace(tzinfo=timezone.utc).timestamp()
 
 
 class StoreError(Exception):
@@ -100,6 +101,17 @@ class Outbox:
                 raise StoreError("source or destination mismatch, use a separate state directory")
             data = record["state"]
             data["plans"] = {key: PlanState(**value) for key, value in data["plans"].items()}
+            # Store the optional second slot outside State so older v1 readers
+            # can still load the original outbox and retry metadata.
+            for key, following in record.get("following", {}).items():
+                plan = data["plans"][key]
+                if (
+                    type(following) not in (int, float)
+                    or plan.due is None
+                    or not plan.due < following < MAX_TIMESTAMP
+                ):
+                    raise ValueError
+                plan.following = following
             self.state = State(**data)
             self.pending = record["pending"]
             self.attempts = record["attempts"]
@@ -118,6 +130,13 @@ class Outbox:
             "attempts": self.attempts,
             "retry_at": self.retry_at,
         }
+        following = {}
+        for key, plan in record["state"]["plans"].items():
+            next_slot = plan.pop("following")
+            if next_slot is not None:
+                following[key] = next_slot
+        if following:
+            record["following"] = following
         record["checksum"] = _digest(record)
         write_private(self.path, encode(record))
 

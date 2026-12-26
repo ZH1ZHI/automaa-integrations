@@ -113,7 +113,7 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 ## 无人值守的 Mac
 
 - 和 AutoMAA 在同一台 Mac 上时，Watch 可直接调用指定的 `AutoMAARunner --status`。如果还要发现整机离线，在另一台常在线设备上运行 Watch，使用独立的只读 HTTPS 配对。
-- 默认关注运行失败、中断、部分完成、进度停滞、人工核对、失联和恢复。可选开启计划未观察到开跑和理智回满预警。按运行和方案分别去重，避免续跑时重复提醒。
+- 默认关注运行失败、中断、部分完成、进度停滞、人工核对、失联和恢复。可选开启计划未观察到开跑和理智回满预警。按运行和方案分别去重，避免续跑时重复提醒。[连续计划](docs/webhook.md#连续计划如何判断)会按预计启动时间分别核对。
 - `make watch-demo` 在终端预览中文提醒。实际监控默认输出逐行 JSON。只有显式加 `--send` 并配置接收端才开始投递。详见[使用指南](docs/webhook.md)和[接收端验签示例](examples/verify_webhook.py)。
 
 ## 在浏览器里看模拟仪表盘
@@ -154,6 +154,7 @@ make test
 
 | 命令 | 检查内容 |
 | --- | --- |
+| `make test-schedule-delivery` | 让 HA 与 Watch 读取同一批模拟计划，再由打包的 AstrBot 插件接收提醒。核对连续两轮未见启动、迟到、改期和静默摘要。[复测步骤](docs/verification.md#计划提醒如何跨轮次核对) |
 | `make test-insights` | 同一组模拟快照先由 HA 验证，再通过本机模拟 OneBot 私聊核对上号提示、出门前的实测理智和图片。默认加速一轮，也可[等真实轮询](docs/ha-monitor.md#对照两端回复) |
 | `make test-stack` | 三个安装包读取同一批模拟数据。对比 44 个 HA 实体、聊天回复和签名提醒，覆盖文件损坏、单个客户端断线与恢复。主动注入故障时会看到两条预期的读取错误 |
 | `make test-astrbot-quiet` | 用真实计时验证四个好友分别静默、即时收件、提前结束和取消，检查到期合并与重试顺序，约 90 秒。构建后也可运行 `.lab/venv/bin/python -I -B tests/quiet_loopback.py --minutes 45` 实测一节课 |

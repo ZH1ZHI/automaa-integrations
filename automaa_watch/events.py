@@ -39,6 +39,13 @@ class PlanState:
     due: float | None = None
     overdue: bool = False
     near_full: bool = False
+    following: float | None = field(default=None, init=False)
+
+    def arm(self, due: float | None) -> None:
+        """Replace the tracked occurrence without changing unrelated alerts."""
+        self.due = due
+        self.following = None
+        self.overdue = False
 
 
 @dataclass
@@ -196,9 +203,9 @@ class Monitor:
                 )
             memory.review = review
             if self.policy.schedule_grace is not None:
-                events.extend(self._schedule(snapshot, key, memory, gap))
+                events.extend(self._schedule(snapshot, key, memory, gap, now))
             else:
-                memory.due, memory.overdue = None, False
+                memory.arm(None)
             if self.policy.sanity_lead is None:
                 memory.near_full = False
             elif snapshot.active_plan != key:
@@ -264,38 +271,56 @@ class Monitor:
                 return [Event("run.progress_resumed", {"plan": number})]
         return []
 
-    def _schedule(self, snapshot: Snapshot, key: str, memory: PlanState, gap: bool) -> list[Event]:
-        """Look for *any* observed start. v1 cannot distinguish scheduled from manual runs."""
-        now = snapshot.generated.timestamp()
+    def _schedule(
+        self, snapshot: Snapshot, key: str, memory: PlanState, gap: bool, clock: datetime
+    ) -> list[Event]:
+        """Watch one occurrence until the next known slot. v1 has no trigger IDs."""
+        now = min(snapshot.generated, clock)
         plan = snapshot.plans[key]
-        upcoming = plan.next_run.timestamp() if plan.next_run else None
-        future = upcoming if upcoming is not None and upcoming > now else None
-        due = memory.due
-        if due is None or now < due:
-            memory.due = future
+        future = plan.next_run.timestamp() if plan.next_run and plan.next_run > now else None
+        if memory.following is not None and memory.following <= now.timestamp():
+            # A new slot owns any start from its due time onward, even if the
+            # previous slot was never observed or the source was busy.
+            memory.arm(memory.following)
+        if memory.due is None or now.timestamp() < memory.due:
+            memory.arm(future)
             return []
 
-        data = {
-            "plan": plan.number,
-            "scheduled_at": datetime.fromtimestamp(due, timezone.utc).isoformat(),
-        }
+        due = datetime.fromtimestamp(memory.due, timezone.utc)
+        data = {"plan": plan.number, "scheduled_at": due.isoformat()}
         runs = snapshot.history + ((snapshot.active,) if snapshot.active else ())
-        if any(r.plan_id == key and due <= r.started_at.timestamp() <= now for r in runs):
+        if any(
+            r.plan_id == key
+            and due <= r.started_at <= now
+            and r.started_at <= r.updated_at <= snapshot.generated
+            for r in runs
+        ):
             recovered = memory.overdue
-            memory.due, memory.overdue = future, False
+            memory.arm(future)
             return [Event("schedule.observed", data)] if recovered else []
 
-        truncated = (
-            len(snapshot.history) >= 20 and snapshot.history[-1].started_at.timestamp() > due
+        # History may be reordered. A full window ending exactly at the due
+        # second may already have evicted another run from that second.
+        partial = (
+            not snapshot.history_complete
+            or (len(snapshot.history) >= 20 and all(r.started_at >= due for r in snapshot.history))
+            or any(
+                r.updated_at < r.started_at
+                or r.updated_at > snapshot.generated
+                or (r.plan_id == key and r.started_at > now)
+                for r in runs
+            )
         )
-        if gap or truncated or not snapshot.history_complete or upcoming is None:
-            # We lack enough evidence, or the schedule was cancelled. Do not infer a failure.
-            memory.due, memory.overdue = future, False
+        if plan.next_run is None or ((gap or partial) and not memory.overdue):
+            # Insufficient evidence cannot create an alert. A confirmed late
+            # start may still resolve a previously announced incident.
+            memory.arm(future)
             return []
+        memory.following = future
         if (
             not memory.overdue
             and snapshot.state == "idle"
-            and now >= due + self.policy.schedule_grace
+            and (now - due).total_seconds() >= self.policy.schedule_grace
         ):
             memory.overdue = True
             return [Event("schedule.unobserved", data)]

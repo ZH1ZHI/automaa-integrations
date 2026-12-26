@@ -1,0 +1,262 @@
+"""Exercise the same public v1 snapshots through HA and Watch, with real checkpoints."""
+
+import hashlib
+import json
+import sys
+import unittest
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = ROOT / "custom_components" / "automaa"
+sys.path[:0] = [str(COMPONENT), str(ROOT)]
+from automaa_status import project  # noqa: E402
+from monitor import Monitor as HAMonitor  # noqa: E402
+
+from automaa_watch.events import Policy  # noqa: E402
+from automaa_watch.outbox import StoreError, checkpoint, encode  # noqa: E402
+
+SAMPLE = json.loads((COMPONENT / "demo.json").read_bytes())
+START = datetime(2026, 12, 26, 23, 58, tzinfo=timezone.utc)
+A, B = (p["id"].lower() for p in SAMPLE["plans"])
+
+
+def at(seconds):
+    return START + timedelta(seconds=seconds)
+
+
+def stamp(seconds):
+    return at(seconds).isoformat()
+
+
+class ScheduleAlignment(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "queue"
+        self.data = deepcopy(SAMPLE)
+        self.data.pop("active")
+        self.data.update(busy=False, history=[])
+        for plan in self.data["plans"]:
+            plan["needsReview"] = False
+            plan.pop("nextRunAt", None)
+        self.plan = self.data["plans"][0]
+        self.plan["nextRunAt"] = stamp(60)
+        self.policy = Policy(schedule_grace=120)
+        self.ha = HAMonitor("remote", grace_minutes=2)
+        self.messages = []
+        self.tick(0)
+        self.plan["nextRunAt"] = stamp(360)
+
+    def run_at(self, start, *, key=A, index=1, update=None, active=False):
+        row = dict(SAMPLE["active"] if active else SAMPLE["history"][1])
+        row.update(
+            id=f"{index:08x}-f06d-4832-8220-4c4fa10ba411",
+            planID=key,
+            startedAt=stamp(start),
+            updatedAt=stamp(start + 1 if update is None else update),
+        )
+        if active:
+            self.data.update(active=row, busy=True)
+        else:
+            self.data["history"].append(row)
+        return row
+
+    def tick(self, seconds, expected=(), *, lead=0, missing=False):
+        """Compare the public alert type, plan and scheduled instant after a restart."""
+        self.data["generatedAt"] = stamp(seconds + lead)
+        snapshot = None if missing else project(self.data)
+        current = at(seconds)
+        ha_events = self.ha.observe(snapshot, current)
+        expected = [("schedule." + kind, number, stamp(due)) for kind, number, due in expected]
+        actual = [
+            (e["type"], e["plan"], e["scheduled_at"])
+            for e in ha_events
+            if e["type"].startswith("schedule.")
+        ]
+        self.assertEqual(actual, expected, ("HA", seconds))
+        saved = json.loads(json.dumps(self.ha.checkpoint()))
+        self.ha = HAMonitor("remote", grace_minutes=2)
+        self.ha.restore(saved)
+        # Keep the entire Watch outbox between polls, including unacknowledged events.
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            self.assertEqual(queue.pending, self.messages)
+            queue.capture(snapshot, current, self.policy)
+            fresh = queue.pending[len(self.messages) :]
+            self.messages = deepcopy(queue.pending)
+        events = [
+            (e["type"], e["data"]["plan"], e["data"]["scheduled_at"])
+            for e in fresh
+            if e["type"].startswith("schedule.")
+        ]
+        self.assertEqual(events, expected, ("Watch", seconds))
+
+    def test_consecutive_misses_rearm_and_only_latest_recovers(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.tick(300)
+        self.plan["nextRunAt"] = stamp(660)
+        self.tick(360)
+        self.tick(480, [("unobserved", 1, 360)])
+        self.run_at(485)
+        self.tick(500, [("observed", 1, 360)])
+        self.tick(600)
+
+    def test_each_new_occurrence_bounds_late_recovery(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.plan["nextRunAt"] = stamp(660)
+        self.run_at(360)
+        self.tick(362)
+        self.tick(480)
+
+    def test_genuine_late_start_survives_short_read_failure_and_renumbering(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.tick(220, missing=True)
+        self.tick(240)
+        self.plan["number"], self.data["plans"][1]["number"] = 2, 1
+        self.run_at(255, active=True)
+        self.tick(260, [("observed", 2, 60)])
+        self.tick(280)
+
+    def test_rescheduled_next_slot_cannot_be_rearmed_at_old_time(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.plan["nextRunAt"] = stamp(600)
+        self.tick(270)
+        self.tick(480)
+        self.plan["nextRunAt"] = stamp(900)
+        self.tick(600)
+        self.tick(720, [("unobserved", 1, 600)])
+
+    def test_busy_across_slots_does_not_report_the_previous_slot(self):
+        self.data["busy"] = True
+        self.tick(180)
+        self.plan["nextRunAt"] = stamp(660)
+        self.tick(361)
+        self.data["busy"] = False
+        self.tick(370)
+        self.tick(480, [("unobserved", 1, 360)])
+
+    def test_truncated_history_includes_exact_boundary(self):
+        for i in range(20):
+            self.run_at(60 + i, key=B, index=i + 1)
+        self.data["history"].reverse()
+        self.tick(180)
+        self.data["history"].clear()
+        self.tick(230)
+
+    def test_bad_times_do_not_clear_an_alert(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        row = self.run_at(183, update=180)
+        self.tick(200)
+        row["updatedAt"] = stamp(218)
+        self.tick(210)
+        self.tick(225, [("observed", 1, 60)])
+
+    def test_invalid_window_does_not_assert_a_missed_start(self):
+        self.run_at(185, key=B)
+        self.tick(180)
+        self.tick(200)
+
+    def test_source_clock_cannot_shorten_grace(self):
+        self.tick(170, lead=10)
+        self.tick(180, [("unobserved", 1, 60)], lead=10)
+
+    def test_no_false_recovery_on_future_start(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.run_at(230)
+        self.tick(210, lead=25)
+        self.tick(240, [("observed", 1, 60)])
+
+    def test_optional_slot_keeps_v1_plan_fields_and_existing_pending(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        state = json.loads((self.root / "state.json").read_bytes())
+        self.assertEqual(state["version"], 1)
+        self.assertEqual(state["following"], {A: at(360).timestamp()})
+        self.assertEqual(
+            set(state["state"]["plans"][A]),
+            {
+                "due",
+                "overdue",
+                "last_result",
+                "review",
+                "near_full",
+                "unconfirmed",
+            },
+        )
+        self.assertEqual(state["pending"], self.messages)
+        self.plan.pop("nextRunAt")
+        self.tick(240)
+        self.assertNotIn("following", json.loads((self.root / "state.json").read_bytes()))
+        self.plan["nextRunAt"] = stamp(660)
+        self.run_at(365)
+        self.tick(380)
+
+    def test_obsolete_next_time_is_cleared_when_monitoring_stops(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.data["generatedAt"] = stamp(230)
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            queue.capture(project(self.data), at(230), Policy())
+        self.assertNotIn("following", json.loads((self.root / "state.json").read_bytes()))
+        self.plan["nextRunAt"] = stamp(720)
+        self.data["generatedAt"] = stamp(490)
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            queue.capture(project(self.data), at(490), self.policy)
+            self.assertEqual(queue.pending, self.messages)
+            self.assertEqual(queue.state.plans[A].due, at(720).timestamp())
+
+    def test_inconsistent_extension_rejected_without_changing_original(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        path = self.root / "state.json"
+        raw = json.loads(path.read_bytes())
+        raw.pop("checksum")
+        for value in (
+            {A: at(60).timestamp()},
+            {A: False},
+            {A: "soon"},
+            {B: at(350).timestamp()},
+            {A: 10**16},
+            [],
+        ):
+            with self.subTest(value=value):
+                data = dict(raw, following=value)
+                data["checksum"] = hashlib.sha256(encode(data)).hexdigest()
+                before = encode(data)
+                path.write_bytes(before)
+                with (
+                    self.assertRaises(StoreError),
+                    checkpoint(self.root, "synthetic-source", "synthetic-queue"),
+                ):
+                    self.fail("invalid slot accepted")
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_legacy_slot_without_extension_can_still_be_resolved(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        path = self.root / "state.json"
+        raw = json.loads(path.read_bytes())
+        raw.pop("following")
+        raw.pop("checksum")
+        raw["checksum"] = hashlib.sha256(encode(raw)).hexdigest()
+        path.write_bytes(encode(raw))
+        self.run_at(191)
+        self.tick(195, [("observed", 1, 60)])
+
+    def test_new_slot_preserves_outbox_order_and_existing_retry_time(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            self.assertEqual(queue.flush(at(180), lambda _: 503), 503)
+        self.plan["nextRunAt"] = stamp(660)
+        self.tick(400)
+        self.tick(480, [("unobserved", 1, 360)])
+        attempted = []
+
+        def send(event):
+            attempted.append(event)
+            return 204
+
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            self.assertEqual(queue.retry_at, at(210).timestamp())
+            self.assertIsNone(queue.flush(at(480), send))
+            self.assertEqual(attempted, self.messages)
+            self.assertNotEqual(attempted[0]["id"], attempted[1]["id"])
+            self.assertEqual(queue.retry_at, 0)

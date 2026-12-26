@@ -120,7 +120,10 @@ ha-zip:
 	mkdir -p dist
 	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
 
-.PHONY: monitor-demo test-monitor-calendar test-monitor-cadence
+.PHONY: monitor-demo test-monitor-calendar test-monitor-cadence test-schedule-delivery
+test-schedule-delivery: ha-zip astrbot watch
+	$(PYTHON) -I -B tests/schedule_delivery.py
+
 test-monitor-calendar:
 	$(PYTHON) -I -S -B tests/monitor_stress.py
 
