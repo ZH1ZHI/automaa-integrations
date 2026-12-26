@@ -31,6 +31,7 @@ class Inbox:
         self.actions = []
         self.received = asyncio.Queue()
         self.ack = True
+        self.rejected = False
 
     async def send(self, data):
         frame = json.loads(data)
@@ -41,6 +42,8 @@ class Inbox:
             "retcode": 0,
             "data": {"message_id": len(self.actions)} if self.ack else {},
         }
+        if self.rejected:
+            reply.update(status="failed", retcode=100, data=None)
         asyncio.get_running_loop().call_soon(ResultStore.add, reply)
         self.received.put_nowait(frame)
 
@@ -133,6 +136,7 @@ async def preview(
     cfg.update(
         {"source": "demo", "notify_mode": "proxy", "notify_host": "127.0.0.1", "notify_port": 18419}
     )
+    cfg["daily_enabled"] = True
     home = directory / "data/plugin_data/astrbot_plugin_automaa"
     home.mkdir(exist_ok=True, parents=True)
     key = home / "watch.secret"
@@ -173,6 +177,19 @@ async def preview(
             assert sample() == []
 
             async def simulate(action):
+                if action == "模拟日报":
+                    schedule = plugin.daily.db.execute(
+                        "SELECT minute FROM daily WHERE user='10001'"
+                    ).fetchone()
+                    if not schedule:
+                        print("（请先发送 MAA 日报 20:30）")
+                        return False
+                    tomorrow = (int(time.time() + 28800) // 86400 + 1) * 86400 - 28800
+                    if not await plugin.daily.tick(now=tomorrow + schedule[0] * 60):
+                        print("（本轮模拟已送达，无重复投递）")
+                        return False
+                    await inbox.check("MAA 日报")
+                    return True
                 problem = action == "模拟异常"
                 doc["plans"][1]["needsReview"] = problem
                 doc["history"][0].update(
@@ -190,6 +207,13 @@ async def preview(
                 assert await request(plugin.receiver.app, raw, headers) == 202
                 if plugin.receiver.queue.subscribed_count() == 0:
                     print("（没有订阅者，未发送）")
+                elif (
+                    inbox.received.empty()
+                    and not plugin.receiver.queue.db.execute(
+                        "SELECT 1 FROM pending WHERE event=?", (events[0]["id"],)
+                    ).fetchone()
+                ):
+                    print("（该类别未订阅，未发送）")
                 else:
                     await inbox.check("核对" if problem else "解除")
                     # The frame arrives before aiocqhttp consumes the local result. Wait
@@ -271,6 +295,47 @@ async def preview(
                 assert not ResultStore._futures
                 await verify_integrations(plugin, inbox, home)
                 await check(payload("MAA 订阅状态"), "待送达 0")
+                previous = len(inbox.actions)
+                await check(payload("MAA 订阅 理智"), "类别 · 理智")
+                await simulate("模拟异常")
+                await check(payload("MAA 订阅状态"), "待送达 0")
+                assert len(inbox.actions) == previous
+                await check(payload("MAA 订阅 恢复"), "类别 · 恢复")
+                await simulate("模拟恢复")
+                assert len(inbox.actions) == previous + 1
+                await check(payload("MAA 日报 20:30"), "20:30")
+                await check(payload("MAA 取消提醒"), "已退订")
+                await check(payload("MAA 16"), "20:30")
+                assert plugin.receiver.queue.subscribed_count() == 0
+                assert not await plugin.send_daily("local-mock", "10007", "10001", "blocked")
+                assert not await plugin.send_daily("local-mock", "10000", "10005", "blocked")
+                assert await simulate("模拟日报")
+                assert not await simulate("模拟日报")
+                assert len(inbox.actions) == previous + 2
+                # A transport success without a message ID is ambiguous. A digest
+                # must not re-send it, even if the plugin restarts a minute later.
+                inbox.ack = False
+                due = (int(time.time() + 28800) // 86400 + 2) * 86400 - 28800 + 1230 * 60
+                assert await plugin.daily.tick(now=due) == 1
+                await inbox.check("MAA 日报")
+                await plugin.terminate()
+                plugin = await start()
+                inbox.ack = True
+                assert await plugin.daily.tick(now=due + 60) == 0
+                assert len(inbox.actions) == previous + 3
+                # Only an explicit rejection should use the bounded retry.
+                due += 86400
+                inbox.rejected = True
+                assert await plugin.daily.tick(now=due) == 1
+                await inbox.check("MAA 日报")
+                inbox.rejected = False
+                assert await plugin.daily.tick(now=due + 59) == 0
+                assert await plugin.daily.tick(now=due + 60) == 1
+                await inbox.check("MAA 日报")
+                assert await plugin.daily.tick(now=due + 360) == 0
+                assert len(inbox.actions) == previous + 5
+                await check(payload("MAA 退订"), "已关闭每日推送")
+                assert not await simulate("模拟日报")
                 assert not decoy.actions
                 await plugin.terminate()
                 key.write_text("too-short")

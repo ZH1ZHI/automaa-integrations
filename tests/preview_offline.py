@@ -15,11 +15,21 @@ raw = text.split('<script id="scenes" type="application/json">', 1)[1].split("</
 scenes = json.loads(raw)
 assert len(scenes) == 6
 assert 'id="keyboard"' in text and "/*KEYBOARD*/" not in text
-png = text.split("data:image/png;base64,", 1)[1].split('"', 1)[0]
+png = text.split('card.src="data:image/png;base64,', 1)[1].split('"', 1)[0]
 assert (
     base64.b64decode(png, validate=True) == (root / "astrbot_plugin_automaa/menu.png").read_bytes()
 )
 for name, scene in scenes.items():
+    assert set(scene["images"]) <= {"MAA 日报图", "MAA 理智图", "MAA 状态图"}
+    for key in ["MAA 日报图", "MAA 理智图", "MAA 状态图"]:
+        assert "模拟" in scene["answers"][key]
+        if key in scene["images"]:
+            picture = base64.b64decode(scene["images"][key], validate=True)
+            assert picture.startswith(b"\x89PNG") and len(picture) <= 512_000
+            assert int.from_bytes(picture[16:20], "big") == 864
+        else:
+            assert "文字版" in scene["answers"][key]
+    assert "日报" in scene["answers"]["MAA 日报"]
     assert len(scene["entities"]) == 44
     assert len(scene["states"]) == 44
     assert all(key in scene["states"] for key in scene["entities"])

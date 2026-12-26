@@ -113,6 +113,12 @@ function play(){
   find(".bar-tools").hidden=!hasBar;
   const answers=compact&&hasBar?frame.compact:frame.answers;
   const text=Object.hasOwn(answers,command)?answers[command]:"请选择下方一条已录制的只读指令。";
+  if(Object.hasOwn(frame.images,command)){
+    const picture=document.createElement("img");
+    picture.src="data:image/png;base64,"+frame.images[command];
+    picture.alt=command+" · "+selected+"（模拟）";
+    reply.append(picture);
+  }
   if(command==="MAA 卡片"){
     const card=document.createElement("img");
     card.src="data:image/png;base64,/*CARD*/";
@@ -160,7 +166,7 @@ for(const [i,label] of ["常用与异常 1–8","记录与详情 9–16"].entrie
   option(".pages",label,()=>showPage(i));
 }
 showPage(0);
-for(const name of ["MAA 方案 2","MAA 账号 副号","MAA 账号 1 2","MAA 卡片","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
+for(const name of ["MAA 状态图","MAA 理智图","MAA 日报图","MAA 日报","MAA 方案 2","MAA 账号 副号","MAA 账号 1 2","MAA 卡片","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
   option(".commands",name,()=>prefill(name)).dataset.command=name;
 }
 function run(){command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}

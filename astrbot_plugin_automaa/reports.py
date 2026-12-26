@@ -184,7 +184,7 @@ def _overview(plans: list[Plan], query: str, aliases: Aliases) -> str:
     return _lines(blocks, 12) or "暂无方案。"
 
 
-def _runs(status: Snapshot, *, today: bool) -> str:
+def valid_runs(status: Snapshot) -> tuple[list[Run], bool]:
     # A snapshot only retains a window of history. Never count a repeated ID
     # twice or imply this is a complete daily log.
     seen: dict[str, Run] = {}
@@ -194,6 +194,11 @@ def _runs(status: Snapshot, *, today: bool) -> str:
             incomplete = True
             continue
         seen[run.id] = run
+    return list(seen.values()), incomplete
+
+
+def _runs(status: Snapshot, *, today: bool) -> str:
+    history, incomplete = valid_runs(status)
     rows = []
     if today:
         try:
@@ -201,7 +206,7 @@ def _runs(status: Snapshot, *, today: bool) -> str:
         except OverflowError:
             return "快照日期无效。"
         counts = Counter(
-            run.outcome for run in seen.values() if run.started_at.astimezone(BEIJING).date() == day
+            run.outcome for run in history if run.started_at.astimezone(BEIJING).date() == day
         )
         total = sum(counts.values())
         rows.append("按北京时间开始日期")
@@ -215,7 +220,7 @@ def _runs(status: Snapshot, *, today: bool) -> str:
         else:
             rows.append("当天暂无结束记录")
     else:
-        for run in sorted(seen.values(), key=lambda r: r.started_at, reverse=True)[:5]:
+        for run in sorted(history, key=lambda r: r.started_at, reverse=True)[:5]:
             plan = status.plans.get(run.plan_id)
             label = f"方案 {plan.number}" if plan else "历史方案"
             rows.append(

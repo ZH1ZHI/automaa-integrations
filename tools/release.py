@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 from http.client import HTTPException, HTTPSConnection
@@ -97,7 +98,22 @@ def build(directory: Path) -> dict[str, Path]:
     return {name: directory / name for name in ASSETS}
 
 
+def https_context():
+    context = ssl.create_default_context()
+    # Some python.org macOS installations ship before their optional CA setup step.
+    if (
+        sys.platform == "darwin"
+        and not context.get_ca_certs()
+        and not (os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"))
+        and Path("/etc/ssl/cert.pem").is_file()
+    ):
+        context.load_verify_locations(cafile="/etc/ssl/cert.pem")
+    return context
+
+
 def github(repo: str, token: str = ""):
+    context = https_context()
+
     def request(method: str, path: str, body=None):
         upload = isinstance(body, bytes)
         host = "uploads.github.com" if upload else "api.github.com"
@@ -111,7 +127,7 @@ def github(repo: str, token: str = ""):
             if not upload:
                 body = json.dumps(body, ensure_ascii=False).encode("utf-8")
             headers["Content-Type"] = "application/octet-stream" if upload else "application/json"
-        conn = HTTPSConnection(host, timeout=30)
+        conn = HTTPSConnection(host, timeout=30, context=context)
         try:
             conn.request(method, f"/repos/{repo}{path}", body, headers)
             response = conn.getresponse()
@@ -143,46 +159,79 @@ def check_refs(api, branch: str, commit: str, version: str):
         raise ReleaseError("同名标签已存在，本工具不会替换已有版本。")
 
 
-def check_draft(draft: dict, version: str, commit: str):
+def check_draft(draft: dict, expected: dict, identifier: int, files: dict[str, Path]) -> set[str]:
     if (
-        draft.get("draft") is not True
+        not draft
+        or type(identifier) is not int
+        or identifier <= 0
+        or draft.get("id") != identifier
+        or draft.get("draft") is not True
         or draft.get("prerelease") is not True
-        or draft.get("tag_name") != version
-        or draft.get("target_commitish") != commit
+        or any(
+            draft.get(k) != expected[k] for k in ("tag_name", "target_commitish", "name", "body")
+        )
     ):
-        raise ReleaseError("无法确认草稿的目标版本和提交，已停止。")
+        raise ReleaseError("草稿编号、版本、提交或说明不匹配，已停止。")
+    verified = set()
+    for item in draft.get("assets", []):
+        name = item.get("name")
+        if (
+            name not in ASSETS
+            or name in verified
+            or not matches(item, name, files[name].read_bytes())
+        ):
+            raise ReleaseError("草稿含未知、重复或校验不一致的附件，已停止。")
+        verified.add(name)
+    return verified
 
 
-def publish(api, repo: str, branch: str, commit: str, files: dict[str, Path]) -> str:
+def publish(
+    api, repo: str, branch: str, commit: str, files: dict[str, Path], *, resume: int | None = None
+) -> str:
     version = tag()
     check_refs(api, branch, commit, version)
     source = f"https://github.com/{repo}/blob/{commit}"
     notes = (
         f"AstrBot {version} · 预发布测试版。\n\n"
-        f"- QQ 只读查询、账号别名、后台连接自检。上传 \x60{BOT}\x60。[安装指南]({source}/astrbot_plugin_automaa/README.md)\n"
+        f"- QQ 状态图、理智看板、分类提醒与可选日报。上传 \x60{BOT}\x60。[安装指南]({source}/astrbot_plugin_automaa/README.md)\n"
         f"- Home Assistant 用户下载 \x60{HA}\x60。[配置指南]({source}/README.md)\n"
         f"- 独立状态监控工具 \x60{WATCH}\x60。[Watch 说明]({source}/docs/webhook.md)\n\n"
         "按需下载附件，校验值见 \x60SHA256SUMS\x60。默认使用模拟数据。GitHub 自动生成的源码压缩包用于开发。"
     )
-    draft = api(
-        "POST",
-        "/releases",
-        {
-            "tag_name": version,
-            "target_commitish": commit,
-            "name": f"AutoMAA Integrations {version}",
-            "body": notes,
-            "prerelease": True,
-            "draft": True,
-            "make_latest": "false",
-        },
+    spec = {
+        "tag_name": version,
+        "target_commitish": commit,
+        "name": f"AutoMAA Integrations {version}",
+        "body": notes,
+        "prerelease": True,
+        "draft": True,
+        "make_latest": "false",
+    }
+    if resume is not None:
+        if type(resume) is not int or resume <= 0:
+            raise ReleaseError("草稿编号无效。")
+        draft = api("GET", f"/releases/{resume}")
+        identifier = resume
+    else:
+        existing = api("GET", "/releases?per_page=100")
+        if not isinstance(existing, list):
+            raise ReleaseError("未能读取草稿列表。")
+        for previous in existing:
+            if previous.get("tag_name") == version:
+                raise ReleaseError(
+                    f"存在同版本记录 #{previous.get('id')}，请先核对，确认草稿后可用 --resume-draft 续传。"
+                )
+        draft = api("POST", "/releases", spec)
+        identifier = draft.get("id")
+    verified = check_draft(draft, spec, identifier, files)
+    path = f"/releases/{identifier}"
+    print(
+        f"草稿 #{identifier}。如中断，请先核对发布状态，再用 --resume-draft {identifier} 续传。",
+        flush=True,
     )
-    check_draft(draft, version, commit)
-    if type(draft.get("id")) is not int:
-        raise ReleaseError("未确认草稿，停止上传。")
-    path = f"/releases/{draft['id']}"
-    print(f"草稿 #{draft['id']}，上传中。如中断请在 GitHub 核对草稿。")
     for name in ASSETS:
+        if name in verified:
+            continue
         data = files[name].read_bytes()
         asset = api("POST", f"{path}/assets?name={name}", data)
         if not matches(asset, name, data):
@@ -191,12 +240,7 @@ def publish(api, repo: str, branch: str, commit: str, files: dict[str, Path]) ->
     latest = api("GET", path)
     if not latest:
         raise ReleaseError("未找到草稿，已停止。")
-    check_draft(latest, version, commit)
-    assets = latest.get("assets", [])
-    by_name = {a.get("name"): a for a in assets}
-    if len(assets) != len(ASSETS) or any(
-        not matches(by_name.get(name, {}), name, files[name].read_bytes()) for name in ASSETS
-    ):
+    if check_draft(latest, spec, identifier, files) != set(ASSETS):
         raise ReleaseError("草稿附件清单或校验值已变更，已保留草稿。")
     check_refs(api, branch, commit, version)
     result = api("PATCH", path, {"draft": False, "prerelease": True, "make_latest": "false"})
@@ -240,7 +284,7 @@ def download(repo: str, name: str, version: str, target: Path) -> Path:
         raise ReleaseError("未找到可校验的附件。")
     # Public downloads follow GitHub's CDN redirect without any API credentials.
     url = f"https://github.com/{repo}/releases/download/{version}/{name}"
-    with urlopen(url, timeout=45) as stream:
+    with urlopen(url, timeout=45, context=https_context()) as stream:
         if urlsplit(stream.url).scheme != "https":
             raise ReleaseError("下载需要 HTTPS。")
         data = stream.read(MAX_SIZE + 1)
@@ -260,7 +304,12 @@ def main():
     parser.add_argument("--asset", choices=ASSETS, default=BOT)
     parser.add_argument("--tag", default=tag())
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--resume-draft", type=int, metavar="ID", help="Resume this exact matching prerelease draft"
+    )
     args = parser.parse_args()
+    if args.resume_draft is not None and (args.action != "prerelease" or args.resume_draft <= 0):
+        parser.error("--resume-draft 仅用于指定有效的预发布草稿编号。")
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*", args.repo):
         raise ReleaseError("仓库名应为 owner/repository。")
     if args.action == "download":
@@ -304,7 +353,11 @@ def main():
             check=True,
         )
         files = {name: folder / "assets" / name for name in ASSETS}
-        print(publish(github(args.repo, token), args.repo, branch, commit, files))
+        print(
+            publish(
+                github(args.repo, token), args.repo, branch, commit, files, resume=args.resume_draft
+            )
+        )
 
 
 if __name__ == "__main__":

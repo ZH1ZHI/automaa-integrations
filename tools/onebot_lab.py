@@ -10,6 +10,7 @@ import os
 import re
 import sys
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -113,7 +114,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.6.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.7.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
@@ -121,6 +122,7 @@ async def run(directory, chat, pipe=False, notify=False):
     assert cfg["source"] == "demo" and cfg["max_age"] == 300
     assert cfg["compact_progress"] is False
     assert cfg["account_aliases"] == []
+    assert cfg["daily_enabled"] is False
     assert (
         cfg["extra_sources"] == [] and cfg["mxu_port"] == 0 and "off" in schema["source"]["options"]
     )
@@ -175,7 +177,18 @@ async def run(directory, chat, pipe=False, notify=False):
                 if isinstance(component, Image):
                     assert component.file.startswith("base64://")
                     value = base64.b64decode(component.file[9:], validate=True)
-                    assert value == (folder / "menu.png").read_bytes()
+                    if raw["raw_message"] == "MAA 卡片":
+                        assert value == (folder / "menu.png").read_bytes()
+                    else:
+                        from io import BytesIO
+
+                        from PIL import Image as PNG
+
+                        assert raw["raw_message"] in ("MAA 状态图", "MAA 理智图", "MAA 日报图")
+                        assert len(value) <= 512_000 and value.startswith(b"\x89PNG")
+                        with PNG.open(BytesIO(value)) as image:
+                            assert image.width == 864 and 600 <= image.height <= 1800
+                            image.verify()
                     images.append(value)
             responses.append(chain.get_plain_text())
 
@@ -197,7 +210,14 @@ async def run(directory, chat, pipe=False, notify=False):
         expected_image = (
             expected and raw["raw_message"] == "MAA 卡片" and raw["message_type"] == "private"
         )
-        assert len(images) == int(bool(expected_image))
+        if (
+            raw["raw_message"] in ("MAA 状态图", "MAA 理智图", "MAA 日报图")
+            and expected
+            and raw["message_type"] == "private"
+        ):
+            assert len(images) == 1 or "文字版" in reply
+        else:
+            assert len(images) == int(bool(expected_image))
         if expected is None:
             assert not reply, "unauthorized content"
         else:
@@ -228,17 +248,27 @@ async def run(directory, chat, pipe=False, notify=False):
             obs = importlib.import_module(
                 f"data.plugins.{PACKAGE}.automaa_status.ecosystem"
             ).Observation
+            # File-backed samples are synthetic too. Put that label inside every image.
+            read_brief = module.collect
+
+            async def simulated_brief(q):
+                return replace(await read_brief(q), demo=True)
+
+            module.collect = simulated_brief
         plugin = module.AutoMAA(None, cfg)
         print("READY", flush=True)
         for line in sys.stdin:
             if sample_arknights:
                 arknights_sample(folder, directory / "data/plugin_data" / PACKAGE, obs)
-            _, result = await dispatch(json.loads(line))
-            if result and sample_arknights:
+            event = json.loads(line)
+            _, result = await dispatch(event)
+            if result and sample_arknights and not result.startswith("【模拟】"):
                 result = "【模拟】\n" + result
             answer = {"reply": result}
-            if images:
+            if images and event.get("raw_message") == "MAA 卡片":
                 answer["card"] = True
+            elif images and event.get("raw_message") in ("MAA 状态图", "MAA 理智图", "MAA 日报图"):
+                answer["png"] = base64.b64encode(images[0]).decode("ascii")
             print(json.dumps(answer, ensure_ascii=False), flush=True)
         await plugin.terminate()
         return
@@ -328,9 +358,36 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("1"), matched=False)
     await check(payload("MAA 订阅"), "尚未开启")
     await check(payload("MAA 订阅", member=10003))
+    await check(payload("MAA 日报"), "快照内已结束")
+    for command, label in (("状态图", "运行状态"), ("理智图", "理智看板"), ("日报图", "每日汇总")):
+        await check(payload("MAA " + command), label)
+        await check(payload("MAA " + command, member=10003))
+        await check(payload("MAA " + command, group=10002), "私聊")
+    await check(payload("MAA 日报", member=10003))
+    await check(payload("MAA 日报", group=10002), "私聊")
+    await check(payload("MAA 日报 20:30"), "未开启")
+    await check(payload("MAA 提醒设置"), "MAA 订阅 理智")
+    await check(payload("MAA 日报状态", group=10002), "私聊")
     await check(payload("MAA 菜单"), "120 秒")
     await plugin.terminate()
     await check(payload("2"), matched=False)
+
+    cfg["daily_enabled"] = True
+    plugin = module.AutoMAA(None, cfg)
+    await plugin.initialize()
+    assert plugin.daily.worker and plugin.receiver is None
+    await check(payload("MAA 日报 20:30", member=10003))
+    await check(payload("MAA 日报 20:30", group=10002), "私聊")
+    await check(payload("MAA 日报 25:90"), "24 小时制")
+    await check(payload("MAA 日报状态"), "未开启")
+    await check(payload("MAA 日报 20:30"), "20:30")
+    await check(payload("MAA 16"), "20:30")
+    await check(payload("MAA 取消日报"), "已关闭")
+    await check(payload("MAA 日报 20:30"), "20:30")
+    await check(payload("MAA 退订"), "已关闭")
+    await check(payload("MAA 日报状态"), "未开启")
+    await plugin.terminate()
+    cfg["daily_enabled"] = False
 
     async def use_notifications(interactive=False):
         nonlocal plugin
@@ -494,7 +551,8 @@ async def interact(dispatch, simulate):
     print("\nAutoMAA 离线模拟 QQ · 仅使用虚构快照")
     print("可输入  MAA 状态  /  MAA 理智  /  MAA 上次  /  MAA 计划")
     print("私聊输入 MAA 订阅、MAA 订阅状态 或 MAA 退订。")
-    print("输入 模拟异常 或 模拟恢复 产生本地测试事件。")
+    print("试试 MAA 订阅 异常、MAA 日报 20:30 或 MAA 提醒设置。")
+    print("输入 模拟异常、模拟恢复 或 模拟日报 产生本地测试事件。")
     print("输入 私聊、群聊、访客 切换场景，输入 退出 结束。\n")
     while True:
         try:
@@ -506,7 +564,7 @@ async def interact(dispatch, simulate):
             return
         if text in modes:
             mode = text
-        elif text in ("模拟异常", "模拟恢复"):
+        elif text in ("模拟异常", "模拟恢复", "模拟日报"):
             await simulate(text)
         elif text:
             _, result = await dispatch(payload(text, **modes[mode]))

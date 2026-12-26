@@ -108,7 +108,7 @@ async def _extra(q: Queries, kind: str) -> dict:
     return _row(kind, title, "ok", f"{local(result.generated)} · 快照有效")
 
 
-async def inspect_connections(q: Queries, adapters: list, receiver) -> dict:
+async def inspect_connections(q: Queries, adapters: list, receiver, daily=None) -> dict:
     """Called only from the dashboard. No game control or test message is sent."""
     cfg = q.config
     raw = cfg.get("bot_id")
@@ -200,6 +200,13 @@ async def inspect_connections(q: Queries, adapters: list, receiver) -> dict:
             "检查签名密钥、证书、监听端口和好友白名单。",
         )
     rows.append(watch)
+    if cfg.get("daily_enabled") is True:
+        if daily and daily.enabled() and daily.worker and not daily.worker.done():
+            rows.append(_row("daily", "每日汇总", "ok", "服务运行中，仅投递给主动订阅的好友"))
+        else:
+            rows.append(
+                _row("daily", "每日汇总", "error", "日报未就绪", "检查插件数据目录与权限。")
+            )
     return {
         "checked_at": datetime.now(BEIJING).strftime("%m-%d %H:%M:%S"),
         "mode": MODES.get(q.source, "未知来源"),

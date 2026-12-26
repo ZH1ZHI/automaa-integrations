@@ -53,7 +53,7 @@ SHORTCUTS = {
 }
 MENU = re.compile(r"(?i)/?maa[ \t]+(菜单|卡片|" + "|".join(SHORTCUTS) + ")")
 REMINDER = re.compile(r"(?i)/?maa[ \t]+(?:提醒|16)")
-NOTIFY_OFF = "⚪ 提醒尚未开启\n或接收端暂不可用"
+NOTIFY_OFF = "⚪ Watch 提醒尚未开启\n或接收端暂不可用"
 MENU_LABELS = (
     "全部状态",
     "当前理智",
@@ -79,6 +79,7 @@ MENU_TEXT = (
         for n, label in zip(SHORTCUTS, MENU_LABELS, strict=True)
     )
     + "\n\n查方案　MAA 方案 2\n查账号　MAA 账号 1 2"
+    + "\n\nMAA 状态图\nMAA 理智图\nMAA 日报图\nMAA 提醒设置"
 )
 MENU_HINT = f"120 秒内可选一次\n回复编号 1–{len(SHORTCUTS)}"
 
@@ -225,7 +226,7 @@ class Queries:
                 text += f"\n{local(self.last.generated)}\n{self.last.summary}"
         return text
 
-    def _allowed(self, who: Caller) -> bool:
+    def allowed(self, who: Caller) -> bool:
         return (
             not self.closed
             and self.authorized(who)
@@ -290,7 +291,7 @@ class Queries:
         return [k for k in enabled if target != "方舟" or k != "mxu"]
 
     async def answer(self, who: Caller, message: str) -> str | None:
-        if not self._allowed(who):
+        if not self.allowed(who):
             return None
         message = message.strip()
         if not re.match(PREFIX, message):
@@ -338,7 +339,7 @@ class Queries:
             if self.closed:
                 return None
             raise
-        if not self._allowed(who) or None in replies:
+        if not self.allowed(who) or None in replies:
             return None
         if alias and self.aliases().resolve(alias[1]) != slot:
             return None
@@ -380,7 +381,7 @@ class Queries:
 
     async def _native(self, who: Caller, query: str, group: bool) -> str | None:
         status = await self.native_snapshot()
-        if not self._allowed(who):
+        if not self.allowed(who):
             return None
         if status == "invalid_file":
             return "AutoMAA\n⚪ 状态不可用\n请检查快照"

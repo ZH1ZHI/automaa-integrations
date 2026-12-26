@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,16 +31,21 @@ class FakeGitHub:
         self.remote_sha = SHA
         self.discard_asset = False
         self.version = release.tag()
+        self.draft = None
 
     def __call__(self, method, path, body=None):
         self.calls.append((method, path, body))
+        if method == "GET" and path == "/releases?per_page=100":
+            return [self.draft] if self.draft else []
         if path.startswith("/git/ref/tags/"):
             return {"ref": "registered"} if self.conflict else None
         if path.startswith("/git/ref/heads/"):
             return {"object": {"sha": self.remote_sha}}
         if method == "POST" and path == "/releases":
             assert body["draft"] and body["prerelease"] and body["target_commitish"] == SHA
-            return {
+            self.draft = {
+                **body,
+                "assets": [],
                 "id": 42,
                 "draft": True,
                 "tag_name": self.version,
@@ -48,6 +53,7 @@ class FakeGitHub:
                 "prerelease": True,
                 "html_url": "https://github.com/owner/project/releases/42",
             }
+            return self.draft
         if path.startswith("/releases/42/assets?name="):
             name = path.split("=")[-1]
             self.uploads[name] = body
@@ -59,10 +65,7 @@ class FakeGitHub:
             }
         if method == "GET" and path == "/releases/42":
             return {
-                "draft": True,
-                "prerelease": True,
-                "tag_name": self.version,
-                "target_commitish": SHA,
+                **self.draft,
                 "assets": [
                     {"name": n, "size": len(data), "state": "uploaded", "digest": digest(data)}
                     for n, data in self.uploads.items()
@@ -130,6 +133,60 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("/releases/tag/", self.publish())
         self.assertEqual(set(self.remote.uploads), set(self.files))
         self.assertEqual(self.remote.calls[-1][0], "PATCH")
+
+    def interrupted(self):
+        def upload(*args):
+            result = self.remote(*args)
+            if args[1].endswith("name=" + release.BOT):
+                raise ConnectionResetError
+            return result
+
+        with self.assertRaises(ConnectionResetError):
+            release.publish(upload, REPO, "feat/sample", SHA, self.files)
+        self.remote.calls.clear()
+
+    def test_resume_skips_existing_verified_upload_without_replacing_the_draft(self):
+        self.interrupted()
+        with self.assertRaises(release.ReleaseError):
+            self.publish()
+        self.assertTrue(all(m == "GET" for m, _, _ in self.remote.calls))
+        result = release.publish(self.remote, REPO, "feat/sample", SHA, self.files, resume=42)
+        self.assertIn("/releases/tag/", result)
+        posted = [p for m, p, _ in self.remote.calls if m == "POST"]
+        self.assertEqual(len(posted), 3)
+        self.assertFalse(any(release.BOT in p or p == "/releases" for p in posted))
+        self.assertEqual(self.remote.calls[-1][0], "PATCH")
+
+    def test_resume_rejects_changed_draft_or_bad_attachments_before_any_write(self):
+        for field in (
+            "body",
+            "name",
+            "id",
+            "target_commitish",
+            "draft",
+            "prerelease",
+            "tag_name",
+            "bad",
+            "extra",
+        ):
+            self.remote = FakeGitHub()
+            self.interrupted()
+            if field == "bad":
+                self.remote.uploads[release.BOT] = b"mismatch"
+            elif field == "extra":
+                self.remote.uploads["unrequested"] = b"external"
+            else:
+                self.remote.draft[field] = None
+            with self.assertRaises(release.ReleaseError):
+                release.publish(self.remote, REPO, "feat/sample", SHA, self.files, resume=42)
+            self.assertTrue(all(m == "GET" for m, _, _ in self.remote.calls))
+
+    def test_tls_uses_a_verified_context(self):
+        import ssl
+
+        ctx = release.https_context()
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
 
     def test_no_publish_on_corruption_existing_tag_or_branch_change(self):
         self.remote.conflict = True
@@ -206,7 +263,9 @@ class ReleaseTests(unittest.TestCase):
                 api.assert_called_with(REPO)
                 api.return_value.assert_called_with("GET", f"/releases/tags/{version}")
                 open_url.assert_called_with(
-                    f"https://github.com/{REPO}/releases/download/{version}/{name}", timeout=45
+                    f"https://github.com/{REPO}/releases/download/{version}/{name}",
+                    timeout=45,
+                    context=ANY,
                 )
             open_url.reset_mock()
             meta["draft"] = True

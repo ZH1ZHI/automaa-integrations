@@ -20,6 +20,7 @@
 在源码根目录执行 `make download`，默认下载与当前源码版本一致的公开 AstrBot 安装包。下载工具不需要登录。也可以指定版本、附件和保存目录。
 
 ```sh
+python3 -I -S -B tools/release.py download --tag v0.6.0 --asset astrbot_plugin_automaa.zip
 python3 -I -S -B tools/release.py download --tag v0.6.0 --asset automaa-homeassistant.zip
 python3 -I -S -B tools/release.py download --tag v0.6.0 --asset automaa-watch.pyz --output dist/watch
 ```
@@ -49,4 +50,12 @@ python3 -I -S -B tools/release.py build
 
 工具仅从当前提交的 Git 归档重新构建，核对目标分支已推送且标签尚未占用，再创建草稿。逐个核对上传结果，重新读取草稿并核对完整附件清单、目标提交、分支和标签后，才将其发布为预发布版。它不会合并分支或主动设为 Latest。
 
-**发生中断时**，先查看 GitHub 的草稿、标签和发布页。校验失败会阻止后续发布并保留已创建的草稿。若最终发布请求发生超时，服务器可能已经处理了请求。请先核对实际状态，再决定如何处理。工具不会自动删除、覆盖已有标签或重新发送发布请求。
+### 中断后继续上传
+
+先查看 GitHub 的草稿、标签和发布页。若最终发布请求发生超时，服务器可能已经处理了请求。已经发布时只需验证下载。若仍是草稿，回到原来的干净分支，使用首次上传时工具打印的数字编号。将下方示例编号换成实际值。
+
+```sh
+python3 -I -S -B tools/release.py prerelease --resume-draft 123456
+```
+
+同一版本的完整附件会校验后跳过，只上传缺少的文件。工具会重新核对草稿编号、提交、版本、标题、说明、预发布标志和附件清单。草稿内容变动、分支更新、标签已存在、附件不完整或摘要不同都会阻止发布。工具不会删除或覆盖已有附件。使用 fork 时仍需指定原来的 `--repo`。此选项从 0.7.0 版源码开始提供。

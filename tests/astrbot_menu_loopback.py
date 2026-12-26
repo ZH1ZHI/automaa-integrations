@@ -47,6 +47,7 @@ def prepare(root):
             "users": [str(lab.FRIEND)],
             "groups": [],
             "account_aliases": ["1.1=主号", "1.2=副号"],
+            "daily_enabled": True,
             "source": "demo",
             "notify_mode": "https",
             "notify_host": lab.HOST,
@@ -75,7 +76,10 @@ async def exercise(root, settings, process):
         else:
             raise RuntimeError("AstrBot exited during startup")
 
+    replies = ignored = pngs = 0
+
     async def ask(command, expected=None, image=False, sender=lab.FRIEND):
+        nonlocal replies, ignored, pngs
         event = lab.payload(command)
         event["user_id"] = event["sender"]["user_id"] = sender
         await ws.send(json.dumps(event))
@@ -83,6 +87,7 @@ async def exercise(root, settings, process):
             try:
                 await asyncio.wait_for(ws.recv(), 0.9)
             except TimeoutError:
+                ignored += 1
                 return
             raise AssertionError("Unexpected activity for unrelated input")
         frame = json.loads(await asyncio.wait_for(ws.recv(), 10))
@@ -91,17 +96,23 @@ async def exercise(root, settings, process):
         assert int(params["user_id"]) == lab.FRIEND and "group_id" not in params
         assert int(params.get("self_id", lab.BOT)) == lab.BOT
         parts = params["message"]
+        if image == "dynamic" and "文字版" in parts[-1]["data"]["text"]:
+            image = False
         assert [p["type"] for p in parts] == (["image", "text"] if image else ["text"]), [
             p["type"] for p in parts
         ]
         if image:
             data = parts[0]["data"]["file"]
-            assert (
-                data.startswith("base64://")
-                and base64.b64decode(data[9:], validate=True)
-                == (REPO / lab.PLUGIN / "menu.png").read_bytes()
-            )
+            assert data.startswith("base64://")
+            decoded = base64.b64decode(data[9:], validate=True)
+            if image == "dynamic":
+                assert decoded.startswith(b"\x89PNG") and len(decoded) <= 512_000
+                assert decoded != (REPO / lab.PLUGIN / "menu.png").read_bytes()
+            else:
+                assert decoded == (REPO / lab.PLUGIN / "menu.png").read_bytes()
+            pngs += 1
         assert expected in parts[-1]["data"]["text"], command
+        replies += 1
         await ws.send(
             json.dumps(
                 dict(
@@ -137,11 +148,21 @@ async def exercise(root, settings, process):
         await ask("MAA 订阅状态", "尚未订阅")
         await ask("MAA 订阅", "已订阅")
         await ask("MAA 提醒", "待送达 0 条")
+        await ask("MAA 订阅 理智 异常", "异常、理智")
+        await ask("MAA 日报 20:30", "20:30")
+        await ask("MAA 16", "20:30")
+        await ask("MAA 日报", "快照内已结束")
+        await ask("MAA 日报图", "每日汇总", image="dynamic")
+        await ask("MAA 理智图", "理智看板", image="dynamic")
+        await ask("MAA 状态图", "运行状态", image="dynamic")
+        await ask("MAA 状态图", sender=10003)
+        await ask("MAA 日报 20:40", sender=10003)
         await ask("MAA 退订", "已退订")
+        await ask("MAA 日报状态", "未开启")
         await ask("MAA 16", "尚未订阅")
         await ask("MAA 卡片", sender=10003)
     print(
-        "AstrBot Core + OneBot loopback verified: 18 private replies including two PNGs, 8 ignored inputs"
+        f"AstrBot Core + OneBot loopback verified: {replies} private replies including {pngs} PNGs, {ignored} ignored inputs"
     )
 
 

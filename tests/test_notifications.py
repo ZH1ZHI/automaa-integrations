@@ -4,26 +4,16 @@ import asyncio
 import hashlib
 import hmac
 import json
-import sys
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
-from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-from build_astrbot import build  # noqa: E402
+from plugin_fixture import install_plugin
 
-DIST = TemporaryDirectory()
-unittest.addModuleCleanup(DIST.cleanup)
-BASE = Path(DIST.name)
-with ZipFile(build(BASE / "plugin.zip")) as archive:
-    archive.extractall(BASE)
-sys.path.insert(0, str(BASE))
-unittest.addModuleCleanup(sys.path.remove, str(BASE))
+install_plugin()
 from astrbot_plugin_automaa.notifications import NotificationQueue, format_notice  # noqa: E402
 from astrbot_plugin_automaa.queries import Caller  # noqa: E402
 
@@ -87,6 +77,87 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
 
     def post(self, msg, now=NOW):
         return self.queue.accept(*signed(msg, now=now), now=now)
+
+    async def test_private_watch_topics_are_scoped_and_persist(self):
+        self.assertIn("理智", self.cmd(text="MAA 订阅 理智 计划"))
+        self.assertIn("已订阅", self.cmd(OTHER, text="MAA 订阅 异常"))
+        self.assertIn("其他适配器", self.cmd(text="MAA 订阅 全部", platform="other"))
+        self.assertIn("私聊", self.cmd(GROUP, text="MAA 订阅 理智"))
+        self.assertIsNone(self.cmd(text="MAA 订阅 无关"))
+        self.assertIsNone(self.cmd(text="MAA 退订 理智"))
+        self.reopen()
+        self.assertIn("理智", self.cmd(text="MAA 订阅状态"))
+        self.assertNotIn("异常", self.cmd(text="MAA 订阅状态"))
+        self.cmd()  # Repeated bare opt-in must preserve the narrower preference.
+        self.post(message())
+        self.post(
+            message("sanity.near_full", dict(plan=1, full_at=stamp(NOW + 360), covered=1, total=2))
+        )
+        self.post(message("integration.restored", {"source": "maa-core"}))
+        await self.queue.deliver(self.send, now=NOW)
+        self.assertEqual(self.send.await_count, 2)
+        by_user = {call.args[2]: call.args[-1] for call in self.send.await_args_list}
+        self.assertIn("回满", by_user[FRIEND.user])
+        self.assertIn("未确认", by_user[OTHER.user])
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 5), 0)
+
+    async def test_filter_changes_drop_disabled_pending_and_prevent_backfill(self):
+        self.cmd()
+        self.post(message())
+        self.post(message("source.unavailable", dict(reason="unavailable", failures=3)))
+        self.cmd(text="MAA 订阅 设备", now=NOW + 1)
+        self.assertIn("待送达 1", self.cmd(text="MAA 订阅状态"))
+        self.cmd(text="MAA 订阅 全部", now=NOW + 5)
+        self.post(message(), now=NOW + 7)  # Event observed before re-enabling the topic.
+        self.assertIn("待送达 1", self.cmd(text="MAA 订阅状态"))
+        await self.queue.deliver(self.send, now=NOW + 7)
+        self.assertIn("状态源", self.send.await_args.args[-1])
+        self.post(message(time=stamp(NOW + 6)), now=NOW + 7)
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 7), 1)
+        self.assertIn("未确认", self.send.await_args.args[-1])
+        self.cmd(text="MAA 退订")
+        self.assertEqual(self.queue.db.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 0)
+
+    async def test_v06_queue_upgrade_keeps_old_subscriptions_and_retries(self):
+        self.cmd()
+        self.post(message())
+        self.send.return_value = False
+        await self.queue.deliver(self.send, now=NOW)
+        with self.queue.db:
+            self.queue.db.execute("DROP TABLE IF EXISTS topics")
+            self.queue.db.execute("DROP TABLE IF EXISTS event_topics")
+        self.reopen()
+        self.assertIn("全部", self.cmd(text="MAA 订阅状态"))
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 29), 0)
+        self.send.return_value = True
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 30), 1)
+        self.assertIn("未确认", self.send.await_args.args[-1])
+        self.post(message("run.stale", dict(plan=1)), now=NOW + 31)
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 31), 1)
+
+    async def test_can_clear_own_pending_when_watch_is_paused(self):
+        from astrbot_plugin_automaa.notifications import cancel_saved
+
+        self.cmd()
+        self.cmd(OTHER)
+        self.post(message())
+        self.config["notify_mode"] = "off"
+        self.assertIsNone(cancel_saved(self.folder, self.config, GROUP))
+        self.assertIn("退订", cancel_saved(self.folder, self.config, FRIEND))
+        self.config["notify_mode"] = "proxy"
+        self.reopen()
+        self.assertIn("未订阅", self.cmd(text="MAA 订阅状态"))
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 5), 1)
+        self.assertEqual(self.send.await_args.args[2], OTHER.user)
+
+    def test_every_watch_type_has_exactly_one_known_topic(self):
+        from astrbot_plugin_automaa.notifications import FIELDS, TOPICS
+
+        self.assertEqual(set(TOPICS), set(FIELDS))
+        self.assertEqual(set(TOPICS.values()), {"异常", "恢复", "理智", "设备", "计划", "通知"})
+        self.assertEqual(TOPICS["integration.failed"], "异常")
+        self.assertEqual(TOPICS["plan.review_cleared"], "恢复")
+        self.assertEqual(TOPICS["integration.notice"], "通知")
 
     async def test_signed_integration_envelope_only_accepts_known_sources(self):
         self.cmd()

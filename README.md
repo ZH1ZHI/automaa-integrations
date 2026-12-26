@@ -8,6 +8,8 @@
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
+**AstrBot 0.7.0**　发送 [`MAA 状态图`、`MAA 理智图`、`MAA 日报图`](astrbot_plugin_automaa/README.md#图片查询) 查看手机图片。发送 `MAA 日报` 只查看一次文字汇总。图片和日报都仅限授权私聊。新功能需安装对应版本，旧版 [v0.6.0](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 仍可下载。
+
 | 想知道什么 | 发送 |
 | --- | --- |
 | 哪些账号会在定时任务前回满 | `MAA 7` |
@@ -15,7 +17,9 @@
 | 今天结束了几次，最近五次结果如何 | `MAA 9`、`MAA 10` |
 | 方案 1 的第 2 个账号上次实测多少、现在预计多少 | `MAA 账号 1 2` |
 | 已经给第 2 个账号起名叫副号，怎么直接查 | `MAA 账号 副号`，先[设置账号别名](astrbot_plugin_automaa/README.md#设置账号别名) |
-| 有多少条提醒待送达 | `MAA 16`，需已启用提醒并订阅 |
+| 想在每天晚上收到汇总 | 管理员启用 `daily_enabled` 后发送 [`MAA 日报 20:30`](astrbot_plugin_automaa/README.md#每日汇总)，使用北京时间，无需 Watch |
+| 只看理智和异常提醒 | 接入 Watch 后发送 [`MAA 订阅 理智 异常`](astrbot_plugin_automaa/README.md#分类提醒) |
+| 查看自己的提醒范围、待发条数和日报时间 | `MAA 16`。发送 `MAA 提醒设置` 查看用法 |
 
 [完整菜单与权限](astrbot_plugin_automaa/README.md#私聊指令卡) · [后台连接自检](astrbot_plugin_automaa/README.md#后台连接自检)　个人号显示图片和文字。所有编号均只读，订阅和退订要另发文字指令。
 
@@ -26,7 +30,7 @@
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.4.2](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.6.0](astrbot_plugin_automaa/) | 多来源查询、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [AstrBot 0.7.0](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.6.1](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 

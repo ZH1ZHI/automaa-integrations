@@ -97,6 +97,8 @@ def capture(hass):
 async def preview(root):
     from custom_components.automaa_lab.scenes import SCENES, write_scene
 
+    from astrbot_plugin_automaa.brief import collect, digest
+    from astrbot_plugin_automaa.cards import TITLES, build_card, render
     from astrbot_plugin_automaa.queries import MENU_HINT, SHORTCUTS, Caller, Queries, card_caption
     from custom_components.automaa.automaa_status.ecosystem import SOURCES, read_observation
 
@@ -142,6 +144,18 @@ async def preview(root):
             }
             frames[name]["answers"]["MAA 菜单"] += "\n\n" + MENU_HINT
             frames[name]["answers"]["MAA 卡片"] = card_caption(True)
+            view = replace(await collect(query), demo=True)
+            frames[name]["answers"]["MAA 日报"] = digest(view)
+            frames[name]["images"] = {}
+            for kind in TITLES:
+                command = "MAA " + kind
+                model = build_card(view, kind, query.aliases())
+                png = await hass.async_add_executor_job(render, model)
+                if png:
+                    frames[name]["images"][command] = base64.b64encode(png).decode("ascii")
+                    frames[name]["answers"][command] = f"【模拟】\n{model.title} · {model.stamp}"
+                else:
+                    frames[name]["answers"][command] = "文字版\n" + model.text()
             # Capture both layouts with the shipped plugin. Keep one copy of other replies.
             frames[name]["compact"] = {
                 command: await compact.answer(caller, command)

@@ -12,8 +12,11 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.api.platform import MessageType
 from astrbot.api.star import Context, Star, StarTools
 
+from . import daily
+from .brief import collect, digest
+from .cards import build_card, render
 from .diagnostics import inspect_connections
-from .notifications import COMMAND, MODES
+from .notifications import COMMAND, MODES, cancel_saved
 from .queries import (
     MENU,
     MENU_HINT,
@@ -29,6 +32,29 @@ from .queries import (
 from .receiver import Receiver
 
 HEALTH_ROUTE = "/astrbot_plugin_automaa/diagnostics"
+SPECIAL = re.compile(r"(?i)/?maa[ \t]+(日报|提醒设置|状态图|理智图|日报图)")
+SETTINGS_HELP = (
+    "Watch 提醒类别\n异常、恢复、设备\n理智、计划、通知\n"
+    "MAA 订阅 理智 异常\nMAA 订阅 全部\nMAA 取消提醒\n\n"
+    "每天汇总 · 北京时间\nMAA 日报 查看一次\n"
+    "MAA 日报 20:30\nMAA 取消日报\n\n"
+    "MAA 16 查看设置\nMAA 退订 关闭全部"
+)
+
+
+def plain_message(event: AstrMessageEvent, message: str) -> bool:
+    parts = event.message_obj.raw_message.get("message")
+    if isinstance(parts, str):
+        return parts.strip() == message
+    return (
+        isinstance(parts, list)
+        and len(parts) == 1
+        and isinstance(parts[0], dict)
+        and parts[0].get("type") == "text"
+        and isinstance(parts[0].get("data"), dict)
+        and isinstance(parts[0]["data"].get("text"), str)
+        and parts[0]["data"]["text"].strip() == message
+    )
 
 
 def identify(event: AstrMessageEvent) -> Caller | None:
@@ -97,20 +123,7 @@ class MenuMessage(filter.CustomFilter):
         if caller is None or caller.kind != "private":
             return False
         # Ignore quoted numbers, rich messages and multi-part messages.
-        raw = event.message_obj.raw_message
-        parts = raw.get("message")
-        if isinstance(parts, str):
-            plain = parts.strip() == message
-        else:
-            plain = (
-                isinstance(parts, list)
-                and len(parts) == 1
-                and isinstance(parts[0], dict)
-                and parts[0].get("type") == "text"
-                and isinstance(parts[0].get("data"), dict)
-                and str(parts[0]["data"].get("text", "")).strip() == message
-            )
-        return plain and self.available((event.get_platform_id(), caller))
+        return plain_message(event, message) and self.available((event.get_platform_id(), caller))
 
 
 def menu_image() -> bytes | None:
@@ -131,6 +144,8 @@ class AutoMAA(Star):
         self.home = StarTools.get_data_dir("astrbot_plugin_automaa")
         self.queries = Queries(config, self.home / "status.json")
         self.receiver = None
+        self.daily = None
+        self.render_lock = asyncio.Lock()
         self._inspection = None
         self.menu_png = menu_image()
 
@@ -138,6 +153,14 @@ class AutoMAA(Star):
         register = getattr(self.context, "register_web_api", None)
         if callable(register):
             register(HEALTH_ROUTE, self.diagnostics, ["GET"], "MAA 连接自检")
+        if self.daily is None and (
+            self.config.get("daily_enabled") is True or (self.home / "daily.sqlite3").exists()
+        ):
+            try:
+                self.daily = daily.DailyReports(self.home, self.queries, self.send_daily)
+                self.daily.start()
+            except (OSError, ValueError, sqlite3.Error):
+                self.logger.error("日报未启动，请检查插件数据目录。")
         if self.config.get("notify_mode") not in MODES or self.receiver is not None:
             return
         try:
@@ -164,7 +187,7 @@ class AutoMAA(Star):
         if self._inspection is None or self._inspection.done():
             adapters = list(self.context.platform_manager.get_insts())
             self._inspection = asyncio.create_task(
-                inspect_connections(self.queries, adapters, self.receiver)
+                inspect_connections(self.queries, adapters, self.receiver, self.daily)
             )
         try:
             report = await asyncio.shield(self._inspection)
@@ -184,6 +207,9 @@ class AutoMAA(Star):
         for key, (owner, _) in tuple(MenuMessage.pending.items()):
             if owner is self.queries:
                 del MenuMessage.pending[key]
+        if self.daily is not None:
+            reports, self.daily = self.daily, None
+            await reports.stop()
         await self.queries.close()
         if self.receiver is not None:
             receiver, self.receiver = self.receiver, None
@@ -197,20 +223,57 @@ class AutoMAA(Star):
             return False
         if not self.receiver.queue.subscribed(platform, bot, user):
             return False
+        return await self._send_private(platform, bot, user, text)
+
+    async def send_daily(self, platform: str, bot: str, user: str, text: str) -> bool:
+        if not self.daily or not self.daily.subscribed(platform, bot, user):
+            return False
+        if not self.queries.allowed(Caller("aiocqhttp", bot, user, "private")):
+            return False
+        return await self._send_private(platform, bot, user, text)
+
+    async def _send_private(self, platform: str, bot: str, user: str, text: str) -> bool:
+        from aiocqhttp.exceptions import ActionFailed
+
         adapter = self.context.get_platform_inst(platform)
         if not adapter or adapter.meta().name != "aiocqhttp" or adapter.meta().id != platform:
             return False
-        result = await adapter.get_client().send_private_msg(
-            self_id=int(bot), user_id=int(user), message=[{"type": "text", "data": {"text": text}}]
-        )
-        if not isinstance(result, dict):
+        try:
+            result = await adapter.get_client().send_private_msg(
+                self_id=int(bot),
+                user_id=int(user),
+                message=[{"type": "text", "data": {"text": text}}],
+            )
+        except ActionFailed:
             return False
-        message_id = result.get("message_id")
-        return type(message_id) is int or (
-            isinstance(message_id, str)
-            and message_id.removeprefix("-").isascii()
-            and message_id.removeprefix("-").isdigit()
-        )
+        # No ID is ambiguous. Watch prioritizes eventual delivery, whereas
+        # daily digests suppress retries when a copy may have already arrived.
+        message_id = result.get("message_id") if isinstance(result, dict) else None
+        if type(message_id) not in (str, int) or not re.fullmatch(
+            r"-?[1-9][0-9]{0,19}", str(message_id)
+        ):
+            raise RuntimeError("Unconfirmed OneBot delivery")
+        return True
+
+    def _preferences(self, caller, platform, message):
+        if daily.COMMAND.fullmatch(message):
+            if self.daily is None:
+                return daily.OFF if not self.config.get("daily_enabled") else "日报服务暂不可用"
+            return self.daily.command(caller, platform, message)
+        watch = COMMAND.fullmatch(message)
+        replies = []
+        if self.receiver:
+            replies.append(self.receiver.queue.command(caller, platform, message))
+        elif watch[1] == "订阅状态" or watch[1].startswith("订阅"):
+            replies.append(NOTIFY_OFF)
+        else:
+            replies.append(cancel_saved(self.home, self.config, caller))
+        if self.daily:
+            if watch[1] in ("退订", "取消订阅"):
+                replies.append(self.daily.command(caller, platform, "MAA 取消日报"))
+            elif watch[1] == "订阅状态":
+                replies.append(self.daily.command(caller, platform, "MAA 日报状态"))
+        return "\n\n".join(item for item in replies if item) or NOTIFY_OFF
 
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
     @filter.custom_filter(MenuMessage, False, priority=50)
@@ -229,19 +292,50 @@ class AutoMAA(Star):
         if caller is not None:
             if REMINDER.fullmatch(message):
                 message = "MAA 订阅状态"
-            if COMMAND.fullmatch(message.strip()) and self.queries.authorized(caller):
+            if not self.queries.allowed(caller):
+                event.stop_event()
+                return
+            if special := SPECIAL.fullmatch(message):
+                if caller.kind != "private":
+                    text = "仅限授权好友私聊"
+                elif special[1] == "提醒设置":
+                    text = SETTINGS_HELP
+                elif special[1].endswith("图"):
+                    view = await collect(self.queries)
+                    aliases = self.queries.aliases()
+                    card = build_card(view, special[1], aliases)
+                    async with self.render_lock:
+                        if not self.queries.allowed(caller):
+                            event.stop_event()
+                            return
+                        png = await asyncio.to_thread(render, card)
+                    if not self.queries.allowed(caller) or aliases != self.queries.aliases():
+                        event.stop_event()
+                        return
+                    if png:
+                        caption = (
+                            ("【模拟】\n" if card.demo else "") + card.title + " · " + card.stamp
+                        )
+                        yield event.chain_result(
+                            [Image.fromBytes(png), Plain(caption)]
+                        ).stop_event()
+                        return
+                    text = "文字版\n" + card.text()
+                else:
+                    text = digest(await collect(self.queries))
+            elif COMMAND.fullmatch(message) or daily.COMMAND.fullmatch(message):
                 if caller.kind != "private":
                     text = "提醒仅限授权好友私聊"
-                elif self.receiver is None:
-                    text = NOTIFY_OFF
+                elif not plain_message(event, event.get_message_str().strip()):
+                    text = "请单独发送纯文字指令"
                 else:
                     try:
-                        text = self.receiver.queue.command(caller, event.get_platform_id(), message)
-                    except sqlite3.Error:
+                        text = self._preferences(caller, event.get_platform_id(), message)
+                    except (sqlite3.Error, ValueError, OSError):
                         text = "提醒存储暂不可用\n请稍后再试"
             else:
                 text = await self.queries.answer(caller, message)
-            if text:
+            if text and self.queries.allowed(caller):
                 if text == MENU_TEXT and caller.kind == "private":
                     shortcut = MENU.fullmatch(message)
                     numbers = self.config.get("menu_numbers", True) is True

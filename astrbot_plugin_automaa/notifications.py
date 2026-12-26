@@ -19,7 +19,31 @@ from .mobile import local
 from .queries import Caller, authorized
 from .verify_webhook import verify_event
 
-COMMAND = re.compile(r"(?i)/?maa[ \t]+(订阅|退订|取消订阅|订阅状态)")
+TOPICS = {
+    "run.failed": "异常",
+    "run.interrupted": "异常",
+    "run.partial": "异常",
+    "run.stale": "异常",
+    "plan.review_required": "异常",
+    "integration.failed": "异常",
+    "run.progress_resumed": "恢复",
+    "plan.review_cleared": "恢复",
+    "source.recovered": "恢复",
+    "integration.recovered": "恢复",
+    "integration.restored": "恢复",
+    "sanity.near_full": "理智",
+    "source.auth_required": "设备",
+    "source.unavailable": "设备",
+    "integration.unavailable": "设备",
+    "schedule.unobserved": "计划",
+    "schedule.observed": "计划",
+    "integration.notice": "通知",
+}
+CATEGORIES = tuple(dict.fromkeys(TOPICS.values()))
+_TOPIC = "(?:" + "|".join(CATEGORIES) + ")"
+COMMAND = re.compile(
+    rf"(?i)/?maa[ \t]+(订阅(?:[ \t]+(全部|{_TOPIC}(?:[ \t]+{_TOPIC}){{0,5}}))?|退订|取消订阅|取消提醒|订阅状态)"
+)
 MODES = ("proxy", "https")
 RETENTION = 7 * 86400
 LIMIT = 4096
@@ -129,6 +153,41 @@ def _now(now: int | None) -> int:
     return int(time.time()) if now is None else now
 
 
+def private_database(path: Path) -> sqlite3.Connection:
+    if path.is_symlink():
+        raise ValueError("refusing symlink")
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or (os.name == "posix" and info.st_mode & 0o077)
+        ):
+            raise ValueError("expected a private database")
+    finally:
+        os.close(fd)
+    return sqlite3.connect(path, timeout=0.25)
+
+
+def cancel_saved(folder: Path, config: dict, who: Caller) -> str | None:
+    """Let an authorized friend opt out even if the Watch listener is currently off."""
+    if who.kind != "private" or not authorized(config, who):
+        return None
+    path = folder / "notifications.sqlite3"
+    if not path.exists():
+        return "当前没有 Watch 订阅"
+    db = private_database(path)
+    try:
+        with db:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("DELETE FROM subscribers WHERE bot=? AND user=?", (who.bot, who.user))
+    finally:
+        db.close()
+    return "已退订 Watch 提醒\n待发消息已清除"
+
+
 class NotificationQueue:
     """Single plugin instance. Receipts, subscribers and deliveries share atomic transactions."""
 
@@ -138,22 +197,7 @@ class NotificationQueue:
         self.config = config
         self._secret = secret
         self.lock = asyncio.Lock()
-        path = folder / "notifications.sqlite3"
-        if path.is_symlink():
-            raise ValueError("refusing symlink")
-        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        fd = os.open(path, flags, 0o600)
-        try:
-            info = os.fstat(fd)
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_nlink != 1
-                or (os.name == "posix" and info.st_mode & 0o077)
-            ):
-                raise ValueError("expected a private database")
-        finally:
-            os.close(fd)
-        self.db = sqlite3.connect(path, timeout=0.25)
+        self.db = private_database(folder / "notifications.sqlite3")
         try:
             self._initialize()
         except sqlite3.Error:
@@ -179,9 +223,53 @@ class NotificationQueue:
             );
             CREATE INDEX IF NOT EXISTS by_user ON pending(subscriber,seq);
             CREATE INDEX IF NOT EXISTS by_event ON pending(event);
+            CREATE TABLE IF NOT EXISTS topics (
+                subscriber INTEGER REFERENCES subscribers(id) ON DELETE CASCADE,
+                topic TEXT NOT NULL, since REAL NOT NULL, PRIMARY KEY(subscriber,topic)
+            );
+            CREATE TABLE IF NOT EXISTS event_topics (
+                event TEXT PRIMARY KEY REFERENCES receipts(id) ON DELETE CASCADE,
+                topic TEXT NOT NULL
+            );
         """)
         with self.db:
             self._prune_users()
+            # Pre-filter subscriptions received every event. Keep their original cut-off.
+            for sid, since in self.db.execute(
+                "SELECT id,since FROM subscribers WHERE id NOT IN (SELECT subscriber FROM topics)"
+            ).fetchall():
+                self._set_topics(sid, set(CATEGORIES), since)
+
+    def _selected(self, sid: int) -> tuple[str, ...]:
+        selected = {
+            row[0] for row in self.db.execute("SELECT topic FROM topics WHERE subscriber=?", (sid,))
+        }
+        return tuple(t for t in CATEGORIES if t in selected)
+
+    def _set_topics(self, sid: int, requested: set[str], now: float):
+        current = set(self._selected(sid))
+        if current == requested:
+            return
+        self.db.executemany(
+            "DELETE FROM topics WHERE subscriber=? AND topic=?",
+            [(sid, t) for t in current - requested],
+        )
+        self.db.executemany(
+            "INSERT INTO topics(subscriber,topic,since) VALUES(?,?,?)",
+            [(sid, t, now) for t in requested - current],
+        )
+        if current - requested:
+            # Unclassified legacy messages cannot safely be kept after narrowing the scope.
+            self.db.execute(
+                """DELETE FROM pending WHERE subscriber=? AND event NOT IN (
+                   SELECT e.event FROM event_topics e JOIN topics t ON t.topic=e.topic
+                   WHERE t.subscriber=?)""",
+                (sid, sid),
+            )
+
+    def _topic_label(self, sid: int) -> str:
+        selected = self._selected(sid)
+        return "全部" if selected == CATEGORIES else "、".join(selected)
 
     def close(self):
         self.db.close()
@@ -227,18 +315,25 @@ class NotificationQueue:
                 count = self.db.execute(
                     "SELECT COUNT(*) FROM pending WHERE subscriber=?", (row[0],)
                 ).fetchone()[0]
-                return f"已订阅 AutoMAA 私聊提醒\n待送达 {count} 条"
-            if action in ("退订", "取消订阅"):
+                return f"已订阅 AutoMAA 私聊提醒\n类别 · {self._topic_label(row[0])}\n待送达 {count} 条"
+            if action in ("退订", "取消订阅", "取消提醒"):
                 self.db.execute("DELETE FROM subscribers WHERE bot=? AND user=?", identity)
                 return "已退订 AutoMAA 提醒\n待发消息已清除"
+            clock = time.time() if now is None else now
             if row is None:
-                self.db.execute(
+                sid = self.db.execute(
                     "INSERT INTO subscribers(bot,user,platform,since) VALUES(?,?,?,?)",
-                    (*identity, platform, time.time() if now is None else now),
-                )
+                    (*identity, platform, clock),
+                ).lastrowid
             elif row[1] != platform:
                 return "已在其他适配器订阅\n请先发送 MAA 退订"
-        return "已订阅 AutoMAA 私聊提醒\n发送 MAA 退订 可关闭"
+            else:
+                sid = row[0]
+            if row is None or match[2]:
+                selected = set(CATEGORIES) if match[2] in (None, "全部") else set(match[2].split())
+                self._set_topics(sid, selected, clock)
+            label = self._topic_label(sid)
+        return f"已订阅 AutoMAA 私聊提醒\n类别 · {label}\n发送 MAA 退订 可关闭"
 
     def accept(self, raw: bytes, headers: Mapping[str, str], *, now: int | None = None) -> int:
         """Only acknowledge new events after committing per-user work and a deduplication receipt."""
@@ -267,10 +362,12 @@ class NotificationQueue:
             if self.db.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] >= LIMIT:
                 return 503
             self.db.execute("INSERT INTO receipts VALUES(?,?,?)", (key, digest, clock))
+            topic = TOPICS[event["type"]]
+            self.db.execute("INSERT INTO event_topics VALUES(?,?)", (key, topic))
             self.db.execute(
                 """INSERT INTO pending(subscriber,event,text)
-                SELECT id,?,? FROM subscribers WHERE since<=?""",
-                (key, notice, observed),
+                SELECT subscriber,?,? FROM topics WHERE topic=? AND since<=?""",
+                (key, notice, topic, observed),
             )
         return 202
 

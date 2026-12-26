@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -11,19 +10,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-from build_astrbot import COMPONENT, NAME, build  # noqa: E402
+from plugin_fixture import install_plugin
 
-# Test exactly the files the user installs, without importing HA or the AstrBot SDK.
-DIST = TemporaryDirectory()
-unittest.addModuleCleanup(DIST.cleanup)
-BASE = Path(DIST.name)
-with ZipFile(build(BASE / "plugin.zip")) as archive:
-    archive.extractall(BASE)
-sys.path.insert(0, str(BASE))
-unittest.addModuleCleanup(sys.path.remove, str(BASE))
+BASE = install_plugin()
+ROOT = Path(__file__).resolve().parents[1]
 from astrbot_plugin_automaa.automaa_status.remote import RemoteError, Response  # noqa: E402
+from build_astrbot import COMPONENT, NAME  # noqa: E402
 
 from astrbot_plugin_automaa.queries import Caller, Queries  # noqa: E402
 
@@ -88,6 +80,9 @@ class PackageTests(unittest.TestCase):
                 "reports.py",
                 "mobile.py",
                 "aliases.py",
+                "brief.py",
+                "cards.py",
+                "daily.py",
                 "diagnostics.py",
                 "views/diagnostics/index.html",
                 "notifications.py",
@@ -234,6 +229,8 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("MAA 1", answer)
                 self.assertIn("MAA 6", answer)
                 self.assertIn("MAA 16", answer)
+                for help_command in ("MAA 状态图", "MAA 理智图", "MAA 日报图", "MAA 提醒设置"):
+                    self.assertIn(help_command, answer)
                 self.assertNotIn("订阅", answer)
                 self.assertIn("私聊", await self.bot.answer(GROUP, query))
                 outsider = Caller("aiocqhttp", "10000", "10007", "private")
