@@ -119,6 +119,13 @@ class MonitorTest(unittest.TestCase):
         self.doc["busy"] = False
         self.assertEqual(self.tick(1140), ["schedule.unobserved"])
 
+    def test_small_clock_lead_cannot_turn_a_visible_start_into_an_alert(self):
+        self.arm()
+        self.step(0, 15)
+        self.record(900)
+        self.assertEqual(self.tick(900, age=-3), [])
+        self.assertEqual(self.monitor.plans[A].state, "observed")
+
     def test_known_run_before_due_does_not_match(self):
         self.arm()
         self.record(-30)

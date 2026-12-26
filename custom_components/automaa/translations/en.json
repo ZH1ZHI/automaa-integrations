@@ -65,13 +65,17 @@
           "grace_minutes": "Grace period in minutes",
           "failure_threshold": "Consecutive failures before an alert",
           "maintenance_entity": "Maintenance switch or calendar (optional)",
-          "host_sensor": "Mac availability sensor (optional)"
+          "host_sensor": "Mac availability sensor (optional)",
+          "advice": "Additional read-only insights (optional)",
+          "quiet_entity": "Quiet switch or class calendar (optional)"
         },
         "data_description": {
           "grace_minutes": "1 to 180 minutes after a previously observed scheduled time.",
           "failure_threshold": "1 to 10 reads. Authentication failures require immediate pairing.",
           "maintenance_entity": "Pause while on or during a calendar event. Only future schedules are armed after maintenance.",
-          "host_sensor": "An existing binary sensor with on meaning reachable. This integration does not probe the Mac."
+          "host_sensor": "An existing binary sensor with on meaning reachable. This integration does not probe the Mac.",
+          "advice": "Only applies when monitoring is enabled. Attention and measured sanity can emit local events. Login conflicts are display-only.",
+          "quiet_entity": "Queue attention and high sanity while on or unknown, then summarize unresolved items. Schedule and source events continue."
         }
       }
     },
@@ -210,6 +214,42 @@
       },
       "position": {
         "name": "Current task position"
+      },
+      "attention": {
+        "name": "Needs attention",
+        "state": {
+          "clear": "No outstanding items",
+          "undetermined": "No record",
+          "unconfirmed": "Unconfirmed operations",
+          "review": "Review required",
+          "failed": "Failure",
+          "interrupted": "Interrupted",
+          "partial": "Partially completed",
+          "stale": "Progress not updated"
+        }
+      },
+      "sanity_notice": {
+        "name": "Measured sanity alert",
+        "state": {
+          "normal": "Below 90% measured",
+          "high": "At least 90% measured with a long wait",
+          "scheduled": "Scheduled within two hours",
+          "no_schedule": "Next run unknown",
+          "active": "Plan running",
+          "partial": "Incomplete recent coverage",
+          "undetermined": "No recent readings"
+        }
+      },
+      "login_hint": {
+        "name": "Login conflict hint",
+        "state": {
+          "idle": "No current activity seen",
+          "soon": "Plan due within ten minutes",
+          "busy": "Busy",
+          "running": "Running",
+          "stopping": "Stopping",
+          "pending": "Schedule check pending"
+        }
       }
     },
     "binary_sensor": {
@@ -224,6 +264,15 @@
       },
       "task_issue": {
         "name": "Task failure or interruption"
+      }
+    }
+  },
+  "selector": {
+    "advice": {
+      "options": {
+        "attention": "Needs attention",
+        "sanity_notice": "Measured sanity alert",
+        "login_hint": "Login conflict hint"
       }
     }
   }

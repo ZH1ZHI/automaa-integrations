@@ -96,7 +96,13 @@ ha-zip:
 	mkdir -p dist
 	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
 
-.PHONY: monitor-demo
+.PHONY: monitor-demo test-monitor-calendar test-monitor-cadence
+test-monitor-calendar:
+	$(PYTHON) -I -S -B tests/monitor_stress.py
+
+test-monitor-cadence: ha-zip
+	$(PYTHON) -I -B tests/monitor_cadence.py
+
 monitor-demo: ha-zip
 	$(PYTHON) -I -B lab/monitor_preview.py
 	$(PYTHON) -I -B tests/monitor_preview_offline.py

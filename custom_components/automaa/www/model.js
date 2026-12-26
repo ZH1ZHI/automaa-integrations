@@ -56,7 +56,7 @@ export function headline(status, active, results) {
   if (missed.length) return {badge:"待查看",accent:"#ffd694",
     title:missed.length===1 ? "方案 "+missed[0].number+" 未见启动" : missed.length+" 个方案未见启动",
     note:"已过宽限期，请查看运行记录。",symbol:"alert-outline",label:"待查看"};
-  if (pending) return {badge:"待核对",accent:"#ffd694",title:"有作战结果待核对",note:"请在 Mac 上查看未确认的记录。",symbol:"alert-outline",label:"等待核对"};
+  if (pending) return {badge:"待核对",accent:"#ffd694",title:"有待核对的事项",note:"请在 Mac 上查看对应方案的记录。",symbol:"alert-outline",label:"等待核对"};
   if (failed) return {badge:"有失败",accent:"#ffb3a9",title:"有步骤执行失败",note:"请查看下方各方案的失败和未确认步骤数。",symbol:"close",label:"有失败"};
   if (results.length && results.every(p=>p.outcome==="completed"))
     return {...base,title:"最近运行已完成",note:"所有方案的最近一次运行均已完成。",symbol:"check",label:"已完成"};

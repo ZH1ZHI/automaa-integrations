@@ -26,7 +26,8 @@ assert not re.search(r"(?i)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}", PAGE)
 assert "class AutoMAACard" in PAGE and "function discover(" in PAGE
 raw = PAGE.split('<script id="scenes" type="application/json">', 1)[1].split("</script>", 1)[0]
 scenes = json.loads(raw)
-assert len(scenes) >= 11
+ADVICE = {"course", "resolved", "progress", "energy", "login"}
+assert len(scenes) >= 16 and ADVICE <= scenes.keys()
 counts = 0
 for name, case in scenes.items():
     frames = case["frames"]
@@ -37,6 +38,21 @@ for name, case in scenes.items():
     if name == "late":
         assert [e["type"] for e in events] == ["schedule.unobserved", "schedule.observed"]
         assert [f["time"] for f in frames if f["events"]] == ["08:15", "08:18"]
+    elif name == "course":
+        assert events == [
+            dict(
+                source="remote",
+                type="attention.digest",
+                total=1,
+                items=[dict(plan=1, reasons=["unconfirmed"])],
+            )
+        ]
+    elif name == "progress":
+        assert events == [
+            dict(source="remote", type="attention.required", plan=1, reasons=["stale"])
+        ]
+    elif name == "energy":
+        assert events == [dict(source="remote", type="sanity.high", plan=1, recent=1, accounts=2)]
     elif name in {"host", "service", "unknown", "auth"}:
         assert [e["type"] for e in events] == [
             "source.auth_required" if name == "auth" else "source.unavailable",
@@ -53,7 +69,7 @@ for name, case in scenes.items():
         assert not events, (name, events)
     for frame in frames:
         counts += 1
-        assert len(frame["states"]) == len(case["entities"]) == 31
+        assert len(frame["states"]) == len(case["entities"]) == (36 if name in ADVICE else 31)
         assert frame["note"] and not any("private" in attr for attr in frame["states"])
 
         def values(key, frame=frame, case=case):
@@ -64,6 +80,28 @@ for name, case in scenes.items():
             ]
 
         (health,) = values("source_health")
+        if name in ADVICE:
+            assert len(values("attention")) == len(values("sanity_notice")) == 2
+            assert len(values("login_hint")) == 1
+        if name == "energy" and frame["time"] == "08:05":
+            assert "high" in values("sanity_notice")
+
+            def attributes(k, entities=case["entities"], states=frame["states"]):
+                return [
+                    states[id]["attributes"]
+                    for id, meta in entities.items()
+                    if meta["translation_key"] == k
+                ]
+
+            assert attributes("sanity_notice")[0]["account_number"] == 2
+            assert attributes("sanity")[0]["account_number"] == 1
+        if name == "login":
+            if frame["time"] == "07:58":
+                assert values("login_hint") == ["soon"]
+            if frame["time"] == "08:05":
+                assert values("login_hint") == ["running"]
+            if frame["time"] == "08:15":
+                assert values("login_hint") == ["idle"]
         if name == "done" and frame["time"] == "08:15":
             assert "observed" in values("schedule_status") and values("state") == ["idle"]
         if name == "busy" and frame["time"] == "08:15":
@@ -84,7 +122,12 @@ for name, case in scenes.items():
                     "source",
                     "scheduled_at",
                     "observed_at",
+                    "total",
+                    "items",
+                    "reasons",
+                    "recent",
+                    "accounts",
                 }
 print(
-    f"HA monitor replay verified: {len(scenes)} scenarios, {counts} frames, 31 real HA entities each"
+    f"HA monitor replay verified: {len(scenes)} scenarios, {counts} frames, 31 or 36 HA entities per frame"
 )

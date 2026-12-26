@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util.dt import utcnow
 
 from . import transport
+from .advice import Advice
 from .automaa_status import InvalidStatus, Snapshot, read_snapshot
 from .automaa_status.ecosystem import SOURCES, Observation, read_observation
 from .automaa_status.mxu import read_mxu
@@ -95,6 +96,7 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
         self.mode = mode
         self.title = entry.title
         self.monitor = None
+        self.advice = None
         self._checkpoint = None
         self._saved_stamp = None
         if mode in {FILE, REMOTE} and entry.options.get("monitor_enabled"):
@@ -104,6 +106,8 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
                 failure_threshold=entry.options["failure_threshold"],
             )
             self._store = monitor_store(hass, entry)
+            if topics := entry.options.get("advice"):
+                self.advice = Advice(mode, topics)
         super().__init__(
             hass,
             LOGGER,
@@ -117,6 +121,8 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
         if self.monitor:
             self._checkpoint = await self._store.async_load()
             self.monitor.restore(self._checkpoint)
+            if self.advice and isinstance(self._checkpoint, dict):
+                self.advice.restore(self._checkpoint.get("advice"))
             self._saved_stamp = self.monitor.last_seen
         elif self.config_entry.options.get("monitor_enabled") is False:
             await monitor_store(self.hass, self.config_entry).async_remove()
@@ -131,14 +137,27 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
     async def _observe(self, snapshot=None, error=None):
         if self.monitor is None:
             return
+        now = utcnow()
         events = self.monitor.observe(
             snapshot,
-            utcnow(),
+            now,
             error=error,
             host=self._signal("host_sensor"),
             maintenance=self._signal("maintenance_entity", False),
         )
         data = self.monitor.checkpoint()
+        if self.advice:
+            if self.monitor.health == "healthy":
+                events.extend(
+                    self.advice.observe(
+                        snapshot, now, self.monitor.plans, quiet=self._signal("quiet_entity", False)
+                    )
+                )
+            else:
+                self.advice.pause(
+                    maintenance=self.monitor.health in {"maintenance", "maintenance_unknown"}
+                )
+            data["advice"] = self.advice.checkpoint()
         # Persist every transition, but avoid writing identical plans for each new
         # timestamp. A 2-minute checkpoint still fits within the 5-minute gap limit.
         changed = not isinstance(self._checkpoint, dict) or data != {

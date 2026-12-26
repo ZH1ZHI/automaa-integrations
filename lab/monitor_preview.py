@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import sys
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -130,6 +131,59 @@ SCENES = {
         },
     ),
 }
+QUIET = "calendar.sample_course"
+ADVICE = {
+    "course": (
+        "下课摘要",
+        15,
+        {
+            3: "上课期间，方案 01 出现未确认作战，方案 02 需要人工核对。先暂存。",
+            7: "方案 01 续跑后仍有同一项待核对，继续合并。",
+            13: "方案 02 已处理。只剩方案 01 的未确认作战。",
+            15: "课程结束，只汇总方案 01 仍待核对的一项。不会重复报已处理的事项。",
+            18: "下一次读取没有新变化，保留实体提示，不重复发摘要。",
+        },
+    ),
+    "resolved": (
+        "课中已处理",
+        15,
+        {
+            3: "两个方案都出现待处理事项，课程期间保持静默。",
+            13: "方案 01 的新记录明确未确认数为零，方案 02 的人工核对标记也已解除。",
+            15: "课程结束，没有仍待处理的事项，不发空摘要。",
+        },
+    ),
+    "progress": (
+        "进度久未更新",
+        4,
+        {
+            3: "上游首次标记进度过久未更新，再等一份新快照。",
+            4: "同一轮任务连续两次标记异常，只提示查看进度，不会停止或重启。",
+            8: "长作战仍在进行，持续异常不会重复报告。",
+            12: "任务进度已经更新，卡片移除提示。",
+        },
+    ),
+    "energy": (
+        "出门前看理智",
+        5,
+        {
+            1: "刚才的任务已完成。下一轮方案 01 定时在明天。",
+            5: "账号 2 刚测到 123/135。账号 1 预计更早回满，但实测较旧。两个读数分行展示。",
+            10: "同一次高理智状态只产生一个事件。",
+            12: "方案 01 改至 08:20 启动，距离现在仅 8 分钟。高理智提醒撤下，改为显示近期计划。",
+        },
+    ),
+    "login": (
+        "上号前检查",
+        5,
+        {
+            0: "方案 01 已启动。建议先查看运行情况。",
+            5: "当前正在执行方案 01 的账号 2。序号只对应当前快照。",
+            15: "任务已结束。十分钟内未见其他计划，仍无法判断手机是否登录。",
+        },
+    ),
+}
+SCENES.update(ADVICE)
 FIRST = "已提前记录方案 01 的 08:00 定时。此后每分钟读取一次。"
 
 
@@ -207,7 +261,67 @@ class Simulation:
             )
             del row["id"]
             doc["history"] = [row]
+        if name in ADVICE:
+            self.advice_status(doc, active)
         return doc
+
+    def advice_status(self, doc, active):
+        name, minute = self.name, self.minute
+        if minute < 0:
+            return
+        a, b = doc["plans"]
+
+        def completed(start, end, number=1, **extra):
+            row = dict(
+                self.fixture["history"][1],
+                id=f"{number:08x}-af5a-4b20-835e-b609e4c68b11",
+                startedAt=self.stamp(start),
+                updatedAt=self.stamp(end),
+            )
+            row.update(extra)
+            doc["history"].insert(0, row)
+
+        if name in {"course", "resolved"}:
+            if minute >= 3:
+                completed(0, 3, outcome="partial", unconfirmedSteps=1)
+                b["needsReview"] = minute < 13
+            if minute >= 7:
+                completed(6, 7, 2, outcome="partial", unconfirmedSteps=1)
+            if minute >= 13 and name == "resolved":
+                completed(12, 13, 3)
+        if name in {"progress", "login"}:
+            if minute < 14:
+                stale = name == "progress" and 3 <= minute < 12
+                active.update(
+                    startedAt=self.stamp(0),
+                    updatedAt=self.stamp(2 if stale else minute),
+                    stale=stale,
+                    progress=0.4 if minute < 12 else 0.8,
+                )
+                doc.update(active=active, busy=True)
+            else:
+                completed(0, 14)
+        if name == "energy" and minute >= 1:
+            completed(0, 1)
+            a["sanity"][0].update(
+                current=109,
+                observedAt=self.stamp(-120),
+                estimatedCurrent=109 + (minute + 120) // 6,
+                fullAt=self.stamp(36),
+            )
+            if minute >= 5:
+                a["sanity"].append(
+                    dict(
+                        accountNumber=2,
+                        current=123,
+                        maximum=135,
+                        observedAt=self.stamp(5),
+                        estimatedCurrent=123 + (minute - 5) // 6,
+                        fullAt=self.stamp(77),
+                    )
+                )
+            if minute >= 12:
+                a["nextRunAt"] = self.stamp(20)
 
     async def exchange(self, hass, method, url, headers, body):
         from custom_components.automaa.automaa_status.remote import RemoteError, Response
@@ -240,11 +354,14 @@ class Simulation:
             host = {"host": "off", "unknown": "unavailable"}.get(self.name, "on")
         hass.states.async_set(HOST, host)
         hass.states.async_set(
+            QUIET, "on" if self.name in {"course", "resolved"} and -1 <= minute < 15 else "off"
+        )
+        hass.states.async_set(
             MAINTENANCE, "on" if self.name == "maintenance" and -1 <= minute < 18 else "off"
         )
 
 
-async def configure(hass, entry, enabled):
+async def configure(hass, entry, enabled, advice=False):
     manager = hass.config_entries.options
     form = await manager.async_init(entry.entry_id)
     response = await manager.async_configure(
@@ -255,6 +372,11 @@ async def configure(hass, entry, enabled):
             failure_threshold=3,
             host_sensor=HOST,
             maintenance_entity=MAINTENANCE,
+            **(
+                dict(advice=["attention", "sanity_notice", "login_hint"], quiet_entity=QUIET)
+                if advice
+                else {}
+            ),
         ),
     )
     assert response["type"] == "create_entry"
@@ -262,9 +384,8 @@ async def configure(hass, entry, enabled):
     assert entry.state == config_entries.ConfigEntryState.LOADED
 
 
-async def replay(hass, sim, clock):
+async def pair_simulated(hass):
     manager = hass.config_entries
-    sim.signals(hass, clock, -2)
     menu = await manager.flow.async_init("automaa", context={"source": "user"})
     form = await manager.flow.async_configure(menu["flow_id"], {"next_step_id": "remote"})
     response = await manager.flow.async_configure(
@@ -272,6 +393,13 @@ async def replay(hass, sim, clock):
     )
     entry = response["result"]
     await hass.async_block_till_done()
+    return entry
+
+
+async def replay(hass, sim, clock):
+    manager = hass.config_entries
+    sim.signals(hass, clock, -2)
+    entry = await pair_simulated(hass)
 
     @core.callback
     def collect(event):
@@ -285,7 +413,7 @@ async def replay(hass, sim, clock):
         sim.name = name
         sim.signals(hass, clock, -2)
         sim.events.clear()
-        await configure(hass, entry, True)
+        await configure(hass, entry, True, name in ADVICE)
         frames = []
         for minute in range(-2, 19):
             sim.signals(hass, clock, minute)
@@ -329,7 +457,7 @@ async def replay(hass, sim, clock):
     return results
 
 
-async def generate(root):
+async def generate(root, run=replay, scenario=Simulation, *, wall=False):
     hass = core.HomeAssistant(str(root))
     hass.config.skip_pip = True
     loader.async_setup(hass)
@@ -337,12 +465,14 @@ async def generate(root):
     try:
         await loader.async_get_custom_components(hass)
         assert await bootstrap.async_load_base_functionality(hass)
-        sim = Simulation(json.loads((root / "custom_components/automaa/demo.json").read_text()))
+        sim = scenario(json.loads((root / "custom_components/automaa/demo.json").read_text()))
         with (
             patch("custom_components.automaa.transport.exchange", new=sim.exchange),
-            patch("custom_components.automaa.coordinator.utcnow") as clock,
+            (
+                nullcontext(None) if wall else patch("custom_components.automaa.coordinator.utcnow")
+            ) as clock,
         ):
-            data = await replay(hass, sim, clock)
+            data = await run(hass, sim, clock)
     finally:
         await hass.async_stop(force=True)
     return data

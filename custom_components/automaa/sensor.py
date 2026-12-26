@@ -3,6 +3,7 @@
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import PERCENTAGE
 
+from .advice import ADVICE_STATES
 from .automaa_status.ecosystem import OUTCOMES, SOURCES, STATES
 from .entity import AutoMAAEntity, register
 from .monitor import HEALTH, SCHEDULE
@@ -21,6 +22,7 @@ PER_PLAN = (
     "schedule",
 )
 OPTIONS = {
+    **{k: list(v) for k, v in ADVICE_STATES.items()},
     "source_health": list(HEALTH),
     "schedule_status": list(SCHEDULE),
     "integration_state": ["undetermined" if state == "unknown" else state for state in STATES],
@@ -43,12 +45,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
         async_add_entities([AutoMAASensor(entry.runtime_data, None, key) for key in fields])
         return
     if entry.runtime_data.monitor:
+        advice = entry.runtime_data.advice
+        extras = advice.enabled if advice else ()
         register(
             entry,
             async_add_entities,
             AutoMAASensor,
-            (*GLOBAL, "source_health"),
-            (*PER_PLAN, "schedule_status"),
+            (*GLOBAL, "source_health", *(key for key in extras if key == "login_hint")),
+            (*PER_PLAN, "schedule_status", *(key for key in extras if key != "login_hint")),
         )
     else:
         register(entry, async_add_entities, AutoMAASensor, GLOBAL, PER_PLAN)
@@ -74,6 +78,9 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
     @property
     def native_value(self):
         status = self.coordinator.data
+        if self.key in ADVICE_STATES:
+            view = self.coordinator.advice.get(self.key, self.plan_id)
+            return view.state if view else None
         if self.key == "source_health":
             return self.coordinator.monitor.health
         if self.key == "schedule_status":
@@ -105,6 +112,9 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self.key in ADVICE_STATES:
+            view = self.coordinator.advice.get(self.key, self.plan_id)
+            return view.attributes if view else None
         if self.key == "source_health":
             monitor = self.coordinator.monitor
             return dict(

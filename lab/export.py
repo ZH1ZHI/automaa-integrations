@@ -59,6 +59,15 @@ SAFE_ATTRS = (
     "failure_threshold",
     "consecutive_failures",
     "last_valid_at",
+    "active_plan",
+    "active_account",
+    "next_plan",
+    "next_at",
+    "quiet",
+    "queued",
+    "recent",
+    "observed",
+    "reasons",
 )
 
 

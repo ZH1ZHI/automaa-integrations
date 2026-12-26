@@ -32,6 +32,7 @@ ASSETS = (BOT, HA, WATCH, SUMS)
 HA_FILES = (
     *build_astrbot.SHARED_FILES,
     "__init__.py",
+    "advice.py",
     "binary_sensor.py",
     "config_flow.py",
     "coordinator.py",

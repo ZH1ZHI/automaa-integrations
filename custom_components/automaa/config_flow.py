@@ -7,6 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from . import transport
+from .advice import ALL
 from .automaa_status import InvalidStatus, read_snapshot
 from .automaa_status.remote import RemoteError
 from .coordinator import DEMO, DOMAIN, ECOSYSTEM, FILE, REMOTE, observe, source
@@ -159,6 +160,12 @@ class MonitorOptions(OptionsFlowWithReload):
             vol.Optional("maintenance_entity"): entity(
                 ["input_boolean", "binary_sensor", "calendar"]
             ),
+            vol.Optional("advice"): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(ALL), multiple=True, translation_key="advice"
+                )
+            ),
+            vol.Optional("quiet_entity"): entity(["calendar", "input_boolean", "binary_sensor"]),
         }
         if mode == REMOTE:
             fields[vol.Optional("host_sensor")] = entity("binary_sensor")

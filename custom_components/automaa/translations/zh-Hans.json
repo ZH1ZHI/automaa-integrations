@@ -65,13 +65,17 @@
           "grace_minutes": "计划开始后的宽限分钟数",
           "failure_threshold": "连续异常多少次后提示",
           "maintenance_entity": "维护开关或日历（可选）",
-          "host_sensor": "Mac 可达性传感器（可选）"
+          "host_sensor": "Mac 可达性传感器（可选）",
+          "advice": "附加只读提示（可多选）",
+          "quiet_entity": "静默开关或课程日历（可选）"
         },
         "data_description": {
           "grace_minutes": "1 至 180 分钟。只核对先前已看到的定时。",
           "failure_threshold": "1 至 10 次。授权失效立即提示重新配对。",
           "maintenance_entity": "开启或日历事件进行中时暂停。恢复后只跟踪后续计划。",
-          "host_sensor": "选择已有的二进制传感器，开启表示可达。不会主动探测 Mac。"
+          "host_sensor": "选择已有的二进制传感器，开启表示可达。不会主动探测 Mac。",
+          "advice": "启用监测后生效。待处理事项和高理智可产生本地事件，上号提示仅在面板显示。",
+          "quiet_entity": "开启或状态未知时暂存待处理和高理智提醒，结束后合并仍需关注的事项。计划和连接事件照常产生。"
         }
       }
     },
@@ -210,6 +214,42 @@
       },
       "position": {
         "name": "当前任务序号"
+      },
+      "attention": {
+        "name": "待处理事项",
+        "state": {
+          "clear": "暂无待处理项",
+          "undetermined": "暂无记录",
+          "unconfirmed": "有未确认作战",
+          "review": "需要人工核对",
+          "failed": "有执行失败",
+          "interrupted": "运行中断",
+          "partial": "部分完成",
+          "stale": "进度久未更新"
+        }
+      },
+      "sanity_notice": {
+        "name": "实测理智提醒",
+        "state": {
+          "normal": "实测低于九成",
+          "high": "实测已达九成且下次定时较晚",
+          "scheduled": "两小时内有计划",
+          "no_schedule": "下次时间未知",
+          "active": "本方案运行中",
+          "partial": "近期读数不全",
+          "undetermined": "暂无近期读数"
+        }
+      },
+      "login_hint": {
+        "name": "上号冲突提示",
+        "state": {
+          "idle": "当前未见占用",
+          "soon": "十分钟内有计划",
+          "busy": "任务占用中",
+          "running": "方案运行中",
+          "stopping": "正在停止",
+          "pending": "仍有计划待核对"
+        }
       }
     },
     "binary_sensor": {
@@ -224,6 +264,15 @@
       },
       "task_issue": {
         "name": "任务失败或中断"
+      }
+    }
+  },
+  "selector": {
+    "advice": {
+      "options": {
+        "attention": "待处理事项",
+        "sanity_notice": "实测理智提醒",
+        "login_hint": "上号冲突提示"
       }
     }
   }

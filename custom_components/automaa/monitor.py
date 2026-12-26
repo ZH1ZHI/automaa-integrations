@@ -248,7 +248,9 @@ class Monitor:
             (
                 run.started_at
                 for run in runs
-                if run.plan_id == key and due <= run.started_at <= run.updated_at <= now
+                if run.plan_id == key
+                and due <= run.started_at <= now
+                and run.started_at <= run.updated_at <= snapshot.generated
             ),
             default=None,
         )
@@ -267,7 +269,9 @@ class Monitor:
                 and all(run.started_at >= due for run in snapshot.history)
             )
             or any(
-                run.updated_at < run.started_at or run.updated_at > snapshot.generated
+                run.updated_at < run.started_at
+                or run.updated_at > snapshot.generated
+                or (run.plan_id == key and run.started_at > now)
                 for run in runs
             )
         )

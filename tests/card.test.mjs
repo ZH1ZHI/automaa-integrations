@@ -132,12 +132,31 @@ test("HA card picker registers one read-only card with an automatic source", asy
   assert.match(card.main.innerHTML,/08:00/);
   assert.match(card.main.innerHTML,/15 分钟/);
   assert.match(card.main.innerHTML,/data-entity="sensor.expected"/);
+  add("sensor.notice","2","sanity_notice","high");
+  states["sensor.notice"].attributes={observed:122,maximum:135,account_number:2,
+    observed_at:"2026-04-17T23:55:00Z",recent:1,accounts:2,queued:true,quiet:"on"};
+  add("sensor.attention","2","attention","unconfirmed");
+  states["sensor.attention"].attributes={reasons:["unconfirmed","review","<svg id='danger'>"],queued:true,quiet:"on"};
+  add("sensor.login","f","login_hint","soon");
+  states["sensor.login"].attributes={next_plan:2,next_at:"2026-04-18T00:23:00Z"};
+  card.hass={entities:{...entities},states,config:{time_zone:"Asia/Shanghai"}};
+  assert.match(card.main.innerHTML,/实测 122\/135/);
+  assert.match(card.main.innerHTML,/07:55/);
+  assert.match(card.main.innerHTML,/近期 1\/2/);
+  assert.match(card.main.innerHTML,/静默中/);
+  assert.match(card.main.innerHTML,/10 分钟内有计划/);
+  assert.match(card.main.innerHTML,/方案 02 · 08:23/);
+  assert.match(card.main.innerHTML,/未确认作战/);
+  assert.doesNotMatch(card.main.innerHTML,/danger/);
+  card.hass={entities,states:{...states,"sensor.login":{state:"running",attributes:{active_plan:1,active_account:2}}}};
+  assert.match(card.main.innerHTML,/方案 01 · 账号 2/);
+  assert.doesNotMatch(card.main.innerHTML,/可安全上号|手机已登录/);
   const lost={...states,"sensor.not_automaa":{state:"unavailable",attributes:{}},
     "sensor.check":{state:"host_unreachable",attributes:{automaa_source:"file"}}};
   card.hass={entities,states:lost};
   assert.match(card.main.innerHTML,/Mac 可能离线/);
   assert.match(card.main.innerHTML,/终末地/);
-  assert.doesNotMatch(card.main.innerHTML,/内置演示|方案 02|未观察到启动|正在运行|任务占用中/);
+  assert.doesNotMatch(card.main.innerHTML,/内置演示|方案 02|未观察到启动|正在运行|任务占用中|实测 122|10 分钟内有计划|静默中/);
   card.hass={entities,states:{...lost,"sensor.check":{state:"<img id='danger'>",attributes:{automaa_source:"file"}}}};
   assert.doesNotMatch(card.main.innerHTML,/danger|内置演示/);
   assert.throws(() => card.setConfig({ source: "unknown" }));

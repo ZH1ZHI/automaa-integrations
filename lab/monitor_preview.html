@@ -48,6 +48,9 @@ nav button[aria-pressed=true]:after{content:"";width:6px;height:6px;transform:ro
 #events{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .event{padding:3px 8px;border-radius:6px;font-size:12px;background:var(--cream);color:var(--amber)}
 .event.ok{background:var(--wash);color:var(--accent)}.none{padding:3px 0}
+.events button.event{padding:6px 10px;line-height:1.5;text-align:left;min-height:32px}
+.events button.event:after{content:" ›";font-size:14px}
+@media(pointer:coarse){.events button.event{min-height:44px}}
 .caption{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:19px 3px 9px;color:var(--soft);font-size:12px}
 .caption h2{color:var(--fg);font-size:14px;font-weight:650}
 automaa-card{border:1px solid var(--rule);box-shadow:0 2px 5px var(--shade);min-width:0}
@@ -102,6 +105,7 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-we
       <details><summary>如何判断，哪些信息仍然未知？</summary>
         <p>以北京时间显示。HA 每分钟读取一次，保留提前见过的方案定时。超过 15 分钟且空闲时，只有在观测连续、历史足够的情况下才提醒。手动和定时启动的触发来源无法区分。</p>
         <p>连续异常 3 次才报告故障，授权失效立即要求重新配对。主机状态来自已有的 HA 传感器。维护期间暂停提醒。点击卡片指标可以查看经过筛选的实体属性。</p>
+        <p>「日常提示」额外开启上号、课堂和实测理智提示。静默期间仅暂存待处理事项和高理智，下课后合并仍需关注的方案。点击累计事件查看本地事件内容。</p>
         <p>此页回放真实 HA Core 加载安装包后生成的模拟快照和本地事件。无网络请求，不登录、不发消息，也不执行游戏操作。</p>
       </details>
     </section>
@@ -109,7 +113,7 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;text-align:right;font-we
 </main>
 <dialog id="detail" aria-labelledby="inspect-title">
   <div class="top"><h2 id="inspect-title">实体详情</h2><button id="close" type="button">关闭</button></div>
-  <dl id="facts"></dl><p class="sub">离线采样 · 仅展示卡片使用的属性</p>
+  <dl id="facts"></dl><p class="sub">离线采样 · 仅展示筛选后的模拟数据</p>
 </dialog>
 <script id="scenes" type="application/json">/*SCENES*/</script>
 <script type="module">
@@ -119,10 +123,15 @@ const cases = JSON.parse(el("scenes").textContent);
 const card = document.querySelector("automaa-card");
 const timeline = document.querySelector(".timeline");
 const historyLabels = {
+  "attention.digest":"静默结束摘要","attention.required":"待处理事项","sanity.high":"实测理智较高",
   "source.unavailable":"连接异常","source.auth_required":"需要重新配对","source.recovered":"连接恢复",
   "schedule.unobserved":"未观察到启动","schedule.observed":"已补到启动记录"
 };
 const names = {
+  attention:"待处理事项",sanity_notice:"实测理智提醒",login_hint:"上号冲突提示",
+  reasons:"待处理原因",quiet:"静默状态",queued:"已暂存",recent:"近期读数",active_account:"当前账号",
+  next_plan:"下次方案",next_at:"下次定时",type:"事件类型",source:"数据来源",reason:"首次原因",plan:"方案",
+  total:"待处理方案",items:"摘要内容",
   state:"运行状态", active_plan:"当前方案", next_run:"下次定时",progress:"运行进度", generated:"快照时间",
   number:"方案序号", sanity:"预计理智", observed:"实测理智", full_at:"预计回满", schedule:"方案下次定时",
   coverage:"读数覆盖率", failed:"失败步骤", needs_review:"人工核对", unconfirmed:"未确认步骤", outcome:"上次运行",
@@ -141,7 +150,11 @@ const node = (type, text, cls) => {
 const zone = "Asia/Shanghai";
 function readable(value){
   if(value == null) return "—";
+  if(Array.isArray(value))return value.map(v=>typeof v==="string"?readable(v):"方案 "+v.plan+" · "+readable(v.reasons)).join("、")||"—";
+  if(typeof value==="boolean")return value?"是":"否";
+  if(value==="sanity_high")return "实测理智较高";
   if(Object.hasOwn(words,value))return words[value];
+  for(const dict of [attentionCopy,loginCopy]) if(Object.hasOwn(dict,value))return dict[value];
   for(const dict of [healthCopy, checkCopy]) if(Object.hasOwn(dict,value))return dict[value][2];
   if(typeof value==="string" && /^\d{4}-\d{2}-\d{2}T/.test(value))
     return new Date(value).toLocaleString("zh-CN",{timeZone:zone,month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -162,7 +175,10 @@ function selectFrame(n) {
   events.replaceChildren();
   for(const step of story.frames.slice(0,n+1)) for(const event of step.events){
     const ok=["source.recovered","schedule.observed"].includes(event.type);
-    events.append(node("span",step.time+"  "+historyLabels[event.type],ok?"event ok":"event"));
+    const count=event.type==="attention.digest"?" · "+event.total+" 个方案":"";
+    const b=node("button",step.time+"  "+historyLabels[event.type]+count,ok?"event ok":"event");
+    b.type="button";b.onclick=()=>inspect(historyLabels[event.type],event);
+    events.append(b);
   }
   if(!events.childElementCount)events.append(node("span","暂无事件","none"));
   card.hass={entities:story.entities,states:frame.states,devices:story.devices,config:{time_zone:zone}};
@@ -186,8 +202,8 @@ function selectCase(name){
 }
 let group;
 Object.entries(cases).forEach(([k,story],i)=>{
-  if(i===0 || k==="service"){
-    const label=i===0?"计划核对":"连接诊断";
+  if(i===0 || k==="service" || k==="course"){
+    const label=i===0?"计划核对":k==="service"?"连接诊断":"日常提示";
     el("scenarios").append(node("h2",label));
     group=node("optgroup"); group.label=label; el("choose").append(group);
   }
@@ -207,22 +223,31 @@ el("play").onclick=()=>{
   el("play").innerHTML='<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2H7V14H3ZM9 2H13V14H9Z"/></svg>暂停回放';
   advance(0);
 };
-card.addEventListener("hass-more-info",e=>{
+const noticeWords={
+  attention:{clear:"暂无待处理项",undetermined:"暂无记录"},
+  sanity_notice:{normal:"实测低于九成",high:"实测已达九成且定时较晚",active:"本方案运行中",no_schedule:"下次时间未知",scheduled:"两小时内有计划",partial:"近期读数不全",undetermined:"暂无近期读数"}
+};
+function inspect(title,fields,key=null){
   pause();
-  const id=e.detail.entityId, story=cases[current];
-  const value=story.frames[index].states[id], key=story.entities[id].translation_key;
-  el("inspect-title").textContent=names[key]||key;
+  el("inspect-title").textContent=title;
   const list=el("facts");
   list.replaceChildren();
-  for(const [k,v] of Object.entries({value:value.state,...value.attributes})){
+  for(const [k,v] of Object.entries(fields)){
     const row=node("div");
     const label=k==="value"?"当前值":k==="observed_at"&&key==="schedule_status"?"实际启动":names[k]||k;
     let text=readable(v);
+    if(k==="value" && Object.hasOwn(noticeWords[key]||{},v))text=noticeWords[key][v];
+    if(k==="quiet" && v==="undetermined")text="状态未知";
     if(k==="value" && (key==="progress" || key==="coverage") && num(v)!==null) text+="%";
     row.append(node("dt",label),node("dd",text));
     list.append(row);
   }
   el("detail").showModal();
+}
+card.addEventListener("hass-more-info",e=>{
+  const id=e.detail.entityId, story=cases[current];
+  const value=story.frames[index].states[id], key=story.entities[id].translation_key;
+  inspect(names[key]||key,{value:value.state,...value.attributes},key);
 });
 el("close").onclick=()=>el("detail").close();
 selectCase("late");

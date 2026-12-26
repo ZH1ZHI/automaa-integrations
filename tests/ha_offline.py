@@ -380,6 +380,126 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.hass.bus.async_listen("automaa_monitor", collect))
         return events
 
+    async def test_advice_options_digest_and_unload(self):
+        from custom_components.automaa.coordinator import monitor_store
+
+        events = self.listen_monitor()
+        quiet = "calendar.sample_course"
+        self.hass.states.async_set(quiet, "off")
+        clock = self.enterContext(patch("custom_components.automaa.coordinator.utcnow"))
+        start = datetime(2026, 7, 8, tzinfo=timezone.utc)
+        doc = self.fixture
+        doc.pop("active")
+        doc.update(busy=False, history=[])
+        a, b = doc["plans"]
+        for plan in doc["plans"]:
+            plan.update(
+                needsReview=False, nextRunAt=(start + timedelta(hours=4)).isoformat(), sanity=[]
+            )
+
+        def write(seconds):
+            clock.return_value = start + timedelta(seconds=seconds)
+            doc["generatedAt"] = clock.return_value.isoformat()
+            self.path.write_text(json.dumps(doc))
+
+        write(0)
+        entry = (await self.select("file"))["result"]
+        await self.configure_monitor(
+            entry, advice=["attention", "sanity_notice", "login_hint"], quiet_entity=quiet
+        )
+        self.assertEqual(len(er.async_entries_for_config_entry(self.registry, entry.entry_id)), 36)
+        self.assertEqual(self.entity("login_hint").state, "idle")
+        labels = await translation.async_get_translations(
+            self.hass, "zh-Hans", "selector", {"automaa"}
+        )
+        self.assertEqual(
+            labels["component.automaa.selector.advice.options.attention"], "待处理事项"
+        )
+        self.assertEqual(self.entity("attention", A).state, "undetermined")
+        self.assertEqual(self.entity("sanity_notice", A).state, "undetermined")
+        self.hass.states.async_set(quiet, "on")
+        a["needsReview"] = True
+        b["needsReview"] = True
+        a["sanity"] = [
+            dict(
+                accountNumber=2,
+                current=123,
+                maximum=135,
+                estimatedCurrent=124,
+                observedAt=start.isoformat(),
+            )
+        ]
+        write(60)
+        await entry.runtime_data.async_refresh()
+        self.assertEqual(self.entity("attention", A).state, "review")
+        self.assertEqual(self.entity("attention", A).attributes["quiet"], "on")
+        self.assertEqual(self.entity("sanity_notice", A).state, "high")
+        self.assertTrue(self.entity("sanity_notice", A).attributes["queued"])
+        self.assertEqual(self.entity("sanity_notice", A).attributes["account_number"], 2)
+        self.assertEqual(self.entity("sanity_notice", A).attributes["recent"], 1)
+        self.assertEqual(self.entity("sanity_notice", A).attributes["observed"], 123)
+        self.assertEqual(events, [])
+        checkpoint = await monitor_store(self.hass, entry).async_load()
+        self.assertNotIn("account_number", str(checkpoint))
+        self.assertNotIn("observedAt", str(checkpoint))
+        self.assertNotIn(quiet, str(checkpoint))
+        self.assertTrue(await self.manager.async_reload(entry.entry_id))
+        await self.hass.async_block_till_done()
+        self.assertTrue(self.entity("attention", A).attributes["queued"])
+        b["needsReview"] = False
+        self.hass.states.async_remove(quiet)
+        write(120)
+        await entry.runtime_data.async_refresh()
+        self.assertEqual(self.entity("attention", A).attributes["quiet"], "undetermined")
+        self.hass.states.async_set(quiet, "off")
+        self.path.write_bytes(b"{}")
+        await entry.runtime_data.async_refresh()
+        self.assertEqual(self.entity("login_hint").state, "unavailable")
+        self.assertEqual(self.entity("attention", A).state, "unavailable")
+        self.assertEqual(events, [])
+        b["nextRunAt"] = (start + timedelta(minutes=11)).isoformat()
+        write(180)
+        await entry.runtime_data.async_refresh()
+        await self.hass.async_block_till_done()
+        self.assertEqual(
+            events,
+            [
+                dict(
+                    type="attention.digest",
+                    source="file",
+                    total=1,
+                    items=[dict(plan=1, reasons=["review", "sanity_high"])],
+                )
+            ],
+        )
+        self.assertEqual(self.entity("login_hint").state, "soon")
+        self.assertEqual(self.entity("login_hint").attributes["next_plan"], 2)
+        self.assertFalse(self.entity("attention", A).attributes["queued"])
+        self.assertTrue(await self.manager.async_reload(entry.entry_id))
+        await self.hass.async_block_till_done()
+        self.assertEqual(len(events), 1)
+        await self.configure_monitor(entry, advice=["login_hint"])
+        cleaned = await monitor_store(self.hass, entry).async_load()
+        self.assertNotIn("high_queued", str(cleaned))
+        self.assertEqual(self.entity("login_hint").state, "soon")
+        await self.manager.async_remove(entry.entry_id)
+
+    async def test_advice_only_displays_enabled_entities(self):
+        self.fixture["generatedAt"] = datetime.now(timezone.utc).isoformat()
+        self.path.write_text(json.dumps(self.fixture))
+        entry = (await self.select("file"))["result"]
+        await self.configure_monitor(entry, advice=["login_hint"])
+        self.assertEqual(len(er.async_entries_for_config_entry(self.registry, entry.entry_id)), 32)
+        self.assertEqual(self.entity("login_hint").state, "running")
+        self.assertEqual(self.entity("login_hint").attributes["active_account"], 2)
+        self.assertIsNone(
+            self.registry.async_get_entity_id("sensor", "automaa", f"file:{A}:attention")
+        )
+        self.assertIsNone(
+            self.registry.async_get_entity_id("sensor", "automaa", f"file:{A}:sanity_notice")
+        )
+        await self.manager.async_remove(entry.entry_id)
+
     async def test_monitor_option_limits_storage_and_dynamic_plans(self):
         import voluptuous as vol
 

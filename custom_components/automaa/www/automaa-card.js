@@ -82,6 +82,55 @@ const checkCopy = {
   uncertain:["gray","help-circle-outline","记录不足，暂不判断"]
 };
 
+const attentionCopy = {
+  unconfirmed:"未确认作战",review:"需要人工核对",failed:"执行失败",interrupted:"运行中断",
+  partial:"部分完成",stale:"进度久未更新"
+};
+const loginCopy = {
+  idle:"当前未见占用",soon:"10 分钟内有计划",busy:"任务占用中",running:"方案运行中",
+  stopping:"正在停止",pending:"仍有计划待核对"
+};
+
+function advisory(id, states, stamp, topic) {
+  const {state,attributes:a={}} = states[id] || {};
+  if (!id) return "";
+  const small = topic!=="login_hint";
+  let title, tone="amber", image="alert-outline";
+  const detail=[];
+  const plan = n => "方案 " + String(num(n)).padStart(2,"0");
+  if (topic==="attention") {
+    if (!Object.hasOwn(attentionCopy,state)) return "";
+    title=attentionCopy[state];
+    if (state==="failed") tone="red";
+    if (Array.isArray(a.reasons)) {
+      for (const reason of a.reasons) {
+        if (reason!==state && Object.hasOwn(attentionCopy, reason)) detail.push(attentionCopy[reason]);
+      }
+    }
+  } else if (topic==="sanity_notice") {
+    if (state!=="high" || !num(a.account_number) || num(a.observed)===null || !num(a.maximum)) return "";
+    title="账号 " + num(a.account_number) + " · 实测 " + num(a.observed) + "/" + num(a.maximum);
+    image="battery-clock-outline";
+    detail.push(stamp(a.observed_at), "近期 " + (num(a.recent)??"—") + "/" + (num(a.accounts)??"—"), "下次定时至少 2 小时后");
+  } else {
+    if (!Object.hasOwn(loginCopy,state)) return "";
+    title=loginCopy[state];
+    image="calendar-clock-outline";
+    if(state==="idle") tone="gray";
+    if(["running","stopping"].includes(state) && num(a.active_plan)) {
+      detail.push(plan(a.active_plan));
+      if (num(a.active_account)) detail.push("账号 "+num(a.active_account));
+    } else if (state==="soon" && num(a.next_plan)) {
+      detail.push(plan(a.next_plan),stamp(a.next_at));
+    }
+    detail.push("无法检测手机登录");
+  }
+  if (a.queued===true) detail.push(a.quiet==="on" ? "静默中" : "等待静默状态恢复");
+  return `<button class="monitor ${small?"check ":""}${tone}" data-entity="${esc(id)}">
+    ${icon(image)}<span class="details"><b>${esc(title)}</b>${detail.length?`<small>${esc(detail.join(" · "))}</small>`:""}</span>
+    <ha-icon class="end" icon="mdi:chevron-right"></ha-icon></button>`;
+}
+
 function monitorLine(id, states, time, plan = false) {
   const {state, attributes:a = {}} = states[id] || {};
   const list = plan ? checkCopy : healthCopy;
@@ -254,10 +303,12 @@ class AutoMAACard extends HTMLElement {
     const active = running && plans.find(p => state(p.number) === state(hub.active_plan));
     const progress = running ? num(state(hub.progress)) : null;
     const hasFailure = p => num(state(p.failed)) > 0 || state(p.outcome) === "failed";
+    const needsReview = p => state(p.pending)==="on" || state(p.needs_review)==="on" ||
+      ["unconfirmed","review"].includes(state(p.attention));
     const { accent, badge, title, note, symbol, label } = headline(
       status, active ? index(active) : null, plans.map(p => ({
           number: index(p), schedule: state(p.schedule_status),
-        pending: state(p.pending) === "on",
+        pending: needsReview(p),
         failed: hasFailure(p),
         outcome: state(p.outcome)
       }))
@@ -268,7 +319,7 @@ class AutoMAACard extends HTMLElement {
     };
     const plan=(p,i)=>{
       const current=state(p.sanity), data=attr(p.sanity), cap=num(data.maximum);
-      const flagged=state(p.pending)==="on",bad=hasFailure(p);
+        const flagged=needsReview(p),bad=hasFailure(p);
       const kind=active===p?"green":flagged?"amber":bad?"red":"gray";
       const pct=cap && num(current)!==null ? Math.max(0,Math.min(100,100*Number(current)/cap)) : 0;
       const coverage=attr(p.coverage);
@@ -287,6 +338,8 @@ class AutoMAACard extends HTMLElement {
           <button data-entity="${esc(p.coverage)}">有效读数 ${num(coverage.readings)??"—"}/${num(coverage.accounts)??"—"}</button></div>
         <div class="metrics">${units(p.full_at,"battery-clock-outline","预计回满")}${units(p.schedule,"calendar-clock-outline","下次定时")}</div>
           ${monitorLine(p.schedule_status, states, stamp, true)}
+          ${advisory(p.attention, states, stamp, "attention")}
+          ${advisory(p.sanity_notice, states, stamp, "sanity_notice")}
         <div class="foot spread"><button data-entity="${esc(p.outcome)}">上次运行 <b>${Object.hasOwn(outcomes,state(p.outcome))?outcomes[state(p.outcome)]:"未知"}</b></button>
           <div class="row"><button data-entity="${esc(p.failed)}" class="${bad?"warn":""}">失败 ${v(p.failed)}</button>
           <button data-entity="${esc(p.unconfirmed)}" class="${flagged?"warn":""}">未确认 ${v(p.unconfirmed)}</button></div></div>
@@ -308,6 +361,7 @@ class AutoMAACard extends HTMLElement {
         </button>
         </div>`}
         ${monitoring}
+        ${online ? advisory(hub.login_hint, states, stamp, "login_hint") : ""}
         <div class="section spread"><div class="row"><h2>方案概览</h2><div class="count">${plans.length}</div></div><span class="minor">优先显示各方案中最早回满的账号</span></div>
       <div class="plans">${plans.length ? plans.map(plan).join("") : "暂无可用方案"}</div>
       ${extra}

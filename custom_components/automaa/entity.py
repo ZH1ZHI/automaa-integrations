@@ -4,6 +4,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .advice import ADVICE_STATES
 from .coordinator import DOMAIN, AutoMAACoordinator, ObservationCoordinator
 
 
@@ -36,6 +37,8 @@ class AutoMAAEntity(CoordinatorEntity[AutoMAACoordinator | ObservationCoordinato
         ):
             if self.key in {"source_health", "schedule_status"}:
                 return self.plan_id is None or self.plan_id in self.coordinator.data.plans
+            if self.key in ADVICE_STATES and monitor.health != "healthy":
+                return False
             if not monitor.valid:
                 return False
         return super().available and (
