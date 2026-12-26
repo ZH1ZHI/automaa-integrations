@@ -23,9 +23,34 @@ for name, scene in scenes.items():
     assert "MaaCore" in scene["answers"]["MAA 官方 状态"]
     assert "方案" not in scene["answers"]["MAA 官方 状态"]
     assert not any(v["model_id"] == "mxu" for v in scene["devices"].values())
-    for i, cmd in enumerate(("状态", "理智", "上次", "计划", "官方 状态", "AutoMAA 状态"), 1):
+    for i, cmd in enumerate(
+        (
+            "状态",
+            "理智",
+            "上次",
+            "计划",
+            "官方 状态",
+            "AutoMAA 状态",
+            "回满",
+            "异常",
+            "今日",
+            "历史",
+            "进度",
+            "来源",
+            "账号",
+            "方案",
+            "官方 上次",
+            "提醒",
+        ),
+        1,
+    ):
         assert scene["answers"][f"MAA {i}"] == scene["answers"]["MAA " + cmd]
-    assert "MAA 6" in scene["answers"]["MAA 菜单"]
+    assert "MAA 16" in scene["answers"]["MAA 菜单"]
+    assert "早于定时" in scene["answers"]["MAA 7"]
+    assert "方案 2" in scene["answers"]["MAA 方案 2"]
+    assert "120/135" in scene["answers"]["MAA 账号 1"]
+    assert "实测 100" in scene["answers"]["MAA 账号 1 2"]
+    assert "尚未开启" in scene["answers"]["MAA 16"]
     assert "MAA 1" in scene["answers"]["MAA 卡片"]
     assert "运行中" not in scene["answers"]["MAA Windows 状态"]
 
@@ -44,6 +69,8 @@ for name, scene in scenes.items():
         assert "失败 1" in query and "失败" in scene["answers"]["MAA CLI 上次"]
     if name == "数据过期":
         assert "过期" in query and "运行中" not in query
+        assert "过期" in scene["answers"]["MAA 来源"]
+        assert "过期" in scene["answers"]["MAA 异常"]
         assert "40%" in scene["answers"]["MAA 状态"]
         core_entities = {
             eid

@@ -20,6 +20,8 @@ snapshot = automaa_status.read_snapshot(ROOT / "custom_components/automaa/demo.j
 reply = runpy.run_path(str(ROOT / "examples/astrbot_preview.py"))["reply"]
 assert snapshot.active and len(snapshot.history) == 2
 assert "130/135" in reply(snapshot, "MAA 理智", authorized=True)
+plan = snapshot.plans[snapshot.active_plan]
+assert [r.number for r in plan.readings] == [1, 2] and plan.reading.number == 2
 assert callable(read_mxu)
 obs = from_mxu({"instances": {}}, snapshot.generated)
 assert Observation.decode(obs.encode(), "mxu").state == "no_instance"

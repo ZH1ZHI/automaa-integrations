@@ -113,7 +113,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.4.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.5.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
@@ -250,6 +250,28 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("6"), matched=False)
     await check(payload("MAA 卡片"), "MAA 1")
     await check(payload("2"), "130/135")
+    await check(payload("MAA 菜单"), "1–16")
+    await check(payload("17"), matched=False)
+    await check(payload("13", member=10003), matched=False)
+    await check(payload("13"), "120/135")
+    await check(payload("13"), matched=False)
+    for index, expected in enumerate(
+        (
+            "早于定时",
+            "需核对",
+            "2 次",
+            "部分完成",
+            "30 秒",
+            "模拟",
+            "无读数",
+            "需核对",
+            "未启用",
+            "尚未开启",
+        ),
+        7,
+    ):
+        await check(payload(f"MAA {index}"), expected)
+        await check(payload(f"MAA {index}", group=10002), "私聊")
     await check(payload("1"), matched=False)
     with patch.object(module, "time", return_value=100):
         await check(payload("MAA 菜单"), "MAA 1")

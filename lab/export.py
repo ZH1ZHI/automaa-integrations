@@ -35,7 +35,13 @@ QUERIES = (
     "MAA AutoMAA 状态",
     "MAA 菜单",
     "MAA 卡片",
-    *(f"MAA {i}" for i in range(1, 7)),
+    "MAA 方案 1",
+    "MAA 方案 2",
+    "MAA 账号 1",
+    "MAA 账号 2",
+    "MAA 账号 1 1",
+    "MAA 账号 1 2",
+    "MAA 账号 2 1",
 )
 SAFE_ATTRS = ("automaa_source", "account_number", "maximum", "observed_at", "readings", "accounts")
 
@@ -87,7 +93,7 @@ def capture(hass):
 async def preview(root):
     from custom_components.automaa_lab.scenes import SCENES, write_scene
 
-    from astrbot_plugin_automaa.queries import Caller, Queries
+    from astrbot_plugin_automaa.queries import SHORTCUTS, Caller, Queries
     from custom_components.automaa.automaa_status.ecosystem import SOURCES, read_observation
 
     hass = core.HomeAssistant(str(root))
@@ -104,6 +110,9 @@ async def preview(root):
         root / "automaa/status.json",
     )
     caller = Caller("aiocqhttp", "10000", "10001", "private")
+    commands = dict.fromkeys(
+        (*QUERIES, *(f"MAA {n}" for n in SHORTCUTS), *(f"MAA {q}" for q in SHORTCUTS.values()))
+    )
     frames = {}
     try:
         await loader.async_get_custom_components(hass)
@@ -123,7 +132,7 @@ async def preview(root):
             await hass.async_block_till_done()
             frames[name] = capture(hass)
             frames[name]["answers"] = {
-                command: await query.answer(caller, command) for command in QUERIES
+                command: await query.answer(caller, command) for command in commands
             }
     finally:
         await query.close()

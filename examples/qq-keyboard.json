@@ -39,11 +39,7 @@
                 "reply": false,
                 "unsupport_tips": "请手动发送 MAA 理智"
               }
-            }
-          ]
-        },
-        {
-          "buttons": [
+            },
             {
               "id": "maa-3",
               "render_data": {
@@ -118,6 +114,194 @@
                 "enter": false,
                 "reply": false,
                 "unsupport_tips": "请手动发送 MAA AutoMAA 状态"
+              }
+            },
+            {
+              "id": "maa-7",
+              "render_data": {
+                "label": "回满顺序",
+                "visited_label": "回满顺序",
+                "style": 1
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 回满",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 回满"
+              }
+            },
+            {
+              "id": "maa-8",
+              "render_data": {
+                "label": "异常排查",
+                "visited_label": "异常排查",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 异常",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 异常"
+              }
+            }
+          ]
+        },
+        {
+          "buttons": [
+            {
+              "id": "maa-9",
+              "render_data": {
+                "label": "今日汇总",
+                "visited_label": "今日汇总",
+                "style": 1
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 今日",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 今日"
+              }
+            },
+            {
+              "id": "maa-10",
+              "render_data": {
+                "label": "最近记录",
+                "visited_label": "最近记录",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 历史",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 历史"
+              }
+            },
+            {
+              "id": "maa-11",
+              "render_data": {
+                "label": "运行进度",
+                "visited_label": "运行进度",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 进度",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 进度"
+              }
+            },
+            {
+              "id": "maa-12",
+              "render_data": {
+                "label": "数据时效",
+                "visited_label": "数据时效",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 来源",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 来源"
+              }
+            }
+          ]
+        },
+        {
+          "buttons": [
+            {
+              "id": "maa-13",
+              "render_data": {
+                "label": "账号理智",
+                "visited_label": "账号理智",
+                "style": 1
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 账号",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 账号"
+              }
+            },
+            {
+              "id": "maa-14",
+              "render_data": {
+                "label": "方案详情",
+                "visited_label": "方案详情",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 方案",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 方案"
+              }
+            },
+            {
+              "id": "maa-15",
+              "render_data": {
+                "label": "官方结果",
+                "visited_label": "官方结果",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 官方 上次",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 官方 上次"
+              }
+            },
+            {
+              "id": "maa-16",
+              "render_data": {
+                "label": "提醒状态",
+                "visited_label": "提醒状态",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 提醒",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 提醒"
               }
             }
           ]

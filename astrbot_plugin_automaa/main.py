@@ -12,7 +12,7 @@ from astrbot.api.platform import MessageType
 from astrbot.api.star import Context, Star, StarTools
 
 from .notifications import COMMAND, MODES
-from .queries import MENU, MENU_TEXT, PREFIX, SHORTCUTS, Caller, Queries
+from .queries import MENU, MENU_TEXT, NOTIFY_OFF, PREFIX, REMINDER, SHORTCUTS, Caller, Queries
 from .receiver import Receiver
 
 
@@ -163,7 +163,7 @@ class AutoMAA(Star):
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
     @filter.custom_filter(MenuMessage, False, priority=50)
     async def query(self, event: AstrMessageEvent):
-        """MAA 状态、理智、上次、计划、订阅、订阅状态、退订。"""
+        """发送 MAA 菜单 查看 16 个只读选项。订阅和退订须另发文字指令。"""
         caller = identify(event)
         message = event.get_message_str().strip()
         if caller is not None:
@@ -175,11 +175,13 @@ class AutoMAA(Star):
             MenuMessage.pending.pop(key, None)
         event.should_call_llm(False)
         if caller is not None:
+            if REMINDER.fullmatch(message):
+                message = "MAA 订阅状态"
             if COMMAND.fullmatch(message.strip()) and self.queries.authorized(caller):
                 if caller.kind != "private":
                     text = "提醒只支持已授权的好友私聊。"
                 elif self.receiver is None:
-                    text = "管理员尚未开启主动提醒，或接收端暂不可用。"
+                    text = NOTIFY_OFF
                 else:
                     try:
                         text = self.receiver.queue.command(caller, event.get_platform_id(), message)
@@ -191,7 +193,7 @@ class AutoMAA(Star):
                 if text == MENU_TEXT and caller.kind == "private":
                     if self.config.get("menu_numbers", True) is True:
                         MenuMessage.open(key, self.queries)
-                        text += "\n120 秒内可直接回复一个数字 1–6，选择一次后失效。"
+                        text += f"\n120 秒内可回复一次编号 1–{len(SHORTCUTS)}。"
                     shortcut = MENU.fullmatch(message)
                     if self.menu_png and shortcut and shortcut.group(1) == "卡片":
                         yield event.chain_result(

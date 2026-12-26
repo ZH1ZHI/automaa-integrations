@@ -12,6 +12,7 @@ PLUGIN_FILES = (
     "menu.png",
     "pairing.py",
     "queries.py",
+    "reports.py",
     "notifications.py",
     "receiver.py",
     "metadata.yaml",

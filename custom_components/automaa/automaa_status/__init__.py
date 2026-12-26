@@ -34,6 +34,8 @@ class Plan:
     failed: int | None
     unconfirmed: int | None
     pending: bool | None
+    # Keep the HA summary above and the complete numeric detail for private queries.
+    readings: tuple[Reading, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,7 @@ def _plan(raw: dict, latest: dict, prior: Plan | None) -> Plan:
         failed=failed,
         unconfirmed=uncertain,
         pending=pending,
+        readings=tuple(sorted(rows, key=lambda r: r.number)),
     )
 
 

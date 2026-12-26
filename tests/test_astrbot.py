@@ -49,11 +49,18 @@ class PackageTests(unittest.TestCase):
 
         doc = json.loads((ROOT / "examples/qq-keyboard.json").read_text())
         buttons = [b for row in doc["keyboard"]["content"]["rows"] for b in row["buttons"]]
-        self.assertEqual(len({b["id"] for b in buttons}), 6)
+        self.assertEqual(len({b["id"] for b in buttons}), 16)
+        self.assertEqual(
+            [len(row["buttons"]) for row in doc["keyboard"]["content"]["rows"]], [4] * 4
+        )
         self.assertEqual(
             [b["action"]["data"] for b in buttons], ["MAA " + query for query in SHORTCUTS.values()]
         )
-        for b in buttons:
+        card = (ROOT / "lab/qq-menu.html").read_text()
+        self.assertEqual(card.count("<article>"), len(buttons))
+        for index, b in enumerate(buttons, 1):
+            label = b["render_data"]["label"]
+            self.assertIn(f"<code>{index}</code><strong>{label}</strong>", card)
             self.assertEqual(b["action"]["type"], 2)
             self.assertIs(b["action"]["enter"], False)
             self.assertNotIn("anchor", b["action"])
@@ -66,6 +73,7 @@ class PackageTests(unittest.TestCase):
                 "menu.png",
                 "pairing.py",
                 "queries.py",
+                "reports.py",
                 "notifications.py",
                 "receiver.py",
                 "verify_webhook.py",
@@ -111,13 +119,32 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
                 answer = await self.bot.answer(PRIVATE, query)
                 self.assertIn("MAA 1", answer)
                 self.assertIn("MAA 6", answer)
+                self.assertIn("MAA 16", answer)
                 self.assertNotIn("订阅", answer)
                 self.assertIn("私聊", await self.bot.answer(GROUP, query))
                 outsider = Caller("aiocqhttp", "10000", "10007", "private")
                 self.assertIsNone(await self.bot.answer(outsider, query))
                 read.assert_not_called()
         for number, command in enumerate(
-            ("状态", "理智", "上次", "计划", "官方 状态", "AutoMAA 状态"), 1
+            (
+                "状态",
+                "理智",
+                "上次",
+                "计划",
+                "官方 状态",
+                "AutoMAA 状态",
+                "回满",
+                "异常",
+                "今日",
+                "历史",
+                "进度",
+                "来源",
+                "账号",
+                "方案",
+                "官方 上次",
+                "提醒",
+            ),
+            1,
         ):
             self.assertEqual(
                 await self.bot.answer(PRIVATE, f"MAA {number}"),
@@ -126,9 +153,192 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("私聊", await self.bot.answer(GROUP, f"MAA {number}"))
         self.assertIsNone(await self.bot.answer(PRIVATE, "1"))
         self.assertIn("只读", await self.bot.answer(PRIVATE, "MAA 1\n启动"))
-        self.assertIn("只读", await self.bot.answer(PRIVATE, "MAA 7"))
+        self.assertIn("只读", await self.bot.answer(PRIVATE, "MAA 17"))
         await self.bot.close()
         self.assertIsNone(await self.bot.answer(PRIVATE, "MAA 卡片"))
+
+    async def test_sanity_ranking_and_account_drill_down(self):
+        full = await self.bot.answer(PRIVATE, "MAA 7")
+        self.assertLess(full.index("账号 2"), full.index("账号 1"))
+        self.assertIn("30 分钟", full)
+        self.assertIn("早于定时", full)
+        self.assertIn("1 个账号", full)
+        account = await self.bot.answer(PRIVATE, "MAA 13")
+        for word in ("账号 1", "120/135", "130/135", "无读数"):
+            self.assertIn(word, account)
+        result = await self.bot.answer(PRIVATE, "/maa 账号 1 2")
+        self.assertIn("实测 100", result)
+        self.assertIn("预计 130/135", result)
+        self.assertNotIn("120/135", result)
+        self.assertNotIn("方案 2", await self.bot.answer(PRIVATE, "MAA 账号 1"))
+        self.assertIn("无读数", await self.bot.answer(PRIVATE, "MAA 账号 2 1"))
+        self.assertIn("未找到", await self.bot.answer(PRIVATE, "MAA 账号 2 3"))
+        self.assertIn("未找到", await self.bot.answer(PRIVATE, "MAA 方案 3"))
+        self.assertIn("需核对", await self.bot.answer(PRIVATE, "MAA 方案 2"))
+        self.assertNotIn("方案 1", await self.bot.answer(PRIVATE, "MAA 方案 2"))
+
+    async def test_plan_progress_and_recent_runs(self):
+        problems = await self.bot.answer(PRIVATE, "MAA 8")
+        self.assertIn("方案 2", problems)
+        self.assertIn("未确认 1", problems)
+        self.assertNotIn("方案 1", problems)
+        counts = await self.bot.answer(PRIVATE, "MAA 9")
+        for word in ("05-29", "2 次", "完成 1", "部分完成 1"):
+            self.assertIn(word, counts)
+        history = await self.bot.answer(PRIVATE, "MAA 10")
+        self.assertLess(history.index("部分完成"), history.index("方案 1"))
+        progress = await self.bot.answer(PRIVATE, "MAA 11")
+        for word in ("40%", "已运行 30 秒", "更新"):
+            self.assertIn(word, progress)
+        self.assertIn("模拟", await self.bot.answer(PRIVATE, "MAA 12"))
+        self.assertIn("尚未开启", await self.bot.answer(PRIVATE, "MAA 16"))
+
+    async def test_no_leaks_or_reads_for_untrusted_parameters(self):
+        outsider = Caller("aiocqhttp", "10000", "10007", "private")
+        with patch("astrbot_plugin_automaa.queries.read_snapshot") as read:
+            for cmd in (
+                "账号 1 2",
+                "方案 1",
+                "7",
+                "8",
+                "9",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "提醒",
+            ):
+                self.assertIsNone(await self.bot.answer(outsider, "MAA " + cmd))
+                self.assertIn("私聊", await self.bot.answer(GROUP, "MAA " + cmd))
+            for cmd in (
+                "账号 0",
+                "账号 -1",
+                "方案 02",
+                "账号 2 1 1",
+                "方案 1 2",
+                "账号 1\n2",
+                "7 启动",
+                "进度 1",
+                "方案 12345678901",
+                "账号 １",
+            ):
+                self.assertIn("只读", await self.bot.answer(PRIVATE, "MAA " + cmd))
+            read.assert_not_called()
+
+    async def test_sparse_history_deduplication_and_beijing_midnight(self):
+        doc = snapshot()
+        doc["history"][0].update(startedAt="2026-12-25T16:00:00Z", updatedAt="2026-12-25T16:00:01Z")
+        doc["history"][1].update(startedAt="2026-12-25T15:59:59Z", updatedAt="2026-12-25T16:00:29Z")
+        doc["history"] = [
+            doc["history"][1],
+            doc["history"][0],
+            doc["history"][0],
+            dict(planID=doc["plans"][0]["id"], outcome="failed"),
+        ]
+        self.path.write_text(json.dumps(doc))
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        today = await bot.answer(PRIVATE, "MAA 今日")
+        self.assertIn("1 次", today)
+        self.assertIn("部分完成 1", today)
+        self.assertIn("不完整", today)
+        rows = await bot.answer(PRIVATE, "MAA 历史")
+        self.assertLess(rows.index("部分完成"), rows.index("方案 1"))
+        self.assertEqual(rows.count("部分完成"), 1)
+        self.assertNotIn(doc["history"][0]["id"][:6].lower(), rows.lower())
+        await bot.close()
+
+    async def test_sparse_data_stale_progress_and_missing_eta(self):
+        doc = snapshot()
+        doc["active"].update(stale=True, task="secret-text")
+        doc["plans"][0]["sanity"][0].pop("fullAt")
+        doc["plans"][0]["sanity"][1].pop("estimatedCurrent")
+        doc["plans"][0]["accountCount"] = 100000
+        self.path.write_text(json.dumps(doc))
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        self.assertIn("预计已回满", await bot.answer(PRIVATE, "MAA 回满"))
+        self.assertIn("长时间未更新", await bot.answer(PRIVATE, "MAA 异常"))
+        self.assertNotIn("secret-text", await bot.answer(PRIVATE, "MAA 进度"))
+        self.assertIn("99998", await bot.answer(PRIVATE, "MAA 账号"))
+        self.assertIn("实测 100/135", await bot.answer(PRIVATE, "MAA 账号 1 2"))
+        doc.pop("active")
+        doc.update(busy=False, history=[])
+        self.path.write_text(json.dumps(doc))
+        self.assertIn("空闲", await bot.answer(PRIVATE, "MAA 进度"))
+        self.assertIn("暂无", await bot.answer(PRIVATE, "MAA 历史"))
+        self.assertIn("暂无", await bot.answer(PRIVATE, "MAA 今日"))
+        await bot.close()
+
+    async def test_health_reports_respect_source_age_and_semantics(self):
+        from astrbot_plugin_automaa.automaa_status.ecosystem import Observation
+
+        cfg = dict(CONFIG, source="file", extra_sources=["maa-core", "maa-cli", "maa-wpf"])
+        bot = Queries(cfg, self.path)
+        self.path.write_text(json.dumps(snapshot(302)))
+        directory = self.path.parent / "sources"
+        directory.mkdir()
+        for obs in (
+            Observation(
+                "maa-core", NOW - timedelta(seconds=305), "idle", "completed", completed=1, failed=0
+            ),
+            Observation("maa-cli", NOW, "idle", "failed", completed=2, failed=1),
+            Observation("maa-wpf", NOW, "polling"),
+        ):
+            (directory / (obs.kind + ".json")).write_bytes(obs.encode())
+        health = await bot.answer(PRIVATE, "MAA 来源")
+        self.assertEqual(health.count("过期"), 2)
+        self.assertIn("300 秒", health)
+        self.assertNotIn("40%", health)
+        errors = await bot.answer(PRIVATE, "MAA 异常")
+        self.assertIn("失败", errors)
+        self.assertIn("未知", errors)
+        self.assertNotIn("完成 1", errors)
+        self.assertIn("暂无可确认", await bot.answer(PRIVATE, "MAA 15"))
+        for cmd in ("7", "9", "10", "11", "13", "14"):
+            text = await bot.answer(PRIVATE, "MAA " + cmd)
+            self.assertIn("过期", text)
+            self.assertNotIn("账号", text)
+        await bot.close()
+
+    async def test_bounded_outputs_and_conflicting_plan_numbers(self):
+        from uuid import UUID
+
+        doc = snapshot()
+        doc["plans"][0]["sanity"] = [
+            dict(doc["plans"][0]["sanity"][0], accountNumber=i + 1) for i in range(15)
+        ]
+        doc["plans"][0]["accountCount"] = 15
+        doc["history"] = [dict(doc["history"][i % 2], id=str(UUID(int=i))) for i in range(8)]
+        self.path.write_text(json.dumps(doc))
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        for name in ("账号", "回满"):
+            text = await bot.answer(PRIVATE, "MAA " + name)
+            self.assertIn("其余", text)
+            self.assertNotIn("账号 12", text)
+        self.assertIn("账号 12", await bot.answer(PRIVATE, "MAA 账号 1 12"))
+        self.assertEqual((await bot.answer(PRIVATE, "MAA 历史")).count("方案 "), 5)
+        doc["plans"][1]["number"] = 1
+        self.path.write_text(json.dumps(doc))
+        self.assertIn("重复", await bot.answer(PRIVATE, "MAA 方案 1"))
+        self.assertIn("重复", await bot.answer(PRIVATE, "MAA 账号 1 1"))
+        await bot.close()
+
+    async def test_no_estimate_without_times_or_selection_hint_for_missing_account(self):
+        doc = snapshot()
+        doc["plans"] = doc["plans"][1:]
+        doc["history"] = []
+        doc["plans"][0].update(number=7)
+        doc["active"]["startedAt"] = "2026-12-27T00:00:00Z"
+        self.path.write_text(json.dumps(doc))
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        self.assertIn("暂无可靠回满时间", await bot.answer(PRIVATE, "MAA 回满"))
+        self.assertIn("运行时间未知", await bot.answer(PRIVATE, "MAA 进度"))
+        self.assertIn("MAA 方案 7", await bot.answer(PRIVATE, "MAA 方案"))
+        self.assertNotIn("MAA 账号 1 2", await bot.answer(PRIVATE, "MAA 账号"))
+        self.assertIn("不足", await bot.answer(PRIVATE, "MAA 异常"))
+        await bot.close()
 
     async def test_aggregate_partial_failure_and_specific_queries(self):
         from astrbot_plugin_automaa.automaa_status.ecosystem import Observation

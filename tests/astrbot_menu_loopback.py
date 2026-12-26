@@ -121,9 +121,23 @@ async def exercise(root, settings, process):
         await ask("MAA 菜单", "MAA 6")
         await ask("6", "40%")
         await ask("MAA 3", "未确认 1")
+        await ask("MAA 卡片", "MAA 16", image=True)
+        await ask("13", sender=10003)
+        await ask("17")
+        await ask("13", "120/135")
+        await ask("13")
+        await ask("MAA 方案 2", "需核对")
+        await ask("MAA 账号 1 2", "实测 100")
+        await ask("MAA 7", "早于定时")
+        await ask("MAA 16", "尚未订阅")
+        await ask("MAA 订阅状态", "尚未订阅")
+        await ask("MAA 订阅", "已订阅")
+        await ask("MAA 提醒", "待送达 0 条")
+        await ask("MAA 退订", "已退订")
+        await ask("MAA 16", "尚未订阅")
         await ask("MAA 卡片", sender=10003)
     print(
-        "AstrBot Core + OneBot loopback verified: 5 private replies including one PNG, 4 ignored inputs"
+        "AstrBot Core + OneBot loopback verified: 16 private replies including two PNGs, 7 ignored inputs"
     )
 
 

@@ -6,7 +6,7 @@ import asyncio
 import re
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import pairing
@@ -15,10 +15,13 @@ from .automaa_status.ecosystem import SOURCES, Observation, read_observation
 from .automaa_status.mxu import read_mxu
 from .automaa_status.remote import Client, RemoteError
 from .messages import SOURCE_NAMES
+from .reports import OUTCOMES, STATES, details, local
 
 PREFIX = r"(?i)^/?maa(?=\s|$)"
 QUERY = re.compile(
-    r"(?i)/?maa[ \t]+(?:(方舟|终末地|官方|AutoMAA|MXU|CLI|Core|Windows)[ \t]+)?(状态|理智|上次|计划)"
+    r"(?i)/?maa[ \t]+(?:(方舟|终末地|官方|AutoMAA|MXU|CLI|Core|Windows)[ \t]+)?"
+    r"(状态|理智|上次|计划|回满|异常|今日|历史|进度|来源|"
+    r"方案(?:[ \t]+[1-9][0-9]{0,5})?|账号(?:[ \t]+[1-9][0-9]{0,5}){0,2})"
 )
 TARGETS = {
     "终末地": "mxu",
@@ -28,7 +31,6 @@ TARGETS = {
     "windows": "maa-wpf",
     "automaa": "automaa",
 }
-MENU = re.compile(r"(?i)/?maa[ \t]+(菜单|卡片|[1-6])")
 SHORTCUTS = {
     "1": "状态",
     "2": "理智",
@@ -36,20 +38,29 @@ SHORTCUTS = {
     "4": "计划",
     "5": "官方 状态",
     "6": "AutoMAA 状态",
+    "7": "回满",
+    "8": "异常",
+    "9": "今日",
+    "10": "历史",
+    "11": "进度",
+    "12": "来源",
+    "13": "账号",
+    "14": "方案",
+    "15": "官方 上次",
+    "16": "提醒",
 }
-MENU_TEXT = "方舟 · 只读查询\n" + "\n".join(
-    f"MAA {number}　{query}" for number, query in SHORTCUTS.items()
+MENU = re.compile(r"(?i)/?maa[ \t]+(菜单|卡片|" + "|".join(SHORTCUTS) + ")")
+REMINDER = re.compile(r"(?i)/?maa[ \t]+(?:提醒|16)")
+NOTIFY_OFF = "管理员尚未开启主动提醒，或接收端暂不可用。"
+MENU_TEXT = (
+    "方舟 · 只读查询\n"
+    + "\n".join(
+        f"MAA {i} {SHORTCUTS[str(i)]}　·　MAA {i + 1} {SHORTCUTS[str(i + 1)]}"
+        for i in range(1, len(SHORTCUTS), 2)
+    )
+    + "\n指定方案用 MAA 方案 2，查单个账号用 MAA 账号 1 2。"
 )
 ID = re.compile(r"[1-9][0-9]{0,19}")
-BEIJING = timezone(timedelta(hours=8))
-STATES = {"running": "运行中", "busy": "忙碌", "stopping": "停止中", "idle": "空闲"}
-OUTCOMES = {
-    "completed": "完成",
-    "partial": "部分完成",
-    "failed": "失败",
-    "stopped": "已停止",
-    "interrupted": "已中断",
-}
 HELP = "只读查询可用 MAA 状态、MAA 理智、MAA 上次、MAA 计划。发送 MAA 菜单 查看快捷指令。"
 EXTRA_HELP = "\n可按来源查询，如 MAA 官方 状态、MAA 方舟 状态。"
 ERRORS = {
@@ -87,13 +98,6 @@ def ids(values: object) -> frozenset[str]:
     return frozenset(s for s in values if isinstance(s, str) and ID.fullmatch(s))
 
 
-def local(stamp: datetime) -> str:
-    try:
-        return stamp.astimezone(BEIJING).strftime("%m-%d %H:%M")
-    except OverflowError:
-        return "时间无效"
-
-
 def ago(seconds: float) -> str:
     for unit, size in (("天", 86400), ("小时", 3600), ("分钟", 60), ("秒", 1)):
         if seconds >= size:
@@ -111,6 +115,9 @@ def render(status: Snapshot, query: str, group: bool) -> str:
         if not group and (p := status.plans.get(status.active_plan)):
             text = f"方案 {p.number} · {text}"
         return text
+
+    if query not in ("理智", "上次", "计划"):
+        return details(status, query)
 
     lines = []
     for p in sorted(status.plans.values(), key=lambda plan: plan.number):
@@ -292,13 +299,26 @@ class Queries:
 
     async def _extra(self, kind: str, query: str, group: bool) -> str:
         label = SOURCE_NAMES[kind]
-        if query not in ("上次", "状态"):
+        if query not in ("上次", "状态", "异常", "来源"):
             return f"{label} 不提供{query}。"
         if kind not in self.reads:
             self.reads[kind] = asyncio.create_task(self._observe(kind))
         obs = await asyncio.shield(self.reads[kind])
         if isinstance(obs, str):
             return f"【{label}】状态暂不可用" if group else f"【{label}】{obs}"
+        if query == "来源":
+            age = (datetime.now(timezone.utc) - obs.generated).total_seconds()
+            return f"【{label}】{ago(age)}生成 · {local(obs.generated)}"
+        if query == "异常":
+            if obs.outcome in ("failed", "rejected", "interrupted") or obs.failed:
+                summary = describe(obs, "上次", False)
+                if obs.failed:
+                    summary = f"失败 {obs.failed} 项"
+            elif obs.state in ("polling", "unknown", "no_instance"):
+                summary = describe(obs, "状态", False)
+            else:
+                summary = "未报告异常"
+            return f"【{label}】{summary}"
         stamp = "" if group else f" · {local(obs.generated)}"
         return f"【{label}{stamp}】{describe(obs, query, group)}"
 
@@ -310,7 +330,7 @@ class Queries:
             return [kind] if kind in enabled else []
         if target == "官方":
             return [k for k in self.extras if k != "mxu"]
-        if query != "状态":
+        if query not in ("状态", "来源", "异常"):
             return native
         return [k for k in enabled if target != "方舟" or k != "mxu"]
 
@@ -328,6 +348,8 @@ class Queries:
             if choice not in SHORTCUTS:
                 return MENU_TEXT
             message = "MAA " + SHORTCUTS[choice]
+        if REMINDER.fullmatch(message):
+            return "提醒只支持已授权的好友私聊。" if group else NOTIFY_OFF
         match = QUERY.fullmatch(message)
         if not match:
             return (
@@ -335,7 +357,7 @@ class Queries:
                 if group
                 else HELP + (EXTRA_HELP if self.extras else "")
             )
-        target, query = (match.group(1) or "").lower(), match.group(2)
+        target, query = (match.group(1) or "").lower(), " ".join(match.group(2).split())
         if group and query != "状态":
             return "请在授权私聊中查询。"
         targets = self._targets(target, query)
@@ -356,6 +378,8 @@ class Queries:
             raise
         if not self._allowed(who) or None in replies:
             return None
+        if query == "来源" and (self.extras or self.source != "demo"):
+            replies.insert(0, f"已启用来源 · 有效期 {self.max_age} 秒 · 北京时间")
         return "\n".join(replies)
 
     async def _native(self, who: Caller, query: str, group: bool) -> str | None:
@@ -384,6 +408,8 @@ class Queries:
             return self._unavailable(status, query, group)
         label = {"demo": "模拟", "file": "本地快照", "https": "远程快照"}[self.source]
         if self.source != "demo":
+            if query in ("来源", "异常"):
+                label = "AutoMAA · " + label
             now = datetime.now(timezone.utc)
             age = (now - status.generated).total_seconds()
             if age < -60:
@@ -394,6 +420,10 @@ class Queries:
             if self.last and status.generated < self.last.generated:
                 return f"{label}时间倒退，暂时无法确认当前状态。"
             self.last = LastRead(status.generated, now, render(status, "状态", False))
+        if query == "来源":
+            if self.source == "demo":
+                return "【AutoMAA】内置模拟数据，不检查时效。"
+            return f"【{label}】{ago(age)}生成 · {local(status.generated)}"
         if self.source == "https":
             label = "AutoMAA 在线"
             if not group:

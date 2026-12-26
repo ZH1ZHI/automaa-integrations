@@ -20,7 +20,7 @@
   "menu_numbers": {
     "type": "bool",
     "description": "允许菜单后回复一次数字",
-    "hint": "授权好友发送 MAA 卡片或 MAA 菜单后，120 秒内可直接回复一次 1 到 6。关闭后仍可发送 MAA 1 等完整指令。",
+    "hint": "授权好友发送 MAA 卡片或 MAA 菜单后，120 秒内可直接回复一次 1 到 16。关闭后仍可发送 MAA 1 等完整指令。",
     "default": true
   },
   "source": {

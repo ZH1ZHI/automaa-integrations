@@ -208,9 +208,15 @@ async def preview(
             await check(payload("MAA 订阅", group=10002), "私聊")
             await check(payload("MAA 订阅 10002"), "只读")
             await check(payload("MAA 订阅状态"), "未订阅")
+            await check(payload("MAA 菜单"), "MAA 16")
+            await check(payload("16"), "未订阅")
+            await check(payload("MAA 提醒"), "未订阅")
+            await check(payload("MAA 16", group=10002), "私聊")
             assert plugin.receiver.queue.subscribed_count() == 0
             print(await check(payload("MAA 订阅"), "已订阅"))
             await check(payload("/maa 订阅"), "已订阅")
+            await check(payload("/maa 16"), "已订阅")
+            await check(payload("MAA 提醒"), "已订阅")
             assert plugin.receiver.queue.subscribed_count() == 1
 
             first = await simulate("模拟异常")
