@@ -6,6 +6,7 @@ import logging
 import os
 import ssl
 import sys
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -133,16 +134,52 @@ class PrivateReceiver(unittest.IsolatedAsyncioTestCase):
         self.receiver.queue.command(
             Caller("aiocqhttp", "10000", "10001", "private"), "lab", "MAA 订阅"
         )
-        self.body = request_bytes(
-            {
-                "version": 1,
-                "id": str(uuid4()),
-                "time": datetime.now(timezone.utc).isoformat(),
-                "type": "run.failed",
-                "data": {"plan": 3, "failed_steps": 2},
-            }
-        )
+        self.event = {
+            "version": 1,
+            "id": str(uuid4()),
+            "time": datetime.now(timezone.utc).isoformat(),
+            "type": "run.failed",
+            "data": {"plan": 3, "failed_steps": 2},
+        }
+        self.body = request_bytes(self.event)
         self.pem = pem
+
+    async def test_new_webhook_during_backoff_does_not_postpone_the_head(self):
+        self.client.load_verify_locations(cadata=self.pem)
+        rejected, drained = asyncio.Event(), asyncio.Event()
+        attempts = []
+        offset = 0
+
+        async def send(_platform, _bot, _user, text):
+            attempts.append(text)
+            if len(attempts) == 1:
+                rejected.set()
+                return False
+            if len(attempts) == 3:
+                drained.set()
+            return True
+
+        self.sender.side_effect = send
+        next_body = request_bytes(
+            dict(self.event, id=str(uuid4()), data={"plan": 4, "failed_steps": 1})
+        )
+        # Advance only the queue's wall clock. The real worker, wake event, and timers run normally.
+        with patch("astrbot_plugin_automaa.notifications.time", time=lambda: time.time() + offset):
+            self.assertEqual(await exchange(self.receiver, self.client, self.body), 202)
+            await asyncio.wait_for(rejected.wait(), timeout=1)
+            async with self.receiver.queue.lock:
+                offset = 28
+            self.assertEqual(await exchange(self.receiver, self.client, next_body), 202)
+            await asyncio.wait_for(drained.wait(), timeout=5)
+            async with self.receiver.queue.lock:
+                status = self.receiver.queue.command(
+                    Caller("aiocqhttp", "10000", "10001", "private"), "lab", "MAA 订阅状态"
+                )
+                self.assertIn("待送达 0", status)
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(attempts[0], attempts[1])
+        self.assertIn("方案 3", attempts[1])
+        self.assertIn("方案 4", attempts[2])
 
     async def test_stop_allows_an_in_flight_ack_before_closing(self):
         self.client.load_verify_locations(cadata=self.pem)

@@ -21,6 +21,8 @@ COMMAND = re.compile(r"(?i)/?maa[ \t]+(订阅|退订|取消订阅|订阅状态)"
 MODES = ("proxy", "https")
 RETENTION = 7 * 86400
 LIMIT = 4096
+IDLE_POLL = 30.0
+HEADS = "SELECT MIN(seq) FROM pending GROUP BY subscriber"
 Sender = Callable[[str, str, str, str], Awaitable[bool]]
 FIELDS = {
     "run.failed": "plan failed_steps",
@@ -127,7 +129,7 @@ class NotificationQueue:
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
                 subscriber INTEGER REFERENCES subscribers(id) ON DELETE CASCADE,
                 event TEXT REFERENCES receipts(id) ON DELETE CASCADE,
-                text TEXT, retry_at INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0,
+                text TEXT, retry_at REAL DEFAULT 0, attempts INTEGER DEFAULT 0,
                 UNIQUE(subscriber,event)
             );
             CREATE INDEX IF NOT EXISTS by_user ON pending(subscriber,seq);
@@ -227,29 +229,42 @@ class NotificationQueue:
             )
         return 202
 
-    async def deliver(self, send: Sender, *, now: int | None = None) -> int:
+    def retry_wait(self, *, now: float | None = None) -> float:
+        """Bound idle polling by the next eligible retry, ignoring blocked FIFO tails."""
+        if self.config.get("notify_mode") not in MODES:
+            return IDLE_POLL
+        (due,) = self.db.execute(
+            f"SELECT MIN(retry_at) FROM pending WHERE seq IN ({HEADS})"
+        ).fetchone()
+        if due is None:
+            return IDLE_POLL
+        # A deadline can pass between selecting ready rows and sampling the clock.
+        remaining = due - (time.time() if now is None else now)
+        return min(IDLE_POLL, max(0.05, remaining))
+
+    async def deliver(self, send: Sender, *, now: float | None = None) -> int:
         """One head per recipient, so an unreachable friend cannot block the others."""
         async with self.lock:
             if self.config.get("notify_mode") not in MODES:
                 return 0
-            clock = _now(now)
+            clock = time.time() if now is None else now
             with self.db:
                 self._prune_users()
-                self.db.execute("DELETE FROM receipts WHERE received<?", (clock - RETENTION,))
+                self.db.execute("DELETE FROM receipts WHERE received<?", (int(clock) - RETENTION,))
                 rows = self.db.execute(
-                    """SELECT p.seq,s.platform,s.bot,s.user,p.text,p.attempts
+                    f"""SELECT p.seq,s.platform,s.bot,s.user,p.text,p.attempts
                     FROM pending p JOIN subscribers s ON s.id=p.subscriber
-                    WHERE p.seq IN (SELECT MIN(seq) FROM pending GROUP BY subscriber)
+                    WHERE p.seq IN ({HEADS})
                     AND p.retry_at<=? ORDER BY p.seq LIMIT 16""",
                     (clock,),
                 ).fetchall()
-            await asyncio.gather(*(self._one(send, clock, *row) for row in rows))
+            await asyncio.gather(*(self._one(send, now, *row) for row in rows))
             return len(rows)
 
     async def _one(
         self,
         send: Sender,
-        now: int,
+        now: float | None,
         seq: int,
         platform: str,
         bot: str,
@@ -272,8 +287,10 @@ class NotificationQueue:
             if ok is True:
                 self.db.execute("DELETE FROM pending WHERE seq=?", (seq,))
             else:
+                # Count from each failed acknowledgement, not from the start of the batch.
+                failed_at = time.time() if now is None else now
                 delay = min(30 * 2 ** min(attempts, 5), 900)
                 self.db.execute(
                     "UPDATE pending SET retry_at=?, attempts=attempts+1 WHERE seq=?",
-                    (now + delay, seq),
+                    (failed_at + delay, seq),
                 )

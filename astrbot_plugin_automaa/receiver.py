@@ -11,7 +11,7 @@ from ipaddress import IPv4Address
 from logging import Logger
 from pathlib import Path
 
-from .notifications import MODES, NotificationQueue, Sender
+from .notifications import IDLE_POLL, MODES, NotificationQueue, Sender
 from .queries import ID, ids
 
 HEADERS = ("X-AutoMAA-Timestamp", "X-AutoMAA-Signature", "Idempotency-Key")
@@ -136,11 +136,12 @@ class Receiver:
         while not self.closing:
             self.wake.clear()
             try:
-                sent = await self.queue.deliver(self.send)
+                attempted = await self.queue.deliver(self.send)
+                delay = 1 if attempted else self.queue.retry_wait()
             except sqlite3.Error:
                 self.logger.warning("AutoMAA 提醒队列暂时不可用。")
-                sent = 0
+                delay = IDLE_POLL
             try:
-                await asyncio.wait_for(self.wake.wait(), timeout=1 if sent else 30)
+                await asyncio.wait_for(self.wake.wait(), timeout=delay)
             except asyncio.TimeoutError:
                 pass

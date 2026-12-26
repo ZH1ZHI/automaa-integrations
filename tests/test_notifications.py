@@ -9,7 +9,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -211,8 +211,6 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.send.assert_awaited_once()
 
     async def test_same_second_events_before_opt_in_are_not_sent(self):
-        from unittest.mock import patch
-
         with patch("time.time", return_value=NOW + 0.8):
             self.queue.command(FRIEND, "onebot-lab", "MAA 订阅")
         self.post(message(time=stamp(NOW + 0.1)), now=NOW + 1)
@@ -231,6 +229,23 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.send.assert_not_awaited()
         self.assertIn("待送达 0", self.cmd(text="MAA 订阅状态"))
 
+    async def test_expired_retry_releases_the_next_notice_after_reopen(self):
+        self.cmd()
+        self.post(message())
+        self.post(message(data={**REVIEW, "plan": 3}, time=stamp(NOW + 300)), now=NOW + 300)
+        boundary = NOW + 7 * 86400
+        self.send.side_effect = [False, True]
+        self.assertEqual(await self.queue.deliver(self.send, now=boundary - 2.25), 1)
+        self.reopen()
+        # Receipts have whole-second resolution, even when the retry deadline is fractional.
+        self.assertEqual(await self.queue.deliver(self.send, now=boundary + 0.75), 0)
+        self.assertIn("待送达 2", self.cmd(text="MAA 订阅状态"))
+        self.assertEqual(await self.queue.deliver(self.send, now=boundary + 1), 1)
+        self.assertIn("方案 2", self.send.await_args_list[0].args[-1])
+        self.assertIn("方案 3", self.send.await_args_list[1].args[-1])
+        self.assertEqual(await self.queue.deliver(self.send, now=boundary + 30), 0)
+        self.assertIn("待送达 0", self.cmd(text="MAA 订阅状态"))
+
     async def test_refuse_shared_or_linked_delivery_database(self):
         folder = self.folder / "another"
         folder.mkdir()
@@ -247,13 +262,63 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_negative_ack_retries_only_when_due_and_retains_subscription(self):
         self.cmd()
         self.post(message())
-        self.send.side_effect = [False, False, True]
-        for offset, expected in [(0, 1), (29, 1), (30, 2), (89, 2), (90, 3), (200, 3)]:
+        self.send.return_value = False
+        # Seven consecutive failures, including two intervals at the 15-minute cap.
+        for offset in (0, 30, 90, 210, 450, 930, 1830, 2730):
             self.reopen()
-            await self.queue.deliver(self.send, now=NOW + offset)
-            self.assertEqual(self.send.await_count, expected)
+            due = NOW + offset + 0.25
+            if offset:
+                self.assertEqual(await self.queue.deliver(self.send, now=due - 0.01), 0)
+            if offset == 2730:
+                self.send.return_value = True
+            self.assertEqual(await self.queue.deliver(self.send, now=due), 1)
+        self.reopen()
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 4000), 0)
+        self.assertEqual(self.send.await_count, 8)
         self.assertEqual(self.send.await_args_list[0].args, self.send.await_args_list[-1].args)
         self.assertIn("待送达 0", self.cmd(text="MAA 订阅状态"))
+
+    async def test_backoff_starts_when_the_failure_is_known_even_after_reopen(self):
+        self.cmd()
+        self.post(message())
+        clock = NOW + 0.75
+
+        async def slow_failure(*_):
+            nonlocal clock
+            clock += 7
+            raise OSError("late rejection")
+
+        with patch("astrbot_plugin_automaa.notifications.time", time=lambda: clock):
+            await self.queue.deliver(slow_failure)
+        self.reopen()
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 37.74), 0)
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 37.75), 1)
+        self.send.assert_awaited_once()
+
+    async def test_only_the_earliest_recipient_head_controls_idle_wait(self):
+        self.assertEqual(self.queue.retry_wait(now=NOW), 30)
+        self.cmd()
+        self.cmd(OTHER)
+        self.post(message())
+
+        async def deliver_to_other(_platform, _bot, user, _text):
+            return user == OTHER.user
+
+        await self.queue.deliver(deliver_to_other, now=NOW)
+        self.post(message("source.recovered", {"reason": "invalid"}), now=NOW + 28)
+        self.send.return_value = False
+        self.assertEqual(await self.queue.deliver(self.send, now=NOW + 28), 1)
+        self.reopen()
+        # The friend's second event is queued behind a retry. The other head is due at 58.
+        self.assertAlmostEqual(self.queue.retry_wait(now=NOW + 28.25), 1.75)
+        await self.queue.deliver(self.send, now=NOW + 30)
+        self.assertAlmostEqual(self.queue.retry_wait(now=NOW + 30.25), 27.75)
+        await self.queue.deliver(deliver_to_other, now=NOW + 58)
+        self.assertEqual(self.queue.retry_wait(now=NOW + 58), 30)
+        self.assertAlmostEqual(self.queue.retry_wait(now=NOW + 89.5), 0.5)
+        self.assertGreater(self.queue.retry_wait(now=NOW + 90), 0)
+        self.config["notify_mode"] = "off"
+        self.assertEqual(self.queue.retry_wait(now=NOW + 90), 30)
 
     async def test_stop_retrying_on_unsubscribe_or_user_removal(self):
         self.cmd()

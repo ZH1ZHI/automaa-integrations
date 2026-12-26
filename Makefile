@@ -33,6 +33,10 @@ test-astrbot: astrbot watch
 	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py
 	$(ASTRBOT_PYTHON) -I -B tests/notify_https.py -v
 
+.PHONY: test-retry
+test-retry:
+	python3 -I -S -B tests/retry_stress.py -v
+
 watch:
 	python3 -I -S -B tools/build_watch.py
 
