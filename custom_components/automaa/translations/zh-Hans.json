@@ -4,12 +4,12 @@
     "step": {
       "user": {
         "title": "选择状态快照来源",
-        "description": "只读接入 AutoMAA、终末地 MXU、MAA CLI、MaaCore 或 Windows 客户端。",
+        "description": "只读接入 AutoMAA、MAA CLI、MaaCore 或 Windows MAA。",
         "menu_options": {
           "demo": "使用内置演示",
           "file": "读取本地 JSON 文件",
           "remote": "配对远程 Mac（HTTPS，实验性）",
-          "ecosystem": "接入终末地或其他 MAA 客户端"
+          "ecosystem": "接入 MAA 客户端"
         }
       },
       "remote": {
@@ -29,7 +29,7 @@
       },
       "ecosystem": {
         "title": "接入只读状态",
-        "description": "端口填 0 时，每 30 秒读取 HA 配置目录下 automaa/sources/ 中对应的 mxu.json、maa-cli.json、maa-core.json 或 maa-wpf.json。仅在 MXU 与 HA 共享本机网络时，才填写 MXU 实际端口，如 12701。超过 5 分钟没有新数据会显示不可用。",
+        "description": "端口填 0 时，每 30 秒读取 HA 配置目录下 automaa/sources/ 中对应的 maa-cli.json、maa-core.json、maa-wpf.json 或实验性的 mxu.json。仅在 MXU 与 HA 共享本机网络时，才填写 MXU 实际端口，如 12701。超过 5 分钟没有新数据会显示不可用。",
         "data": {
           "kind": "客户端",
           "port": "本机 MXU 端口，0 表示读取文件"

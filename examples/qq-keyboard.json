@@ -1,0 +1,128 @@
+{
+  "keyboard": {
+    "content": {
+      "rows": [
+        {
+          "buttons": [
+            {
+              "id": "maa-1",
+              "render_data": {
+                "label": "全部状态",
+                "visited_label": "全部状态",
+                "style": 1
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 状态",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 状态"
+              }
+            },
+            {
+              "id": "maa-2",
+              "render_data": {
+                "label": "当前理智",
+                "visited_label": "当前理智",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 理智",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 理智"
+              }
+            }
+          ]
+        },
+        {
+          "buttons": [
+            {
+              "id": "maa-3",
+              "render_data": {
+                "label": "上次运行",
+                "visited_label": "上次运行",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 上次",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 上次"
+              }
+            },
+            {
+              "id": "maa-4",
+              "render_data": {
+                "label": "定时计划",
+                "visited_label": "定时计划",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 计划",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 计划"
+              }
+            }
+          ]
+        },
+        {
+          "buttons": [
+            {
+              "id": "maa-5",
+              "render_data": {
+                "label": "官方 MAA",
+                "visited_label": "官方 MAA",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA 官方 状态",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA 官方 状态"
+              }
+            },
+            {
+              "id": "maa-6",
+              "render_data": {
+                "label": "AutoMAA",
+                "visited_label": "AutoMAA",
+                "style": 0
+              },
+              "action": {
+                "type": 2,
+                "permission": {
+                  "type": 2
+                },
+                "data": "MAA AutoMAA 状态",
+                "enter": false,
+                "reply": false,
+                "unsupport_tips": "请手动发送 MAA AutoMAA 状态"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

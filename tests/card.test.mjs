@@ -92,6 +92,7 @@ test("HA card picker registers one read-only card with an automatic source", asy
   assert.match(card.main.innerHTML, /终末地/);
   assert.match(card.main.innerHTML, /第 2\/3 项/);
   assert.match(card.main.innerHTML, /命令回执成功/);
+  assert.ok(card.main.innerHTML.indexOf("MAA Windows") < card.main.innerHTML.indexOf("终末地"));
   assert.match(card.main.innerHTML, /收到轮询/);
   assert.match(card.main.innerHTML, /data-entity="sensor.end"/);
   assert.doesNotMatch(card.main.innerHTML, /切换场景|data-scene/);

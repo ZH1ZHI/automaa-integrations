@@ -44,10 +44,26 @@ def status_reply(age=12, control=False):
 
 
 class PackageTests(unittest.TestCase):
+    def test_official_keyboard_only_prefills_supported_queries(self):
+        from astrbot_plugin_automaa.queries import SHORTCUTS
+
+        doc = json.loads((ROOT / "examples/qq-keyboard.json").read_text())
+        buttons = [b for row in doc["keyboard"]["content"]["rows"] for b in row["buttons"]]
+        self.assertEqual(len({b["id"] for b in buttons}), 6)
+        self.assertEqual(
+            [b["action"]["data"] for b in buttons], ["MAA " + query for query in SHORTCUTS.values()]
+        )
+        for b in buttons:
+            self.assertEqual(b["action"]["type"], 2)
+            self.assertIs(b["action"]["enter"], False)
+            self.assertNotIn("anchor", b["action"])
+            self.assertTrue(b["render_data"]["label"])
+
     def test_archive_contents(self):
         with ZipFile(BASE / "plugin.zip") as archive:
             files = {
                 "main.py",
+                "menu.png",
                 "pairing.py",
                 "queries.py",
                 "notifications.py",
@@ -88,6 +104,31 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.bot = Queries(CONFIG, self.path)
         self.clock = self.enterContext(patch("astrbot_plugin_automaa.queries.datetime"))
         self.clock.now.return_value = NOW
+
+    async def test_menu_and_numbered_commands_are_private_and_read_only(self):
+        for query in ("MAA 菜单", "/maa 卡片"):
+            with patch("astrbot_plugin_automaa.queries.read_snapshot") as read:
+                answer = await self.bot.answer(PRIVATE, query)
+                self.assertIn("MAA 1", answer)
+                self.assertIn("MAA 6", answer)
+                self.assertNotIn("订阅", answer)
+                self.assertIn("私聊", await self.bot.answer(GROUP, query))
+                outsider = Caller("aiocqhttp", "10000", "10007", "private")
+                self.assertIsNone(await self.bot.answer(outsider, query))
+                read.assert_not_called()
+        for number, command in enumerate(
+            ("状态", "理智", "上次", "计划", "官方 状态", "AutoMAA 状态"), 1
+        ):
+            self.assertEqual(
+                await self.bot.answer(PRIVATE, f"MAA {number}"),
+                await self.bot.answer(PRIVATE, f"MAA {command}"),
+            )
+            self.assertIn("私聊", await self.bot.answer(GROUP, f"MAA {number}"))
+        self.assertIsNone(await self.bot.answer(PRIVATE, "1"))
+        self.assertIn("只读", await self.bot.answer(PRIVATE, "MAA 1\n启动"))
+        self.assertIn("只读", await self.bot.answer(PRIVATE, "MAA 7"))
+        await self.bot.close()
+        self.assertIsNone(await self.bot.answer(PRIVATE, "MAA 卡片"))
 
     async def test_aggregate_partial_failure_and_specific_queries(self):
         from astrbot_plugin_automaa.automaa_status.ecosystem import Observation

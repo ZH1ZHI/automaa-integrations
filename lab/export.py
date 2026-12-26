@@ -25,7 +25,6 @@ from prepare import setup_sources  # noqa: E402
 QUERIES = (
     "MAA 状态",
     "MAA 方舟 状态",
-    "MAA 终末地 状态",
     "MAA 官方 状态",
     "MAA 理智",
     "MAA 上次",
@@ -33,6 +32,10 @@ QUERIES = (
     "MAA CLI 上次",
     "MAA Core 状态",
     "MAA Windows 状态",
+    "MAA AutoMAA 状态",
+    "MAA 菜单",
+    "MAA 卡片",
+    *(f"MAA {i}" for i in range(1, 7)),
 )
 SAFE_ATTRS = ("automaa_source", "account_number", "maximum", "observed_at", "readings", "accounts")
 
@@ -92,7 +95,12 @@ async def preview(root):
     loader.async_setup(hass)
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     query = Queries(
-        {"bot_id": "10000", "users": ["10001"], "source": "file", "extra_sources": list(SOURCES)},
+        {
+            "bot_id": "10000",
+            "users": ["10001"],
+            "source": "file",
+            "extra_sources": [kind for kind in SOURCES if kind != "mxu"],
+        },
         root / "automaa/status.json",
     )
     caller = Caller("aiocqhttp", "10000", "10001", "private")
@@ -101,13 +109,13 @@ async def preview(root):
         await loader.async_get_custom_components(hass)
         assert await bootstrap.async_load_base_functionality(hass)
         await hass.async_add_executor_job(write_scene, root, SCENES[0])
-        assert await setup_sources(hass) == 55
+        assert await setup_sources(hass, include_mxu=False) == 44
         for name in [*SCENES, "数据过期"]:
             expired = name == "数据过期"
             await hass.async_add_executor_job(write_scene, root, SCENES[0] if expired else name)
             if expired:
-                path = root / "automaa/sources/mxu.json"
-                obs = await hass.async_add_executor_job(read_observation, path, "mxu")
+                path = root / "automaa/sources/maa-core.json"
+                obs = await hass.async_add_executor_job(read_observation, path, "maa-core")
                 old = replace(obs, generated=obs.generated - timedelta(minutes=15))
                 await hass.async_add_executor_job(path.write_bytes, old.encode())
             for entry in hass.config_entries.async_entries("automaa"):
@@ -152,6 +160,11 @@ def build(root):
     frames = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     html = (LAB / "export.html").read_text(encoding="utf-8")
     html = html.replace("/*BUNDLE*/", model + "\n" + card).replace("/*SCENES*/", frames)
+    keyboard = json.loads((ROOT / "examples/qq-keyboard.json").read_text(encoding="utf-8"))
+    rows = keyboard["keyboard"]["content"]["rows"]
+    html = html.replace(
+        "/*KEYBOARD*/", json.dumps(rows, ensure_ascii=False).replace("<", r"\u003c")
+    )
     output = DIST / "maa-ecosystem-demo.html"
     output.write_text(html, encoding="utf-8")
     print(output)

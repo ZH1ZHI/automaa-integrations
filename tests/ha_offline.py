@@ -123,6 +123,7 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
         directory = self.path.parent / "sources"
         directory.mkdir()
         form = await self.select("ecosystem")
+        self.assertEqual(form["data_schema"]({})["kind"], "maa-cli")
 
         async def submit(form, kind, port=0):
             result = await self.manager.flow.async_configure(
@@ -233,7 +234,9 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
         from scenes import SCENES, write_scene
 
         await self.hass.async_add_executor_job(write_scene, self.dir, SCENES[0])
-        self.assertEqual(await setup_sources(self.hass), 55)
+        self.assertEqual(await setup_sources(self.hass), 44)
+        self.assertEqual(len(self.manager.async_entries("automaa")), 4)
+        self.assertEqual(await setup_sources(self.hass, include_mxu=True), 55)
         self.assertEqual(await setup_sources(self.hass), 55)
         self.assertEqual(len(self.manager.async_entries("automaa")), 5)
         for scene in SCENES:

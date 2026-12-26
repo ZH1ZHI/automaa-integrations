@@ -1,16 +1,16 @@
 # 在 HA 和 AstrBot 中查看多个 MAA 客户端
 
-只想看效果时，在装好开发依赖的仓库内运行 `make ecosystem-demo`，打开 `dist/maa-ecosystem-demo.html`。文件里有 6 组虚构数据、HA 卡片和 10 条指令的回复。先试「运行中」和「数据过期」，观察终末地旧数据消失后方舟是否还能查询。页面里的按钮只在本页填入指令，按回车回放结果。无需 QQ、游戏、账号、MXU 或后台服务。
+只想看效果时，在装好开发依赖的仓库内运行 `make ecosystem-demo`，打开 `dist/maa-ecosystem-demo.html`。文件里有 6 组虚构数据、44 个 HA 实体和 18 条指令的回复。先试「运行中」和「数据过期」，观察 MaaCore 数据过期时，AutoMAA 和 MAA CLI 是否仍能正确显示。页面里的按钮只在本页填入指令，按回车回放结果。无需 QQ、游戏、账号、MXU 或后台服务。
 
 ## 选哪种来源
 
 | 来源 | 读取方式 | 可以确认 | 限制 |
 | --- | --- | --- | --- |
 | AutoMAA | v1 只读 HTTPS 或 `status.json` | 任务进度、方案、理智、定时、历史与待核对项 | 需要支持 v1 的版本。Watch 还可以调用支持 `--status` 的 Runner |
-| `mxu` | 本机 MXU 的 HTTP 状态，或 `mxu.json` | 实例数、连接数、运行数、任务位置与可确认的结果计数 | 用于运行 MaaEnd 的 MXU 实例。看不到游戏里的体力或角色，不能根据任务序号推断进度百分比 |
 | `maa-cli` | 实时任务日志产生的 `maa-cli.json` | 任务链开始、完成、停止、错误和全部任务结束 | 只跟踪输入流中的事件。进程安静时会过期 |
 | `maa-core` | 已持有实例的上层程序转发回调，写出 `maa-core.json` | 与 CLI 相同的任务链状态 | 需要已有调用方传入消息编号，不能直接接管其他 GUI 创建的实例 |
 | `maa-wpf` | Windows MAA 通知、轮询或命令回执产生的 `maa-wpf.json` | 最近通知时间、收到轮询、最近一次命令回执 | 不从通知正文或命令回执推断关卡结果。不会下发任务 |
+| `mxu`（实验） | 本机 MXU 的 HTTP 状态，或 `mxu.json` | 实例数、连接数、运行数、任务位置与可确认的结果计数 | 用于运行 MaaEnd 的 MXU 实例。看不到游戏里的体力或角色，不能根据任务序号推断进度百分比 |
 
 四个附加来源各对应一个文件和一份状态。每个文件只保留最新观测，建议每个来源只运行一个写入者。一个 MXU 服务可以包含多个实例。若同一份方舟运行同时接入多个来源，各行独立显示，计数不会相加。
 
@@ -33,20 +33,6 @@ python3 -m json.tool "$work/sources/maa-core.json"
 
 真实接入时，向标准输入持续写入一个实例的事件。MaaCore 每行只需要 `{"msg":10001}` 一类 JSON，不要附加回调详情、用户数据或截图。支持 `10001` 开始、`10002` 完成、`10000` 出错、`10004` 停止和 `3` 结束。可以在使用共享库的进程中直接创建 `TaskObserver("maa-core")` 并调用 `callback(msg, utc_datetime)`。日志或回调到达的间隔超过有效期后，当前状态就无法确认。
 
-## 终末地 MXU
-
-同机直读只要求 MXU 已提供本机 Web 服务。在 HA 或 AstrBot 中填写实际端口即可。常见默认值为 `12701`，以实际监听端口为准。只读取 `127.0.0.1` 的 `GET /api/maa/state`，不跟随重定向，不转发 AutoMAA 的凭据。放在不同容器或设备上时，回环地址指向各自环境。此时可在 MXU 端生成快照，通过已有的只读共享目录传递。无需开启 MXU 局域网访问。
-
-需要给多个读者提供同一份状态时，可以使用 Watch。下面的命令会读取指定本机服务，只在需要接入该服务时运行。
-
-```sh
-python3 -I -S -B dist/automaa-watch.pyz collect mxu --port 12701 --directory ./sources --once
-```
-
-去掉 `--once` 后每 30 秒读取一次，`--interval` 可调。可选的 `--events` 模式使用安装了 aiohttp 的 Python，运行时去掉 `-S` 和 `--once`。它只订阅 `/api/ws`，收到 `state-changed` 或 `maa-callback` 后合并短时间内的重复事件，重新读取状态。WebSocket 消息本身不会写入快照。断开时继续轮询并尝试重新订阅。
-
-只有单实例运行、队列索引与任务映射都可验证时才显示「第几项」。缺少映射时隐藏不完整的完成数和失败数。多个实例部分失败时，仍保留正在运行的实例计数。
-
 ## Windows MAA
 
 在 Windows MAA 所在电脑上运行接收端。使用仅当前用户可写的目录和私有环境变量。对外仅使用固定的事件类型，原始凭据、通知标题、正文、命令 ID 和 `payload` 不写入文件。
@@ -64,18 +50,34 @@ py -3 -I -S -B .\automaa-watch.pyz collect maa-wpf --directory .\sources --port 
 
 ## 把同一批结果给 HA、AstrBot 和 Watch
 
-- **Home Assistant**　将文件放在 HA 配置目录下的 `automaa/sources/`。在「设备与服务 → 添加集成 → AutoMAA」中选择「接入终末地或其他 MAA 客户端」。每个来源分别添加，读文件时端口填 0。新来源每 30 秒刷新。卡片 `source: auto` 同时展示 AutoMAA 和附加来源，`source: ecosystem` 仅展示附加来源。
+- **Home Assistant**　将文件放在 HA 配置目录下的 `automaa/sources/`。在「设备与服务 → 添加集成 → AutoMAA」中选择「接入 MAA 客户端」。每个来源分别添加，读文件时端口填 0。新来源每 30 秒刷新。卡片 `source: auto` 同时展示 AutoMAA 和附加来源，`source: ecosystem` 仅展示附加来源。
 - **AstrBot**　将目录放在 `data/plugin_data/astrbot_plugin_automaa/sources/`。配置 `bot_id` 和好友白名单，`extra_sources` 按需添加四个来源名。`source=off` 只查附加来源，`file` 或 `https` 额外查询 AutoMAA，`demo` 永远只查内置演示。`mxu_port=0` 使用文件。授权范围和指令见[插件说明](../astrbot_plugin_automaa/README.md)。
 - **Watch**　无需 HA 或 AstrBot 就能本地观察。下面的命令只将提醒写到终端。每个来源要用独立队列目录。要启用好友通知，请另行设置[签名投递和订阅](webhook.md)。
 
 ```sh
-python3 -I -S -B dist/automaa-watch.pyz watch --observation ./sources/mxu.json \
-  --state-dir ./mxu-watch --interval 15 --text
+python3 -I -S -B dist/automaa-watch.pyz watch --observation ./sources/maa-cli.json \
+  --state-dir ./maa-cli-watch --interval 15 --text
 ```
 
 POSIX 采集目录须为当前用户所有且权限为 `0700`，文件原子替换并设为 `0600`。分开部署时应按读者权限单独发布文件，避免暴露整个插件或会话目录。默认最大有效期为 300 秒，时钟超前 60 秒以上或时间倒退时拒绝使用。HA 针对这些附加来源固定使用 300 秒，AstrBot 和 Watch 可分别修改 `max_age`、`--max-age`。时间采用带时区的 UTC 格式。采集失败不会把旧时间刷新为当前时间。
 
 Watch 第一次读到已有文件时建立基线。只会提示在监控中观察到的变化。两次轮询之间的短暂状态、连续多条通知可能合并。CLI 和回调来源没有事件时不会制造心跳，长时间未更新不能单独证明客户端掉线。查询和提醒各自独立，已有订阅接收允许投递到同一签名接收端的所有来源。
+
+## 终末地 MXU（可行性验证）
+
+**目前仅确认理论可行，未在真实终末地客户端上测试。** [MaaEnd v3.7.0 的构建流程](https://github.com/MaaEnd/MaaEnd/blob/v3.7.0/.github/workflows/install.yml#L333-L369)会在部分平台下载并打包 MXU。[MXU v2.13.1 的状态接口](https://github.com/MaaXYZ/MXU/blob/v2.13.1/src-tauri/src/web_server.rs#L653-L666)返回实例状态，[实例结构](https://github.com/MaaXYZ/MXU/blob/v2.13.1/src-tauri/src/commands/types.rs#L602-L640)包含连接、运行和任务映射。这说明客户端打开相应服务时有只读接入路径。具体发行包、授权和字段仍待实机验证。默认离线预览只显示 MAA 和 AutoMAA。
+
+同机直读只要求 MXU 已提供本机 Web 服务。实验时可在 HA 或 AstrBot 中填写实际端口。常见默认值为 `12701`，以实际监听端口为准。只读取 `127.0.0.1` 的 `GET /api/maa/state`，不跟随重定向，不转发 AutoMAA 的凭据。放在不同容器或设备上时，回环地址指向各自环境。此时可在 MXU 端生成快照，通过已有的只读共享目录传递。无需开启 MXU 局域网访问。
+
+需要给多个读者提供同一份状态时，可以使用 Watch。下面的命令会读取指定本机服务，只在需要接入该服务时运行。
+
+```sh
+python3 -I -S -B dist/automaa-watch.pyz collect mxu --port 12701 --directory ./sources --once
+```
+
+去掉 `--once` 后每 30 秒读取一次，`--interval` 可调。可选的 `--events` 模式使用安装了 aiohttp 的 Python，运行时去掉 `-S` 和 `--once`。它只订阅 `/api/ws`，收到 `state-changed` 或 `maa-callback` 后合并短时间内的重复事件，重新读取状态。WebSocket 消息本身不会写入快照。断开时继续轮询并尝试重新订阅。
+
+只有单实例运行、队列索引与任务映射都可验证时才显示「第几项」。缺少映射时隐藏不完整的完成数和失败数。多个实例部分失败时，仍保留正在运行的实例计数。
 
 ## 实现依据与适用范围
 

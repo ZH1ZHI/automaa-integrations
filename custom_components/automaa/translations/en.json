@@ -4,12 +4,12 @@
     "step": {
       "user": {
         "title": "Choose a snapshot source",
-        "description": "View AutoMAA, MaaEnd via MXU, MAA CLI, MaaCore or Windows MAA in read-only mode.",
+        "description": "View read-only status from AutoMAA, MAA CLI, MaaCore or Windows MAA.",
         "menu_options": {
           "demo": "Try the built-in demo",
           "file": "Read a local JSON file",
           "remote": "Pair a remote Mac (HTTPS, experimental)",
-          "ecosystem": "Connect MaaEnd or another MAA client"
+          "ecosystem": "Connect a MAA client"
         }
       },
       "remote": {
@@ -29,7 +29,7 @@
       },
       "ecosystem": {
         "title": "Read client status",
-        "description": "Use port 0 for mxu.json, maa-cli.json, maa-core.json or maa-wpf.json under automaa/sources/ in the HA configuration folder. For MXU on the same loopback network as HA, enter its listening port, e.g. 12701. Polls every 30 seconds. Data expires after 5 minutes.",
+        "description": "Use port 0 for maa-cli.json, maa-core.json, maa-wpf.json or the experimental mxu.json under automaa/sources/ in the HA configuration folder. For MXU on the same loopback network as HA, enter its listening port, e.g. 12701. Polls every 30 seconds. Data expires after 5 minutes.",
         "data": {
           "kind": "Client",
           "port": "Local MXU port (0 for file)"

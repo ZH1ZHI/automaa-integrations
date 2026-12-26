@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAA 和 AutoMAA · 私聊指令卡</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f5f6;font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#102d40}
+main{width:432px;background:#f0f5f6}
+header{background:#12374c;position:relative;color:white;padding:23px 24px 21px;overflow:hidden}
+svg{position:absolute;right:0;top:0}
+h1{font-size:30px;letter-spacing:-.6px;margin:13px 0 3px;line-height:1.25}
+h1,header p,.mark{position:relative}
+p{margin:0}header p{font-size:15px;color:#e2f3f4}
+.mark{display:flex;align-items:center;gap:8px;color:#96efd7;font-weight:600;font-size:14px}
+.mark:before{content:"";width:8px;height:8px;border-radius:50%;background:#70e5c4}
+section{margin:15px 16px 0;background:#fff;border-radius:16px;padding:2px 16px}
+article{display:flex;align-items:center;gap:15px;height:56px;border-top:1px solid #e1eaed}
+article:first-child{border:0}
+code{font:600 16px/1.3 ui-monospace,Menlo,monospace;color:#006655;border-radius:7px;background:#ddf6ee;padding:5px 10px}
+strong{font-size:17px;font-weight:600}
+span{margin-left:auto;font-size:14px;color:#546979}
+footer{padding:14px 18px 17px;color:#465e70;font-size:14px;text-align:center}
+</style>
+<main>
+<header>
+<svg width="222" height="152" viewBox="0 0 222 152" fill="none" aria-hidden="true">
+<circle cx="170" cy="53" r="79" stroke="#24516A"/><circle cx="170" cy="53" r="53" stroke="#24516A"/>
+<circle cx="170" cy="53" r="26" fill="#316076"/>
+<path d="M27 136L102 62L136 98L181 38L234 104V151H27Z" fill="#265368"/>
+<path d="M30 152L112 85L153 112L199 66L230 89V152Z" fill="#21626B"/>
+<path d="M20 152L113 109L154 121L202 91L225 102V152Z" fill="#1C4859"/>
+<path d="M112 85L153 112L199 66" stroke="#61D6C8" stroke-width="1.6"/>
+<circle cx="199" cy="66" r="9" fill="#61D6C8" opacity=".3"/><circle cx="199" cy="66" r="4" fill="#9CFFDF"/>
+</svg>
+<div class="mark">MAA &nbsp;/&nbsp; AutoMAA</div>
+<h1>方舟查询手册</h1>
+<p>在私聊中发送左侧指令</p>
+</header>
+<section>
+<article><code>MAA 1</code><strong>全部状态</strong><span>所有已接入来源</span></article>
+<article><code>MAA 2</code><strong>当前理智</strong><span>估算与回满时间</span></article>
+<article><code>MAA 3</code><strong>上次运行</strong><span>结果与待核对项</span></article>
+<article><code>MAA 4</code><strong>定时计划</strong><span>下次启动时间</span></article>
+<article><code>MAA 5</code><strong>官方 MAA</strong><span>CLI / Core / Windows</span></article>
+<article><code>MAA 6</code><strong>AutoMAA</strong><span>当前方案与进度</span></article>
+</section>
+<footer>发送 MAA 菜单 查看文字版列表　·　只读查询</footer>
+</main>
+</html>

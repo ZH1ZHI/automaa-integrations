@@ -2,10 +2,12 @@
 
 import argparse
 import asyncio
+import base64
 import importlib
 import json
 import logging
 import os
+import re
 import sys
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -58,6 +60,28 @@ def payload(text, *, member=10001, group=None, bot=10000, subtype=None):
     if group:
         raw["group_id"] = group
     return raw
+
+
+def arknights_sample(folder: Path, home: Path, observation):
+    """Refresh only temporary synthetic files. Shift dates together to preserve intervals."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    raw = (folder / "demo.json").read_text()
+    offset = now - datetime.fromisoformat(json.loads(raw)["generatedAt"].replace("Z", "+00:00"))
+
+    def shifted(match):
+        stamp = datetime.fromisoformat(match.group()[:-1] + "+00:00")
+        return (stamp + offset).isoformat().replace("+00:00", "Z")
+
+    sample = re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", shifted, raw)
+    files = home / "sources"
+    files.mkdir(parents=True, exist_ok=True)
+    (home / "status.json").write_text(sample)
+    for item in (
+        observation("maa-cli", now, "running", completed=2, failed=0),
+        observation("maa-core", now, "idle", "completed", completed=3, failed=0),
+        observation("maa-wpf", now, "polling"),
+    ):
+        (files / (item.kind + ".json")).write_bytes(item.encode())
 
 
 async def run(directory, chat, pipe=False, notify=False):
@@ -132,7 +156,10 @@ async def run(directory, chat, pipe=False, notify=False):
     for stage in pipeline.stages:
         await stage.initialize(pipeline.ctx)
 
+    images = []
+
     async def dispatch(raw):
+        images.clear()
         ob = Event.from_payload(raw)
         received = await adapter.convert_message(ob)
         event = adapter.create_event(received)
@@ -140,6 +167,14 @@ async def run(directory, chat, pipe=False, notify=False):
         responses = []
 
         async def capture(chain):
+            from astrbot.api.message_components import Image
+
+            for component in chain.chain:
+                if isinstance(component, Image):
+                    assert component.file.startswith("base64://")
+                    value = base64.b64decode(component.file[9:], validate=True)
+                    assert value == (folder / "menu.png").read_bytes()
+                    images.append(value)
             responses.append(chain.get_plain_text())
 
         event.send = capture
@@ -157,6 +192,10 @@ async def run(directory, chat, pipe=False, notify=False):
         nonlocal count
         accepted, reply = await dispatch(raw)
         assert accepted == matched, "unexpected filter outcome"
+        expected_image = (
+            expected and raw["raw_message"] == "MAA 卡片" and raw["message_type"] == "private"
+        )
+        assert len(images) == int(bool(expected_image))
         if expected is None:
             assert not reply, "unauthorized content"
         else:
@@ -175,11 +214,25 @@ async def run(directory, chat, pipe=False, notify=False):
                 "source": "demo",
             }
         )
+        sample_arknights = identity.get("scenario") == "arknights"
+        if sample_arknights:
+            cfg.update({"source": "file", "extra_sources": ["maa-cli", "maa-core", "maa-wpf"]})
+            obs = importlib.import_module(
+                f"data.plugins.{PACKAGE}.automaa_status.ecosystem"
+            ).Observation
         plugin = module.AutoMAA(None, cfg)
         print("READY", flush=True)
         for line in sys.stdin:
+            if sample_arknights:
+                arknights_sample(folder, directory / "data/plugin_data" / PACKAGE, obs)
             _, result = await dispatch(json.loads(line))
-            print(json.dumps({"reply": result}, ensure_ascii=False), flush=True)
+            if result and sample_arknights:
+                result = "【模拟】\n" + result.replace("【本地快照 ·", "【AutoMAA ·")
+            answer = {"reply": result}
+            if images:
+                answer["card"] = True
+            print(json.dumps(answer, ensure_ascii=False), flush=True)
+        await plugin.terminate()
         return
     print(f"AstrBot {astrbot.__version__} · {metadata.name} · {metadata.version}")
     await check(payload("MAA 状态"))
@@ -187,9 +240,50 @@ async def run(directory, chat, pipe=False, notify=False):
     plugin = module.AutoMAA(None, cfg)
     await plugin.initialize()
     assert plugin.receiver is None
+    await check(payload("1"), matched=False)
+    await check(payload("MAA 菜单"), "120 秒")
+    await check(payload("1", group=10002), matched=False)
+    await check(payload("1", member=10003), matched=False)
+    await check(payload("1", bot=10004), matched=False)
+    await check(payload("1", subtype="group"), matched=False)
+    await check(payload("6"), "40%")
+    await check(payload("6"), matched=False)
+    await check(payload("MAA 卡片"), "MAA 1")
+    await check(payload("2"), "130/135")
+    await check(payload("1"), matched=False)
+    with patch.object(module, "time", return_value=100):
+        await check(payload("MAA 菜单"), "MAA 1")
+    with patch.object(module, "time", return_value=221):
+        await check(payload("1"), matched=False)
+    await check(payload("MAA 菜单"), "MAA 1")
+    cfg["users"] = []
+    await check(payload("1"), matched=False)
+    cfg["users"] = ["10001"]
+    await check(payload("1"), matched=False)
+    cfg["menu_numbers"] = False
+    assert "120 秒" not in await check(payload("MAA 菜单"), "MAA 1")
+    await check(payload("3"), matched=False)
+    cfg["menu_numbers"] = True
+    await check(payload("MAA 菜单"), "MAA 1")
+    await check(payload("MAA 6"), "40%")
+    await check(payload("2"), matched=False)
+    await check(payload("MAA 卡片"), "MAA 1")
+    await check(payload("MAA 卡片", member=10003))
+    await check(payload("MAA 卡片", group=10002), "私聊")
+    await check(payload("MAA 1"), "40%")
+    await check(payload("MAA 2"), "130/135")
+    await check(payload("MAA 3"), "未确认 1")
+    await check(payload("MAA 4"), "07:30")
+    await check(payload("MAA 5"), "未启用")
+    await check(payload("MAA 6"), "40%")
+    await check(payload("MAA 2", group=10002), "私聊")
+    await check(payload("MAA 1", member=10003))
+    await check(payload("1"), matched=False)
     await check(payload("MAA 订阅"), "尚未开启")
     await check(payload("MAA 订阅", member=10003))
+    await check(payload("MAA 菜单"), "120 秒")
     await plugin.terminate()
+    await check(payload("2"), matched=False)
 
     async def use_notifications(interactive=False):
         nonlocal plugin
@@ -284,6 +378,7 @@ async def run(directory, chat, pipe=False, notify=False):
         send.return_value = pairing.Response(200, body)
         await check(payload("MAA 状态", member=10003))
         await check(payload("MAA 理智", group=10002), "私聊")
+        await check(payload("MAA 菜单"), "MAA 1")
         await check(payload("MAA 订阅"), "尚未开启")
         await check(payload("MAA 配对"), "只读")
         assert not send.await_count

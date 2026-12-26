@@ -1,0 +1,168 @@
+"""Exercise the installed AstrBot ZIP over an isolated reverse OneBot connection."""
+
+import asyncio
+import base64
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from websockets.asyncio.client import connect
+
+REPO = Path(__file__).resolve().parents[1]
+LAB = REPO / "lab/resident"
+sys.path.insert(0, str(LAB))
+import lab_common as lab  # noqa: E402
+from resident import issue_certificate  # noqa: E402
+
+
+def prepare(root):
+    with socket.socket() as ws, socket.socket() as https:
+        for sock in (ws, https):
+            sock.bind((lab.HOST, 0))
+        settings = {"ws": ws.getsockname()[1], "https": https.getsockname()[1]}
+    for folder in ("home", "tmp", lab.DATA, "astrbot/data/config"):
+        (root / folder).mkdir(parents=True)
+    for name in ("lab_common.py", "worker.py"):
+        shutil.copyfile(LAB / name, root / name)
+    with ZipFile(REPO / "dist" / (lab.PLUGIN + ".zip")) as arc:
+        assert all(
+            Path(f).parts[0] == lab.PLUGIN and ".." not in Path(f).parts for f in arc.namelist()
+        )
+        arc.extractall(root / "astrbot/data/plugins")
+    lab.write_json(root / "lab.json", settings)
+    (root / "ws.token").write_text(secrets.token_urlsafe(32))
+    (root / lab.DATA / "watch.secret").write_text(secrets.token_urlsafe(36))
+    issue_certificate(root / lab.DATA)
+    lab.write_json(
+        root / "astrbot/data/config" / (lab.PLUGIN + "_config.json"),
+        {
+            "bot_id": str(lab.BOT),
+            "users": [str(lab.FRIEND)],
+            "groups": [],
+            "source": "demo",
+            "notify_mode": "https",
+            "notify_host": lab.HOST,
+            "notify_port": settings["https"],
+        },
+    )
+    return settings
+
+
+async def exercise(root, settings, process):
+    headers = {
+        "X-Self-ID": str(lab.BOT),
+        "X-Client-Role": "Universal",
+        "Authorization": "Bearer " + (root / "ws.token").read_text(),
+    }
+    url = f"ws://{lab.HOST}:{settings['ws']}/ws"
+    async with asyncio.timeout(55):
+        while process.poll() is None:
+            try:
+                ws = await connect(
+                    url, additional_headers=headers, proxy=None, open_timeout=3, close_timeout=1
+                )
+                break
+            except OSError:
+                await asyncio.sleep(0.25)
+        else:
+            raise RuntimeError("AstrBot exited during startup")
+
+    async def ask(command, expected=None, image=False, sender=lab.FRIEND):
+        event = lab.payload(command)
+        event["user_id"] = event["sender"]["user_id"] = sender
+        await ws.send(json.dumps(event))
+        if expected is None:
+            try:
+                await asyncio.wait_for(ws.recv(), 0.9)
+            except TimeoutError:
+                return
+            raise AssertionError("Unexpected activity for unrelated input")
+        frame = json.loads(await asyncio.wait_for(ws.recv(), 10))
+        assert frame["action"] == "send_private_msg", frame["action"]
+        params = frame["params"]
+        assert int(params["user_id"]) == lab.FRIEND and "group_id" not in params
+        assert int(params.get("self_id", lab.BOT)) == lab.BOT
+        parts = params["message"]
+        assert [p["type"] for p in parts] == (["image", "text"] if image else ["text"]), [
+            p["type"] for p in parts
+        ]
+        if image:
+            data = parts[0]["data"]["file"]
+            assert (
+                data.startswith("base64://")
+                and base64.b64decode(data[9:], validate=True)
+                == (REPO / lab.PLUGIN / "menu.png").read_bytes()
+            )
+        assert expected in parts[-1]["data"]["text"], command
+        await ws.send(
+            json.dumps(
+                dict(
+                    echo=frame["echo"],
+                    status="ok",
+                    retcode=0,
+                    data={"message_id": event["message_id"]},
+                )
+            )
+        )
+
+    async with ws:
+        await ask("1")
+        await ask("MAA 卡片", "120 秒", image=True)
+        await ask("2", sender=10003)
+        await ask("2", "130/135")
+        await ask("6")
+        await ask("MAA 菜单", "MAA 6")
+        await ask("6", "40%")
+        await ask("MAA 3", "未确认 1")
+        await ask("MAA 卡片", sender=10003)
+    print(
+        "AstrBot Core + OneBot loopback verified: 5 private replies including one PNG, 4 ignored inputs"
+    )
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
+    os.umask(0o077)
+    with TemporaryDirectory(prefix="automaa-menu-") as directory:
+        root = Path(directory).resolve() / "AutoMAA-Local-Lab"
+        settings = prepare(root)
+        env = {
+            "HOME": str(root / "home"),
+            "LANG": "en_US.UTF-8",
+            "PATH": "/usr/bin:/bin",
+            "TMPDIR": str(root / "tmp"),
+        }
+        with (root / "core.log").open("w") as log:
+            proc = subprocess.Popen(
+                [sys.executable, "-I", "-B", str(root / "worker.py"), "core"],
+                cwd=root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+            try:
+                asyncio.run(exercise(root, settings, proc))
+            except BaseException:
+                print((root / "core.log").read_text()[-2100:])
+                raise
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+if __name__ == "__main__":
+    main()

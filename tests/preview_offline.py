@@ -13,14 +13,21 @@ assert "import {" not in text and "/*BUNDLE" not in text
 raw = text.split('<script id="scenes" type="application/json">', 1)[1].split("</script>", 1)[0]
 scenes = json.loads(raw)
 assert len(scenes) == 6
+assert 'id="keyboard"' in text and "/*KEYBOARD*/" not in text
 for name, scene in scenes.items():
-    assert len(scene["entities"]) == 55
-    assert len(scene["states"]) == 55
+    assert len(scene["entities"]) == 44
+    assert len(scene["states"]) == 44
     assert all(key in scene["states"] for key in scene["entities"])
     assert "130/135" in scene["answers"]["MAA 理智"]
-    assert "终末地" in scene["answers"]["MAA 状态"]
+    assert "终末地" not in scene["answers"]["MAA 状态"]
+    assert "MaaCore" in scene["answers"]["MAA 官方 状态"]
+    assert "方案" not in scene["answers"]["MAA 官方 状态"]
+    assert not any(v["model_id"] == "mxu" for v in scene["devices"].values())
+    for i, cmd in enumerate(("状态", "理智", "上次", "计划", "官方 状态", "AutoMAA 状态"), 1):
+        assert scene["answers"][f"MAA {i}"] == scene["answers"]["MAA " + cmd]
+    assert "MAA 6" in scene["answers"]["MAA 菜单"]
+    assert "MAA 1" in scene["answers"]["MAA 卡片"]
     assert "运行中" not in scene["answers"]["MAA Windows 状态"]
-    assert "方案" not in scene["answers"]["MAA 终末地 状态"]
 
     def state(kind, key, scene=scene):
         return next(
@@ -30,14 +37,19 @@ for name, scene in scenes.items():
             and scene["states"][key_id]["attributes"].get("automaa_source") == kind
         )
 
-    query = scene["answers"]["MAA 终末地 状态"]
+    query = scene["answers"]["MAA Core 状态"]
     if name == "运行中":
-        assert state("mxu", "integration_state") == "running" and "第 2/3 项" in query
+        assert state("maa-core", "integration_state") == "running" and "运行中" in query
     if name == "作战失败":
         assert "失败 1" in query and "失败" in scene["answers"]["MAA CLI 上次"]
     if name == "数据过期":
-        assert any(d["model_id"] == "mxu" for d in scene["devices"].values())
-        assert "过期" in query and "第 2/3 项" not in query
+        assert "过期" in query and "运行中" not in query
         assert "40%" in scene["answers"]["MAA 状态"]
-        assert sum(s["state"] == "unavailable" for s in scene["states"].values()) == 11
-print("Offline preview verified with 55 HA entities and 6 matching synthetic scenes")
+        core_entities = {
+            eid
+            for eid, info in scene["entities"].items()
+            if scene["devices"][info["device_id"]]["model_id"] == "maa-core"
+        }
+        unavailable = {eid for eid, st in scene["states"].items() if st["state"] == "unavailable"}
+        assert len(core_entities) == 6 and unavailable == core_entities
+print("Offline preview verified with 44 HA entities and 6 matching synthetic scenes")

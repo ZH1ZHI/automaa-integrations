@@ -17,6 +17,12 @@
     "hint": "每项一个数字字符串。留空时关闭群聊查询。",
     "default": []
   },
+  "menu_numbers": {
+    "type": "bool",
+    "description": "允许菜单后回复一次数字",
+    "hint": "授权好友发送 MAA 卡片或 MAA 菜单后，120 秒内可直接回复一次 1 到 6。关闭后仍可发送 MAA 1 等完整指令。",
+    "default": true
+  },
   "source": {
     "type": "string",
     "description": "状态来源",
@@ -27,7 +33,7 @@
   "extra_sources": {
     "type": "list",
     "description": "额外只读来源",
-    "hint": "每项填 mxu、maa-cli、maa-core 或 maa-wpf。默认读取插件数据目录下的 sources/<来源>.json。demo 模式忽略此项。",
+    "hint": "每项填 maa-cli、maa-core 或 maa-wpf。mxu 仅供实验。默认读取插件数据目录下的 sources/<来源>.json。demo 模式忽略此项。",
     "default": []
   },
   "mxu_port": {

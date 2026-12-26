@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "automaa-status"
 version = "0.5.0"
-description = "Read-only AutoMAA, MaaEnd/MXU and MAA client observations for Python"
+description = "Read-only observations for MAA and AutoMAA clients"
 requires-python = ">=3.10"
 dependencies = []
 

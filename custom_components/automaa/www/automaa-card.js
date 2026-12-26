@@ -51,7 +51,7 @@ const art = `<svg class="art" viewBox="0 0 800 235" preserveAspectRatio="xMidYMi
 <g fill="#86f5dd"><circle cx="382" cy="41" r="3"/><circle cx="382" cy="41" r="9" opacity=".18"/><circle cx="778" cy="37" r="2"/></g></svg>`;
 
 const outcomes = {completed:"已完成",partial:"部分完成",failed:"失败",stopped:"已停止",interrupted:"已中断"};
-const clientNames = {mxu:"终末地 · MXU","maa-cli":"MAA CLI","maa-core":"MaaCore","maa-wpf":"MAA Windows"};
+const clientNames = {mxu:"终末地 · MXU（实验）","maa-cli":"MAA CLI","maa-core":"MaaCore","maa-wpf":"MAA Windows"};
 const clientStates = {idle:"空闲",running:"运行中",no_instance:"无实例",polling:"收到轮询",undetermined:"运行状态未知"};
 const clientResults = {...outcomes,acknowledged:"命令回执成功",rejected:"命令回执失败",notice:"收到通知"};
 
@@ -242,6 +242,6 @@ if (!customElements.get("automaa-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "automaa-card", name: "AutoMAA", preview: true,
-    description: "自动发现 AutoMAA 方案、终末地 MXU 和其他 MAA 客户端的只读状态。"
+    description: "自动发现 AutoMAA 方案和已接入的 MAA 客户端状态。"
   });
 }

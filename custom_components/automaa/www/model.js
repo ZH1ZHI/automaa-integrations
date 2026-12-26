@@ -1,5 +1,5 @@
 // Resolve registry metadata instead of assuming entity IDs or translated names.
-const order = ["mxu", "maa-cli", "maa-core", "maa-wpf"];
+const order = ["maa-cli", "maa-core", "maa-wpf", "mxu"];
 export function discover(entities, states, requested = "auto", registry = {}) {
   const devices = new Map();
   for (const [id, entity] of Object.entries(entities ?? {})) {

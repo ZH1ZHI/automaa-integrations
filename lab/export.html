@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>MAA 生态预览 · 离线模拟</title>
+<title>MAA 与 AutoMAA · 离线模拟</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e7eef3;color:#183149;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 body>main{max-width:1450px;padding:22px clamp(10px,2.5vw,38px) 30px;margin:auto}
@@ -30,6 +30,10 @@ aside{background:white;position:sticky;top:16px;overflow:hidden}.head{padding:19
 .controls{padding:18px 20px 20px}.controls .muted{margin-bottom:11px}.commands{display:flex;flex-wrap:wrap;gap:7px}
 .commands button{font-size:12px;background:#eff4f8;color:#244961;padding:7px 10px}
 .commands button:hover,.commands button[aria-pressed=true]{background:#d8f1e9;color:#076454}
+.shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 10px}
+.shortcuts button{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;padding:9px 10px;font-weight:550;font-size:13px;background:#f4f8fa;border:1px solid #dfebee}
+.shortcuts span{font-weight:600;line-height:1.35;background:#dbf2e9;color:#126756;border-radius:5px;min-width:22px;padding:2px}
+.shortcuts button:hover,.shortcuts button[aria-pressed=true]{border-color:#8acabd;background:#e6f7ef;color:#0e654e}
 .input{margin-top:15px;gap:8px;flex-wrap:nowrap}input{background:#f3f7fb;min-width:0;width:100%;flex:1;border:1px solid #dce5ed;border-radius:10px;padding:11px 12px}
 #run{background:#15374a;color:white;font-size:13px;padding:12px 15px}#run:hover{background:#165b62}
 footer{padding:14px 4px}.popover{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90%;background:#102a40;color:white;box-shadow:0 4px 24px #142c4866;padding:12px 20px;border-radius:12px;z-index:5;font-size:13px}
@@ -38,16 +42,17 @@ footer{padding:14px 4px}.popover{position:fixed;bottom:22px;left:50%;transform:t
 </style>
 </head>
 <body><main>
-<header><div class="identity"><div class="logo"><svg width="28" height="28" viewBox="0 0 32 32" fill="none"><path d="M3 23 11 9l5 9 5-9 8 14H3Z" stroke="#8ff4db" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="7" r="2" fill="#ecfffc"/></svg></div><h1>MAA 生态预览</h1><span class="badge">离线模拟</span></div>
+<header><div class="identity"><div class="logo"><svg width="28" height="28" viewBox="0 0 32 32" fill="none"><path d="M3 23 11 9l5 9 5-9 8 14H3Z" stroke="#8ff4db" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="7" r="2" fill="#ecfffc"/></svg></div><h1>MAA 与 AutoMAA</h1><span class="badge">离线模拟</span></div>
 <nav aria-label="选择模拟场景"></nav></header>
 <div class="grid"><div class="group"><automaa-card></automaa-card></div>
 <aside><div class="head"><div class="face"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 10h2m2 0h2m2 0h2m-9 4h8"/></svg></div><div><h2>AstrBot 私聊预览</h2><div class="sub"><span class="dot"></span>模拟回复 · 未连接 QQ</div></div></div>
 <div class="transcript"><div class="ask"></div><div class="reply" aria-live="polite"></div></div>
-<div class="controls"><p class="muted">选择指令填入输入框，按回车或点「查看」回放结果。</p><div class="commands"></div>
+<div class="controls"><p class="muted">点按钮填入指令，按回车或点「查看」。真实个人号支持图片卡和文字指令。</p><div class="shortcuts" aria-label="模拟 QQ 指令按钮"></div><div class="commands"></div>
 <div class="input"><input aria-label="离线指令" maxlength="48" autocomplete="off" value="MAA 状态"><button id="run">查看</button></div></div></aside></div>
 <footer><span>Home Assistant 卡片与 AstrBot 插件共用同一批虚构数据。</span><span>本页只回放本地结果，不发送消息或执行任务。</span></footer>
 <div class="popover" role="status" hidden></div>
 </main>
+<script id="keyboard" type="application/json">/*KEYBOARD*/</script>
 <script id="scenes" type="application/json">/*SCENES*/</script>
 <script type="module">
 /*BUNDLE*/
@@ -99,10 +104,22 @@ function option(selector,label,click){
   button.textContent=label;
   button.addEventListener("click",click);
   find(selector).append(button);
+  return button;
 }
 for(const name of Object.keys(frames))option("nav",name,()=>{selected=name;update();});
-function mark(){for(const b of document.querySelectorAll(".commands button")) b.setAttribute("aria-pressed",field.value===b.textContent);}
-for(const name of Object.keys(frames[selected].answers))option(".commands",name,()=>{field.value=name;field.focus();mark();});
+function mark(){for(const b of document.querySelectorAll(".controls button[data-command]")) b.setAttribute("aria-pressed",field.value===b.dataset.command);}
+function prefill(name){field.value=name;field.focus();mark();}
+const buttons=JSON.parse(find("#keyboard").textContent).flatMap(row=>row.buttons);
+for(const [i,b] of buttons.entries()){
+  const name=b.action.data;
+  const button=option(".shortcuts",b.render_data.label,()=>prefill(name));
+  button.dataset.command=name;
+  button.title=name;
+  button.prepend(Object.assign(document.createElement("span"),{textContent:String(i+1)}));
+}
+for(const name of ["MAA CLI 上次","MAA Core 状态","MAA Windows 状态","MAA 菜单"]){
+  option(".commands",name,()=>prefill(name)).dataset.command=name;
+}
 function run(){command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}
 find("#run").onclick=run;
 field.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)run();};

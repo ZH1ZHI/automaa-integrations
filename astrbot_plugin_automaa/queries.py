@@ -28,6 +28,18 @@ TARGETS = {
     "windows": "maa-wpf",
     "automaa": "automaa",
 }
+MENU = re.compile(r"(?i)/?maa[ \t]+(菜单|卡片|[1-6])")
+SHORTCUTS = {
+    "1": "状态",
+    "2": "理智",
+    "3": "上次",
+    "4": "计划",
+    "5": "官方 状态",
+    "6": "AutoMAA 状态",
+}
+MENU_TEXT = "方舟 · 只读查询\n" + "\n".join(
+    f"MAA {number}　{query}" for number, query in SHORTCUTS.items()
+)
 ID = re.compile(r"[1-9][0-9]{0,19}")
 BEIJING = timezone(timedelta(hours=8))
 STATES = {"running": "运行中", "busy": "忙碌", "stopping": "停止中", "idle": "空闲"}
@@ -38,8 +50,8 @@ OUTCOMES = {
     "stopped": "已停止",
     "interrupted": "已中断",
 }
-HELP = "只读查询可用 MAA 状态、MAA 理智、MAA 上次、MAA 计划。"
-EXTRA_HELP = "\n可按来源查询，如 MAA 终末地 状态、MAA 官方 状态、MAA 方舟 状态。"
+HELP = "只读查询可用 MAA 状态、MAA 理智、MAA 上次、MAA 计划。发送 MAA 菜单 查看快捷指令。"
+EXTRA_HELP = "\n可按来源查询，如 MAA 官方 状态、MAA 方舟 状态。"
 ERRORS = {
     "unpaired": "请管理员先在 AstrBot 主机完成只读配对。",
     "invalid_auth": "配对已失效，请管理员重新配对。",
@@ -309,6 +321,13 @@ class Queries:
         if not re.match(PREFIX, message):
             return None
         group = who.kind == "group"
+        if shortcut := MENU.fullmatch(message):
+            if group:
+                return "快捷指令仅限授权好友私聊。"
+            choice = shortcut.group(1)
+            if choice not in SHORTCUTS:
+                return MENU_TEXT
+            message = "MAA " + SHORTCUTS[choice]
         match = QUERY.fullmatch(message)
         if not match:
             return (

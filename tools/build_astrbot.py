@@ -9,6 +9,7 @@ PLUGIN = ROOT / NAME
 COMPONENT = ROOT / "custom_components" / "automaa"
 PLUGIN_FILES = (
     "main.py",
+    "menu.png",
     "pairing.py",
     "queries.py",
     "notifications.py",

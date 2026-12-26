@@ -1,10 +1,10 @@
-# AutoMAA 查询与提醒
+# MAA 与 AutoMAA 查询与提醒
 
 通过 AstrBot 的 aiocqhttp 适配器使用 OneBot v11，在 QQ 查询状态或订阅 [AutoMAA Watch](../docs/webhook.md) 的异常和恢复提醒。插件用固定规则处理命令，不调用模型，不执行游戏任务。**默认没有授权用户，主动提醒关闭。** 升级不会自动订阅已有查询者。
 
 ## 先用模拟数据体验
 
-在仓库根目录准备好[离线测试环境](#本地开发)后，运行 `make notify-demo`，或在 macOS 双击 `模拟QQ.command` 手动体验。双击入口会重新打包本地插件和 Watch。两种方式都使用临时数据，不需要真实 QQ 号、密钥或 AutoMAA，也不会启动 NapCat、游戏或监听端口。
+在仓库根目录准备好[离线测试环境](#本地开发)后，运行 `make notify-demo`，或在 macOS 双击 `simulate-qq.command` 手动体验。双击入口会重新打包本地插件和 Watch。两种方式都使用临时数据，不需要真实 QQ 号、密钥或 AutoMAA，也不会启动 NapCat、游戏或监听端口。
 
 在交互式模拟器中逐行输入，默认身份是虚构的授权好友。
 
@@ -21,12 +21,29 @@ MAA 退订
 
 第一次异常应收到「方案 2 · 有 1 步结果未确认」，第二次只显示状态未变。恢复时收到「核对提醒已解除」。退订后没有新消息。`模拟异常` 和 `模拟恢复` 只在本机演示脚本中生效。输入 `群聊`、`访客` 或 `私聊` 切换模拟身份。
 
+## 私聊指令卡
+
+授权好友发送 `MAA 卡片` 可获得内置图片和一份可复制的文字菜单。发送 `MAA 菜单` 只回文字。图片随插件打包，生成回复时无需网络、模型或字体。找不到图片时仍可查看文字。群聊不提供指令卡和数字快捷指令。
+
+| 发送 | 等同于 | 返回内容 |
+| --- | --- | --- |
+| `MAA 1` | `MAA 状态` | 已启用来源的状态 |
+| `MAA 2` | `MAA 理智` | AutoMAA 理智估算 |
+| `MAA 3` | `MAA 上次` | AutoMAA 最近结果 |
+| `MAA 4` | `MAA 计划` | AutoMAA 计划 |
+| `MAA 5` | `MAA 官方 状态` | 选中的 MAA CLI、MaaCore 和 Windows MAA |
+| `MAA 6` | `MAA AutoMAA 状态` | 只查 AutoMAA |
+
+收到了卡片或菜单后，120 秒内可以在原私聊直接回复一次数字 1 到 6。选择、发送另一条 MAA 指令、插件重载或超时都会结束本次选择。其他时候请使用带 `MAA` 前缀的指令。多个插件共用同一私聊时，可关闭 `menu_numbers`，让其他插件处理所有纯数字。内置演示只有 AutoMAA，未启用额外来源时 `MAA 5` 会说明该来源未启用。
+
+个人号发送标准图片和文字，图片本身不能填入输入框。[AstrBot 4.29.4 的 OneBot 适配器](https://github.com/AstrBotDevs/AstrBot/blob/v4.29.4/astrbot/core/platform/sources/aiocqhttp/aiocqhttp_message_event.py#L87-L110)会把按钮转成文字。仓库的[官方 QQ 机器人按钮示例](../examples/qq-keyboard.json)是供具有自定义按钮权限的应用参考的 `keyboard` 字段，未接入个人号。按[腾讯按钮协议](https://github.com/tencent-connect/bot-docs/blob/main/docs/develop/api-v2/server-inter/message/trans/msg-btn.md#L42-L60)，`action.type=2` 和 `enter=false` 表示填入指令并等待用户发送。模板或自定义按钮需按官方平台要求开通。离线网页使用该示例预览交互。按钮可见性不能代替服务端鉴权。
+
 ## 消息与权限
 
 | 消息 | 授权好友私聊 | 同时授权的群和成员 |
 | --- | --- | --- |
 | `MAA 状态` | 当前方案、进度、异常与已启用的额外来源 | 整体状态和 AutoMAA 进度 |
-| `MAA 方舟 状态` / `MAA 终末地 状态` | 方舟各来源 / MXU | 只显示整体状态 |
+| `MAA 方舟 状态` | 只看方舟各来源 | 只显示整体状态 |
 | `MAA 官方 状态` | 已启用的 MAA CLI、MaaCore、Windows MAA | 只显示整体状态 |
 | `MAA CLI 上次` / `MAA Core 上次` | 当前快照中能确认的结果 | 提示使用私聊 |
 | `MAA 理智` | 每个方案优先回满的账号、预计理智、回满时间及覆盖数 | 提示使用私聊 |
@@ -49,8 +66,9 @@ MAA 退订
 | `bot_id` | 机器人自己的 QQ 号，必须与收到的事件一致 |
 | `users` | 允许查询及申请订阅的好友 QQ 号列表，每项为数字字符串。单纯加入列表不会推送 |
 | `groups` | 可查询整体状态的群号列表，群成员也须在 `users` 中。默认关闭 |
+| `menu_numbers` | 默认开启。只允许在发送菜单的同一个平台实例、机器人账号和好友私聊中选择一次数字 |
 | `source` | `demo` 仅用内置虚构快照，`file` 读取插件数据目录的 `status.json`，`https` 按需读取已配对 Mac，`off` 只查询额外来源 |
-| `extra_sources` | 默认空列表。按需逐项添加 `mxu`、`maa-cli`、`maa-core`、`maa-wpf`。`demo` 忽略此项 |
+| `extra_sources` | 默认空列表。按需逐项添加 `maa-cli`、`maa-core`、`maa-wpf`。`demo` 忽略此项 |
 | `mxu_port` | 默认 0，读取 `sources/mxu.json`。仅启用 `mxu` 后可填同一网络命名空间中的本机 MXU 端口 |
 | `max_age` | 文件与 HTTPS 快照的最长有效秒数。默认 300，有效范围为 1 至 86400 的整数 |
 | `notify_mode` | `off` 默认不监听。`https` 直接接收 HTTPS。`proxy` 仅允许本机代理转发 |
@@ -61,9 +79,9 @@ MAA 退订
 
 ### 同时查看多个客户端
 
-例如，已配对的 Mac 加上同机 MXU 可选 `source=https`、`extra_sources=["mxu"]`，再填 MXU 实际端口。只看终末地时选 `source=off`。其他来源从插件数据目录下的 `sources/<来源>.json` 读取。详见仓库中的[多来源指南](../docs/ecosystem.md)。
+例如，已配对的 Mac 加上本地 MAA CLI 可选 `source=https`、`extra_sources=["maa-cli"]`。只看官方 MAA 时选 `source=off`。文件从插件数据目录下的 `sources/<来源>.json` 读取。MaaEnd 使用的 `mxu` 仅供协议实验，默认关闭。详见仓库中的[多来源指南](../docs/ecosystem.md)。
 
-授权好友可发送 `MAA AutoMAA 状态`、`MAA 终末地 状态`、`MAA CLI 状态`、`MAA Core 状态` 或 `MAA Windows 状态`。`MAA 理智`、`MAA 计划` 和未指定来源的 `MAA 上次` 继续只读取 AutoMAA。其他客户端的「上次」只解释最新快照，无法回溯完整历史。Windows 的成功回执只表示命令回执成功。
+授权好友可发送 `MAA AutoMAA 状态`、`MAA CLI 状态`、`MAA Core 状态` 或 `MAA Windows 状态`。`MAA 理智`、`MAA 计划` 和未指定来源的 `MAA 上次` 继续只读取 AutoMAA。其他客户端的「上次」只解释最新快照，无法回溯完整历史。Windows 的成功回执只表示命令回执成功。
 
 同一来源的并发查询共享一次读取。失败来源会单独标出，其他来源仍可查询。群聊隐藏方案、队列位置、任务计数与时间。指令没有控制功能。独立 HTML 预览里的填入按钮仅模拟输入体验，插件在 OneBot 上发送文本。
 

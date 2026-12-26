@@ -25,11 +25,14 @@ PORT = 18123
 MARKER = CONFIG / ".automaa-preview"
 
 
-async def setup_sources(hass):
+async def setup_sources(hass, *, include_mxu=False):
     """Only configure local fixtures. Never reuse credentials or a live MXU port."""
     manager = hass.config_entries
-    modes = ("file", "mxu", "maa-cli", "maa-core", "maa-wpf")
+    modes = ("file", "maa-cli", "maa-core", "maa-wpf")
     entries = manager.async_entries("automaa")
+    # Keep previous file-only labs working without adding MXU to a new preview.
+    if include_mxu or any(e.data.get("mode") == "mxu" for e in entries):
+        modes += ("mxu",)
     if any(e.data.get("mode") not in modes or e.data.get("port", 0) != 0 for e in entries):
         raise RuntimeError("Expected only file-based demo entries")
     total = 0
@@ -146,7 +149,7 @@ async def prepare():
         yaml.safe_dump(conf, allow_unicode=True, sort_keys=False)
     )
     count = await setup_sources(hass)
-    assert count == 55
+    assert count in (44, 55)
     card = {
         "type": "custom:automaa-preview",
         "source": "auto",

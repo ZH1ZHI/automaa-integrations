@@ -11,10 +11,10 @@ from .automaa_status.remote import RemoteError
 from .coordinator import DEMO, DOMAIN, ECOSYSTEM, FILE, REMOTE, observe, source
 
 CLIENTS = {
-    "mxu": "MaaEnd · MXU",
     "maa-cli": "MAA CLI",
     "maa-core": "MaaCore",
     "maa-wpf": "MAA Windows",
+    "mxu": "MaaEnd · MXU (experimental)",
 }
 
 
@@ -26,7 +26,7 @@ class AutoMAAFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_ecosystem(self, user_input=None) -> ConfigFlowResult:
         errors = {}
-        kind, port = "mxu", 0
+        kind, port = "maa-cli", 0
         if user_input is not None:
             kind, port = user_input["kind"], user_input["port"]
             if type(port) is not int or not 0 <= port <= 65535 or (port and kind != "mxu"):
