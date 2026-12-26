@@ -53,6 +53,56 @@ class QuietWindowTests(unittest.IsolatedAsyncioTestCase):
     async def flush(self, dt, count):
         self.assertEqual(await self.queue.deliver(self.send, now=NOW + dt), count)
 
+    async def test_schedule_digest_distinguishes_two_slots_over_midnight_after_reopen(self):
+        self.cmd("订阅 计划", -1)
+        self.cmd("静默 90")
+        for dt in (0, 3600):
+            self.add(
+                dt,
+                kind="schedule.unobserved",
+                data=dict(plan=2, scheduled_at=stamp(NOW + dt - 900)),
+            )
+        self.reopen()
+        text = self.cmd("静默预览", 3601)
+        first = "北京时间\n计划 02-29 23:44\n发现 02-29 23:59"
+        second = "北京时间\n计划 03-01 00:44\n发现 03-01 00:59"
+        self.assertIn("计划 2 条", text)
+        self.assertIn(first, text)
+        self.assertIn(second, text)
+        self.assertLess(text.index(second), text.index(first))
+        self.assertEqual(text.count("尚未观察到"), 2)
+        self.assertNotIn("失败", text)
+        self.assertTrue(
+            all(sum(1 if c.isascii() else 2 for c in s) <= 24 for s in text.splitlines())
+        )
+        await self.flush(5399, 0)
+        await self.flush(5400, 1)
+        self.assertEqual(self.send.await_args.args[-1], text)
+
+    async def test_schedule_observation_does_not_display_delivery_as_discovery(self):
+        self.cmd("订阅 计划", -1)
+        event = message(
+            "schedule.observed",
+            dict(plan=2, scheduled_at=stamp(NOW - 900)),
+            time=stamp(NOW + 120),
+        )
+        retry = NOW + 7200
+        self.assertEqual(self.queue.accept(*signed(event, now=retry), now=retry), 202)
+        self.reopen()
+        await self.flush(7260, 1)
+        self.assertEqual(
+            self.send.await_args.args[-1],
+            "AutoMAA 提醒 · 方案 2\n北京时间\n计划 02-29 23:44\n发现 03-01 00:01\n🟠 已观察到方案启动",
+        )
+
+    async def test_missing_or_ambiguous_schedule_stamp_is_never_invented(self):
+        self.cmd("订阅 计划", -1)
+        for data in (dict(plan=1), dict(plan=1, scheduled_at="2028-02-29T23:44:00")):
+            evt = message("schedule.unobserved", data, time=stamp(NOW))
+            self.assertEqual(self.queue.accept(*signed(evt, now=NOW), now=NOW), 400)
+        await self.flush(1, 0)
+        self.send.assert_not_awaited()
+
     async def test_watch_labels_fit_small_qq_replies_including_digest(self):
         from astrbot_plugin_automaa.notifications import format_notice
 

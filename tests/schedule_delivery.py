@@ -189,6 +189,14 @@ async def delivery(folder, sim):
             assert set(frames) == ({INSTANT} if i < 12 else {INSTANT, HELD})
             word = "尚未观察到" if ALERTS[i][1] == "unobserved" else "已观察到方案启动"
             assert len(set(frames.values())) == 1 and word in frames[INSTANT]
+            zone = timezone(timedelta(hours=8))
+            planned = sim.start + timedelta(seconds=ALERTS[i][0])
+            labels = [
+                "北京时间",
+                f"计划 {planned.astimezone(zone):%m-%d %H:%M}",
+                f"发现 {now.astimezone(zone):%m-%d %H:%M}",
+            ]
+            assert frames[INSTANT].splitlines()[1:4] == labels
         elif i in (12, 13):
             assert set(frames) == {HELD}
             assert "共 3 条" in frames[HELD] and "计划 3 条" in frames[HELD]

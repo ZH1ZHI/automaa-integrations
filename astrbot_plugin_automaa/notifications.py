@@ -114,7 +114,12 @@ def format_notice(event: dict) -> str:
     if "plan" in data:
         joiner = " · " if data["plan"] <= 999 else "\n"
         title += f"{joiner}方案 {data['plan']}"
-    lines = [title, f"北京时间 {when}"]
+    if kind in ("schedule.unobserved", "schedule.observed"):
+        # Event time stays fixed across retries and quiet windows. It is not a start time.
+        planned = local(_stamp(data["scheduled_at"]))
+        lines = [title, "北京时间", f"计划 {planned}", f"发现 {when}"]
+    else:
+        lines = [title, f"北京时间 {when}"]
     if kind in ("run.failed", "run.interrupted", "integration.failed"):
         icon = "🔴"
     elif kind in (
