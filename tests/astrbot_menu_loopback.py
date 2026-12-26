@@ -22,7 +22,7 @@ import lab_common as lab  # noqa: E402
 from resident import issue_certificate  # noqa: E402
 
 
-def prepare(root):
+def prepare(root, users=(lab.FRIEND,), file_sources=()):
     with socket.socket() as ws, socket.socket() as https:
         for sock in (ws, https):
             sock.bind((lab.HOST, 0))
@@ -44,11 +44,12 @@ def prepare(root):
         root / "astrbot/data/config" / (lab.PLUGIN + "_config.json"),
         {
             "bot_id": str(lab.BOT),
-            "users": [str(lab.FRIEND)],
+            "users": [str(user) for user in users],
             "groups": [],
             "account_aliases": ["1.1=主号", "1.2=副号"],
             "daily_enabled": True,
-            "source": "demo",
+            "source": "file" if file_sources else "demo",
+            "extra_sources": list(file_sources),
             "notify_mode": "https",
             "notify_host": lab.HOST,
             "notify_port": settings["https"],
@@ -57,7 +58,7 @@ def prepare(root):
     return settings
 
 
-async def exercise(root, settings, process):
+async def open_mock(root, settings, process):
     headers = {
         "X-Self-ID": str(lab.BOT),
         "X-Client-Role": "Universal",
@@ -76,6 +77,11 @@ async def exercise(root, settings, process):
         else:
             raise RuntimeError("AstrBot exited during startup")
 
+    return ws
+
+
+async def exercise(root, settings, process):
+    ws = await open_mock(root, settings, process)
     replies = ignored = pngs = 0
 
     async def ask(command, expected=None, image=False, sender=lab.FRIEND):
@@ -166,13 +172,13 @@ async def exercise(root, settings, process):
     )
 
 
-def main():
+def run_core(exercise, **options):
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     os.umask(0o077)
     with TemporaryDirectory(prefix="automaa-menu-") as directory:
         root = Path(directory).resolve() / "AutoMAA-Local-Lab"
-        settings = prepare(root)
+        settings = prepare(root, **options)
         env = {
             "HOME": str(root / "home"),
             "LANG": "en_US.UTF-8",
@@ -201,6 +207,10 @@ def main():
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+
+
+def main():
+    run_core(exercise)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,15 @@
 
 **安装包**　从 [GitHub Releases](https://github.com/ZH1ZHI/automaa-integrations/releases) 选择对应版本。AstrBot 用户只需 `astrbot_plugin_automaa.zip`。还没有发布对应版本时，在仓库根目录执行 `make release`，即可用 Python 标准库构建三个独立安装包。[下载、校验与发布](docs/release.md)
 
-**第一次体验**　`make diagnostics-demo` 生成 `dist/astrbot-diagnostics-demo.html`，可以离线模拟五种连接状态。准备好开发依赖后，运行 `make ecosystem-demo` 并打开 `dist/maa-ecosystem-demo.html`，对照同一批数据下的 HA 卡片与 16 项 QQ 查询。两个网页都不连接真实服务。[各来源的能力与设置](docs/ecosystem.md)
+**第一次体验**　想试试提醒和日报，只需 Python 3.11 或以上版本。在仓库根目录运行 `make reminders-demo`，打开 `dist/astrbot-reminders-demo.html`，按[离线试用步骤](#在本机体验-qq-主动提醒)模拟一次私聊，无需登录。
+
+| 想试什么 | 构建命令 | 打开 `dist/` 里的文件 |
+| --- | --- | --- |
+| 分类订阅、取消和日报去重 | `make reminders-demo` | `astrbot-reminders-demo.html` |
+| 五种连接场景与两种提醒服务状态 | `make diagnostics-demo` | `astrbot-diagnostics-demo.html` |
+| 对照 HA 实体、QQ 文字与图片 | [装好开发依赖](#在本机试用)后运行 `make ecosystem-demo` | `maa-ecosystem-demo.html` |
+
+三个页面都在本机回放模拟数据。分享完整预览时，请把三个 HTML 放在同一目录，方便从查询页进入提醒预览。查询和提醒页的「复制指令」只在点击时复制输入框里的一条指令。浏览器禁止写入剪贴板时会选中文字，方便手动复制。
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
@@ -63,6 +71,18 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 
 ## 在本机体验 QQ 主动提醒
 
+**网页试用**　运行 `make reminders-demo` 并打开 `dist/astrbot-reminders-demo.html`。没有 make 时可以依次执行 `python3 -I -S -B tools/build_astrbot.py` 和 `python3 -I -S -B lab/reminders_preview.py`。
+
+1. 保留预选的「异常」和「理智」，点「填入订阅指令」。此时设置仍为「未订阅」。点「模拟发送」才应用到此页。
+2. 在「试投递」中触发「理智即将回满」，再触发「Windows 通知」。第一次出现模拟提醒，第二次显示过滤原因。
+3. 选择北京时间，点「填入日报指令」和「模拟发送」。连续两次点「模拟日报到点」，当天只出现一份日报。点「推进到下一天」后可以再次试投递。
+4. 用「取消提醒」填入指令并发送，再查设置，验证日报仍然开启。「取消日报」也可单独使用。「全部退订」同时关闭两者。
+5. 想带走一条指令时，先填入，再点「复制指令」。粘贴到已授权的 QQ 私聊后，由你决定是否发送。只看用法可输入 `MAA 提醒设置`，查看自己的订阅用 `MAA 16`。
+
+网页假设管理员已开启两项服务，真实插件默认关闭。页面只保存当前标签页的临时设置。可用示例时间测试订阅和去重，日报正文始终来自同一份固定快照。页面不连接 QQ 或游戏，不会启动计时任务。个人 QQ 号仍使用文字指令，点击填入功能仅在网页里演示。
+
+**真实插件与模拟收件箱**
+
 按 [AstrBot 本地开发](astrbot_plugin_automaa/README.md#本地开发) 准备隔离环境后运行 `make notify-demo`。也可以在 macOS 双击 `simulate-qq.command`，依次输入 `MAA 订阅`、`模拟异常`、`模拟恢复`、`MAA 退订`。演示使用临时数据和模拟收件箱，不监听网络，也不需要登录 QQ。
 
 正式安装后提醒默认关闭。管理员需先配置签名接收端，指定的好友还要私聊订阅。Webhook 无法指定收件人，群聊只提供原有的状态查询。
@@ -101,7 +121,16 @@ make test
 
 单独运行 `make test-retry` 可用 Python 3.11+ 对 AstrBot 提醒队列做离线压测。测试让 32 个模拟好友接收 320 个事件，注入拒收、异常和重复请求，多次重开临时 SQLite 数据库，检查每位好友的送达顺序和重试时间。测试使用虚拟时钟，无需安装 AstrBot 或启动常驻服务。
 
+`make test-daily` 用临时数据库将 32 个好友的日报跨日、重载和有限重试快进一个闰年。`make test-reminders` 用打包插件生成订阅结果，再通过 Node.js 校验 64 种设置与 18 种事件的组合、全天的分钟选项和后台自检。两项测试均不连接 QQ。
+
 `make test-ecosystem` 用随机回环端口模拟 MXU 和 Windows MAA，检查合并查询、断线轮询、拒绝重定向、空任务列表和脱敏回执。`make test-astrbot` 还会用打包的插件及 Watch 验证离线消息和签名提醒。两项均无需 QQ 或游戏，后者需要单独准备 [AstrBot 开发环境](astrbot_plugin_automaa/README.md#本地开发)。
+
+**端到端复测**　装好 HA 和 AstrBot 开发依赖后，在 macOS 或 Linux 上按需运行下面的测试。测试会在临时目录启动隔离的 Core，只在 `127.0.0.1` 上使用随机端口，不使用已有账号或常驻服务。见[验证记录](docs/verification.md)。
+
+| 命令 | 检查内容 |
+| --- | --- |
+| `make test-stack` | 三个安装包读取同一批模拟数据。对比 44 个 HA 实体、聊天回复和签名提醒，覆盖文件损坏、单个客户端断线与恢复。主动注入故障时会看到两条预期的读取错误 |
+| `make test-astrbot-delivery` | 四个模拟好友分别订阅和退订，经本地 OneBot 验证拒收重试、空回执与重连。使用真实时钟，通常需要 3 到 5 分钟，临近北京时间午夜可能稍久 |
 
 可选的 `make test-https` 用临时证书在 `127.0.0.1` 的随机端口分别测试 HA 客户端与打包的 AstrBot 插件，覆盖验证证书、配对、读取、拒绝重定向和超大响应、撤销配对。临时证书只在测试进程中受信，结束后清理。`make test-webhook` 使用两个本机 HTTPS 服务测试实际打包的监控程序。这两项单独运行，不属于 `make test` 或 `make dist`。
 

@@ -197,6 +197,8 @@ def build(root):
     )
     frames = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     html = (LAB / "export.html").read_text(encoding="utf-8")
+    copy = (LAB / "command_copy.js").read_text(encoding="utf-8")
+    html = html.replace("/*COPY*/", copy.replace("export function ", "function "))
     html = html.replace("/*BUNDLE*/", model + "\n" + card).replace("/*SCENES*/", frames)
     keyboard = json.loads((ROOT / "examples/qq-keyboard.json").read_text(encoding="utf-8"))
     rows = keyboard["keyboard"]["content"]["rows"]

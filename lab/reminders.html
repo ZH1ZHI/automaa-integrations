@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>私聊提醒预览 · AutoMAA</title>
+<style>
+:root {
+  color-scheme:light;
+  --bg:#eff4f5;--card:#fff;--ink:#122e39;--quiet:#516773;--line:#dae4e7;
+  --mist:#f4f8f9;--green:#086856;--on:#e3f7ef;--edge:#69bca5;--action:#096957;
+  --accent:#102d39;--warm:#82601f;--cream:#fff1d4;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;padding:24px 28px 20px;margin:auto}
+h1,h2,p,dl,dd{margin:0}h1{font-size:25px;line-height:1.3;letter-spacing:-.7px}h2{font-size:17px}
+small,.hint,footer,dt{color:var(--quiet);font-size:13px}strong,h1,h2{font-weight:650}
+button,input,select{font:inherit;color:inherit;border-radius:11px;min-height:42px;border:1px solid var(--line);background:var(--card);padding:8px 12px}
+button{cursor:pointer;appearance:none;font-weight:580;font-size:14px}
+select{
+  appearance:none;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--quiet) 50%),linear-gradient(135deg,var(--quiet) 50%,transparent 50%);
+  background-position:calc(100% - 16px) 51%,calc(100% - 11px) 51%;
+  background-size:5px 5px;background-repeat:no-repeat;padding-right:29px;
+}
+button:hover{background:var(--mist);border-color:var(--edge)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4498ed;outline-offset:2px}
+button:active{transform:translateY(1px)}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.row,header,.brand,.light,.title,.send,.chathead,footer,.tag{display:flex;gap:10px;align-items:center}
+header,.title,footer,.chathead{justify-content:space-between}
+header{margin-bottom:22px}.brand{gap:14px}
+.brand>span,.icon{display:grid;place-items:center;background:#102d39;color:#69e5b9;border-radius:15px;width:50px;height:50px}
+.brand svg{width:34px;height:34px;stroke-width:2.4}
+.brand p{font-size:12px;font-weight:600;letter-spacing:.7px;color:var(--quiet);margin-bottom:3px}
+.tag{width:max-content;padding:5px 10px;background:var(--on);color:var(--green);font-weight:600;font-size:13px;border-radius:20px;gap:6px}
+.tag::before{content:"";height:7px;width:7px;background:currentColor;border-radius:50%}
+.light{border:0;background:transparent;color:var(--green);padding:4px 6px;min-height:34px;gap:6px;font-size:13px}
+.light svg{width:16px;height:16px}
+.layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.panel,#chat{background:var(--card);box-shadow:0 3px 10px #142f3b06,0 1px 2px #142f3b06;border:1px solid var(--line);border-radius:22px;min-width:0}
+.panel{padding:20px 22px}
+.controls{display:flex;flex-direction:column;gap:16px;min-width:0}
+.controls .panel:first-child{flex:1}.title{margin-bottom:10px;gap:6px}
+.title h2{display:flex;gap:8px;align-items:center}.title h2 svg{color:var(--green)}
+#chooser{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0 12px}
+.choice{display:flex;align-items:center;text-align:left;gap:10px;padding:10px 12px;min-width:0;background:var(--mist);border-color:transparent}
+.choice span{flex:1;min-width:0}
+.choice strong,.choice small{display:block}
+.choice strong{font-size:15px}.choice small{font-weight:400;font-size:12px;margin-top:1px}
+.choice i{display:grid;place-items:center;width:19px;height:19px;border:1px solid var(--line);border-radius:6px;background:var(--card);flex-shrink:0}
+.choice i svg{opacity:0;width:14px;stroke-width:2.6}
+.choice[aria-pressed=true]{border-color:var(--edge);background:var(--on);color:var(--green)}
+.choice[aria-pressed=true] i{background:var(--action);border-color:var(--action);color:white}
+.choice[aria-pressed=true] i svg{opacity:1}
+.choice:hover{border-color:var(--green)}
+.primary,.primary:hover{background:var(--action);border-color:var(--action);color:white}
+.primary:hover{filter:brightness(1.1)}
+.fill{background:var(--on);color:var(--green);border-color:transparent}
+.wide{width:100%}
+.divider{margin:18px 0 14px;border-top:1px solid var(--line)}
+.row>input,.row>select,.send input{flex:1;min-width:0;width:100%;background-color:var(--mist)}
+.send input::placeholder{color:var(--quiet);opacity:1}
+.row>button,.send button{white-space:nowrap}
+.when{display:flex;align-items:center;gap:6px;flex:1;min-width:0;font-size:16px}
+.when select{min-width:0;flex:1;letter-spacing:.5px;background-color:var(--mist);padding-left:14px}
+#events{font-size:14px;padding-left:8px}
+#trial .row{margin-top:10px}
+#trial .row:last-child button:first-child{flex:1}
+#chat{display:flex;flex-direction:column;overflow:hidden;min-height:638px;contain:size}
+.chathead{background:#102d39;color:#f6fcfc;padding:18px 22px}
+.chathead p{color:#b9d2d5;font-size:12px;margin-top:2px}
+.icon{background:#23454f;border-radius:12px;width:40px;height:40px}
+#day{font-size:12px;color:#95ebd2;white-space:nowrap}
+dl{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding:14px 22px;gap:15px}
+dl div+div{border-left:1px solid var(--line);padding-left:20px}
+dt{font-size:12px}
+dd{font-size:15px;font-weight:600;margin:2px 0 0;overflow-wrap:anywhere}
+dd.enabled{color:var(--green)}
+#history{min-height:245px;height:0;overflow-y:auto;flex:1;background:var(--mist);padding:16px 20px;scrollbar-width:thin}
+#history>div{white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content;max-width:100%;margin-bottom:11px;line-height:1.55}
+#history>div:last-child{margin-bottom:0}
+.message{padding:11px 15px;background:var(--card);border:1px solid var(--line);border-radius:4px 15px 15px;box-shadow:0 2px 4px #163e4804}
+.ask{border-radius:15px 4px 15px 15px;padding:9px 13px;background:var(--action);color:white;margin-left:auto}
+.note{margin-inline:auto;color:var(--quiet);text-align:center;font-size:13px;padding:3px 4px}
+#history .notice{background:var(--cream);color:var(--warm);border-radius:10px;padding:6px 12px;margin-inline:auto;font-size:13px}
+.message strong{color:var(--green);font-size:12px;display:block;margin-bottom:6px}
+#compose{padding:14px 18px 17px;border-top:1px solid var(--line)}
+#shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#shortcuts button{font-weight:500;font-size:12px;padding:6px 9px;min-height:34px}
+#compose .hint{font-size:12px;margin:0}
+.copy-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+#copy-command{white-space:nowrap;font-size:13px;padding-inline:4px}
+.send{gap:8px}
+.send input{font-size:16px}
+footer{padding:15px 3px 0;flex-wrap:wrap;gap:4px;font-size:12px}
+@media(min-width:731px) and (max-height:830px){
+  main{padding-block:12px}header{margin-bottom:12px}
+  .panel{padding-block:12px}.choice{padding-block:7px}.controls{gap:12px}
+  #chooser{margin-block:9px}.divider{margin:12px 0}.title{margin-bottom:6px}
+  #trial .row{margin-top:7px}footer{padding-top:10px}
+}
+@media(max-width:900px){
+  main{padding:18px 14px}.layout{gap:12px}.panel{padding:15px}
+  .choice{padding:9px;gap:5px}.choice>svg{display:none}
+  .chathead,dl,#compose,#history{padding-inline:14px}
+}
+@media(max-width:730px){
+  main{max-width:540px;padding:14px 10px}
+  header{margin-bottom:14px}
+  .brand{gap:10px}.brand>span{height:42px;width:42px;border-radius:13px}.brand svg{width:29px}
+  h1{font-size:21px}.brand p{font-size:11px}.layout{display:flex;flex-direction:column;gap:12px}
+  .controls{display:contents}#trial{order:3}#chat{order:2;contain:none;min-height:0}
+  #history{flex:auto;height:285px;min-height:0}
+  #chooser{gap:7px;margin:10px 0}.choice>svg{display:block;width:17px}
+  .choice small{font-size:11px}.divider{margin:13px 0}.tag{display:none}
+  .panel,#chat{border-radius:17px}.chathead{padding-block:14px}
+  #compose{padding-block:11px}#shortcuts{margin-bottom:9px}
+  .title small,.hint{font-size:12px}#chat{scroll-margin:9px}
+}
+@media(max-width:380px){
+  .choice>svg{display:none}.choice{padding:8px}.choice strong{font-size:14px}
+  .panel{padding:12px}#history{padding:12px}.title h2{font-size:16px}
+  button{font-size:13px}#shortcuts button{padding:5px 7px}
+  .when{gap:3px}.when select{padding-left:8px}#plan{padding-inline:7px}
+  .send input{padding-inline:7px}
+}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--bg:#0d1d24;--card:#152c36;--line:#324b56;--ink:#e5f0f2;--quiet:#adbec4;--mist:#10242e;--green:#72e2bc;--on:#18463f;--edge:#459d86;--action:#08735c;--cream:#443524;--warm:#ffd593}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 6 20 4-12h6"/></svg></span>
+    <div><p>AutoMAA · AstrBot</p><h1>私聊提醒预览</h1></div>
+  </div>
+  <div class="row"><span class="tag">离线模拟</span><button class="light" id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg>重置</button></div>
+</header>
+<div class="layout">
+  <div class="controls">
+    <section class="panel" aria-labelledby="preferences">
+      <div class="title"><h2 id="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0v5l2 2H3l2-2zm5 10q2 3 4 0"/></svg>提醒类别</h2>
+        <button class="light" id="all">全选</button>
+      </div>
+      <p class="hint">先选类别，再填入指令。模拟发送后，新的选择会替换原订阅。</p>
+      <div id="chooser" role="group" aria-label="选择 Watch 类别"></div>
+      <button id="fill" class="fill wide">填入订阅指令</button>
+      <div class="divider"></div>
+      <div class="title"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 2v4m8-4v4M4 9h16m-12 5h5"/></svg>每日汇总</h2><small>北京时间 · 每天一次</small></div>
+      <div class="row">
+        <div class="when" role="group" aria-label="每日汇总时间（北京时间，24 小时制）">
+          <select id="hour" aria-label="小时"></select><span aria-hidden="true">:</span><select id="minute" aria-label="分钟"></select>
+        </div>
+        <button id="plan" class="fill">填入日报指令</button>
+      </div>
+    </section>
+    <section class="panel" id="trial" aria-labelledby="samples">
+      <div class="title"><h2 id="samples"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l15 8-15 8z"/></svg>试投递</h2><button id="next" class="light">推进到下一天 →</button></div>
+      <p class="hint">触发事件检查分类。连续两次模拟到点，观察日报去重。</p>
+      <div class="row"><select id="events" aria-label="模拟 Watch 事件"></select><button id="event">触发事件</button></div>
+      <div class="row"><button class="wide" id="due">模拟日报到点</button></div>
+    </section>
+  </div>
+  <section id="chat" aria-labelledby="friend">
+    <div class="chathead">
+      <div class="row"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-1l-5 2 1.3-5A9 9 0 1 1 21 11M8 10h8m-8 4h5"/></svg></span>
+      <div><h2 id="friend">模拟好友私聊</h2><p>本页操作不会发送到 QQ</p></div></div>
+      <strong id="day">第 1 天</strong>
+    </div>
+    <dl><div><dt>已订阅的提醒</dt><dd id="watch">未订阅</dd></div><div><dt>日报时间</dt><dd id="clock">未开启</dd></div></dl>
+    <div id="history" role="log" aria-label="本次模拟记录" aria-live="polite" tabindex="0"></div>
+    <div id="compose">
+      <div id="shortcuts" role="group" aria-label="填入常用指令"></div>
+      <div class="send"><input id="cmd" maxlength="56" aria-label="模拟私聊指令" autocomplete="off" spellcheck="false" placeholder="输入 MAA 指令">
+      <button id="send" class="primary">模拟发送</button></div>
+      <div class="copy-row"><span id="copy-note" class="hint" role="status">刷新后清空模拟记录和订阅。</span>
+        <button id="copy-command" class="light" type="button" aria-label="复制输入框中的指令"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8h11v13H9zM5 16H4V3h11v2"/></svg>复制指令</button>
+      </div>
+    </div>
+  </section>
+</div>
+<footer><span>本页假设管理员已启用 Watch 和日报。真实插件默认关闭。</span><span>示例日期取自固定快照，推进天数只测试日报去重。</span></footer>
+</main>
+<script id="fixtures" type="application/json">/*FIXTURES*/</script>
+<script>
+/*MODEL*/
+const byId = id => document.getElementById(id);
+const fixture = JSON.parse(byId("fixtures").textContent);
+const topicInfo = {
+  "异常":["失败、进度停滞","M12 3L2 20H22ZM12 9V13M12 16V16.5"],
+  "恢复":["进度或来源恢复","M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M8 12L11 15L16 9"],
+  "理智":["即将回满","M13 2L4 14H11L10 22L20 10H13Z"],
+  "设备":["连接、授权问题","M3 4H21V17H3ZM12 17V21M8 21H16"],
+  "计划":["定时任务执行","M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14"],
+  "通知":["Windows 通知","M3 5H21V17H10L5 21V17H3ZM7 9H17M7 13H13"]
+};
+const field = byId("cmd"), historyBox = byId("history");
+const clearCopy = bindCopy(field, byId("copy-command"), byId("copy-note"));
+const buttons = new Map();
+let trial;
+function element(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+function icon(path) {
+  const svg = document.createElementNS(document.querySelector("svg").namespaceURI, "svg");
+  const line = document.createElementNS(svg.namespaceURI, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  line.setAttribute("d", path);
+  svg.append(line);
+  return svg;
+}
+function append(cls, text, heading) {
+  const node = element("div", "", cls);
+  if (heading) node.append(element("strong", heading));
+  node.append(document.createTextNode(text));
+  historyBox.append(node);
+  while (historyBox.childElementCount > 80) historyBox.firstElementChild.remove();
+  historyBox.scrollTop = historyBox.scrollHeight;
+  if (node.offsetHeight > historyBox.clientHeight - 30) {
+    historyBox.scrollTop += node.getBoundingClientRect().top - historyBox.getBoundingClientRect().top - 12;
+  }
+}
+function reveal(section) {
+  const target = byId(section), box = target.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > innerHeight) target.scrollIntoView({block:"nearest"});
+}
+function fill(command) {
+  clearCopy();
+  field.value = command;
+  if (matchMedia("(pointer:fine)").matches) field.focus({preventScroll:true});
+  reveal("compose");
+}
+function refresh() {
+  const topics = trial.selection;
+  byId("watch").textContent = topics.length === fixture.categories.length ? "全部" : topics.join("、") || "未订阅";
+  byId("watch").classList.toggle("enabled", topics.length > 0);
+  byId("clock").textContent = trial.time || "未开启";
+  byId("clock").classList.toggle("enabled", !!trial.time);
+  byId("due").textContent = trial.time ? "模拟日报到点 · " + trial.time : "模拟日报到点";
+  byId("day").textContent = "第 " + trial.day + " 天";
+}
+function selected() {
+  return fixture.categories.filter(t => buttons.get(t).getAttribute("aria-pressed") === "true");
+}
+function draft() {
+  const topics = selected();
+  const all = topics.length === buttons.size;
+  byId("all").textContent = all ? "清空" : "全选";
+  byId("fill").textContent = topics.length ? "填入订阅指令 · " + topics.length + " 类" : "填入取消提醒指令";
+  return topics.length ? "MAA 订阅 " + (all ? "全部" : topics.join(" ")) : "MAA 取消提醒";
+}
+function selectTopics(values) {
+  for (const [name, button] of buttons) button.setAttribute("aria-pressed", String(values.includes(name)));
+  draft();
+}
+for (const name of fixture.categories) {
+  const button = element("button", "", "choice");
+  const [caption, path] = topicInfo[name];
+  const label = element("span"), tick = element("i");
+  label.append(element("strong", name), element("small", caption));
+  tick.append(icon("M5 12L10 17L19 7"));
+  button.append(icon(path), label, tick);
+  button.onclick = () => {
+    button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+    draft();
+  };
+  buttons.set(name, button);
+  byId("chooser").append(button);
+}
+byId("all").onclick = () => selectTopics(selected().length === buttons.size ? [] : fixture.categories);
+byId("fill").onclick = () => fill(draft());
+for (const [id, size] of [["hour",24], ["minute",60]]) {
+  for (let index = 0; index < size; index++) {
+    const value = String(index).padStart(2, "0");
+    byId(id).append(new Option(value, value));
+  }
+}
+function selectTime(value) {
+  [byId("hour").value, byId("minute").value] = value.split(":");
+}
+byId("plan").onclick = () => fill("MAA 日报 " + byId("hour").value + ":" + byId("minute").value);
+for (const [name, cmd] of [["查设置","16"],["看日报","日报"],["取消提醒","取消提醒"],["取消日报","取消日报"],["全部退订","退订"]]) {
+  const btn = element("button", name);
+  btn.title = "MAA " + cmd;
+  btn.onclick = () => fill(btn.title);
+  byId("shortcuts").append(btn);
+}
+function send() {
+  const command = field.value.trim();
+  if (!command) return;
+  const reply = trial.send(command);
+  if (reply === null) {
+    append("notice", "本页仅演示订阅和日报。输入 MAA 提醒设置 查看指令，点「查设置」查看当前订阅。");
+    reveal("chat");
+    return;
+  }
+  append("ask", command);
+  append("message", reply);
+  clearCopy();
+  field.value = "";
+  if (/^(订阅(?: |$)|取消提醒|退订|取消订阅)/.test(command.replace(/^\/?maa\s+/i, ""))) selectTopics(trial.selection);
+  if (trial.time && /日报\s+[0-9]/.test(command)) selectTime(trial.time);
+  refresh();
+  reveal("chat");
+}
+byId("send").onclick = send;
+field.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) send(); };
+for (const topic of fixture.categories) {
+  const group = element("optgroup");
+  group.label = topic;
+  for (const event of fixture.events.filter(x => x.topic === topic)) group.append(new Option(topic + " · " + event.label, event.kind));
+  byId("events").append(group);
+}
+byId("event").onclick = () => {
+  const event = fixture.events.find(e => e.kind === byId("events").value);
+  const text = trial.notify(event);
+  if (text) append("message", text, "模拟提醒 · " + event.topic);
+  else append("notice", "未订阅「" + event.topic + "」，本次事件已过滤。");
+  reveal("history");
+};
+byId("due").onclick = () => {
+  const result = trial.due();
+  if (result) append("message", result, "第 " + trial.day + " 天 · 日报 " + trial.time);
+  else append("notice", trial.time ? "今天已发送日报。推进到下一天可再试。" : "尚未开启日报。请先模拟发送 MAA 日报 20:30。");
+  reveal("history");
+};
+byId("next").onclick = () => {
+  trial.nextDay();
+  refresh();
+  append("note", "第 " + trial.day + " 天 · 模拟时钟已推进");
+  reveal("history");
+};
+function reset() {
+  clearCopy();
+  trial = createSession(fixture);
+  selectTopics(["理智","异常"]);
+  byId("events").value = "sanity.near_full";
+  selectTime("20:30");
+  field.value = "";
+  historyBox.replaceChildren();
+  append("note", "已模拟管理员开启提醒和日报");
+  append("ask", "MAA 16");
+  append("message", trial.send("MAA 16"));
+  refresh();
+}
+byId("reset").onclick = reset;
+reset();
+</script>
+</body>
+</html>

@@ -28,7 +28,7 @@ test-https: astrbot
 	$(PYTHON) -I -B tests/astrbot_https.py -v
 
 demo:
-	$(PYTHON) -I -S -B examples/astrbot_preview.py
+	python3 -I -S -B examples/astrbot_preview.py
 
 lint:
 	$(RUFF) check $(LINT_PATHS)
@@ -44,16 +44,26 @@ test-astrbot: astrbot watch
 	$(ASTRBOT_PYTHON) -I -B tools/onebot_lab.py
 	$(ASTRBOT_PYTHON) -I -B tests/notify_https.py -v
 
-.PHONY: test-astrbot-menu test-astrbot-dashboard
+.PHONY: test-astrbot-menu test-astrbot-delivery test-astrbot-dashboard
 test-astrbot-menu: astrbot
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_menu_loopback.py
+
+test-astrbot-delivery: astrbot watch
+	$(ASTRBOT_PYTHON) -I -B tests/astrbot_delivery_loopback.py
 
 test-astrbot-dashboard: astrbot
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_dashboard.py
 
-.PHONY: test-retry
+.PHONY: test-stack ha-zip
+test-stack: astrbot watch ha-zip
+	$(ASTRBOT_PYTHON) -I -B tests/stack_loopback.py "$(PYTHON)"
+
+.PHONY: test-retry test-daily
 test-retry:
 	python3 -I -S -B tests/retry_stress.py -v
+
+test-daily:
+	python3 -I -S -B tests/daily_stress.py -v
 
 watch:
 	python3 -I -S -B tools/build_watch.py
@@ -68,22 +78,30 @@ test-webhook: watch
 test-ecosystem: astrbot watch
 	$(PYTHON) -I -B tests/ecosystem_loopback.py -v
 
-.PHONY: ecosystem-demo diagnostics-demo
+.PHONY: ecosystem-demo diagnostics-demo reminders-demo test-reminders
 diagnostics-demo: astrbot
 	python3 -I -S -B lab/diagnostics_preview.py
 
-ecosystem-demo: astrbot
+reminders-demo: astrbot
+	python3 -I -S -B lab/reminders_preview.py
+
+test-reminders: reminders-demo diagnostics-demo
+	node --test tests/reminders.test.mjs
+
+ecosystem-demo: astrbot reminders-demo
 	$(PYTHON) -I -B lab/export.py
 	$(PYTHON) -I -B tests/preview_offline.py
 
-dist: lint test astrbot watch
+ha-zip:
+	mkdir -p dist
+	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
+
+dist: lint test astrbot watch test-reminders ha-zip
 	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
 	$(PYTHON) -I -S -B tests/wheel_offline.py
-	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
 	$(PYTHON) -I tests/ha_offline.py --archive -v
 	$(PYTHON) -I -B lab/export.py --archive
 	$(PYTHON) -I -B tests/preview_offline.py
-	python3 -I -S -B lab/diagnostics_preview.py
 
 preview:
 	$(PYTHON) -I lab/manage.py start

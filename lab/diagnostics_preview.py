@@ -29,7 +29,15 @@ font-size:13px;justify-content:center}
 <script>
 const reports=/*REPORTS*/;
 const select=document.getElementById("scenario");
-for(const key of Object.keys(reports))select.append(new Option(key,key));
+for(const label of ["连接与来源","提醒服务"]){
+  const group=document.createElement("optgroup");
+  group.label=label;
+  for(const [title,report] of Object.entries(reports)){
+    const services=report.checks.some(row=>row.key==="daily");
+    if(services===(label==="提醒服务"))group.append(new Option(title,title));
+  }
+  select.append(group);
+}
 select.onchange=()=>document.getElementById("retry").click();
 document.getElementById("theme").onchange=e=>document.documentElement.dataset.theme=e.target.checked?"dark":"light";
 window.AstrBotPluginView={
@@ -45,6 +53,7 @@ async def scenarios(root: Path):
     from astrbot_plugin_automaa.queries import Queries
 
     base = dict(bot_id="10000", users=["10001"], account_aliases=["1.2=副号"], source="file")
+    with_alerts = dict(base, notify_mode="https", daily_enabled=True)
     path = root / "status.json"
     snapshot = json.loads((root / PACKAGE / "demo.json").read_bytes())
     now = datetime.now(timezone.utc)
@@ -55,6 +64,8 @@ async def scenarios(root: Path):
         ("QQ 离线", base, False, 45),
         ("快照过期", base, True, 900),
         ("别名冲突", dict(base, account_aliases=["1.1=测试", "1.2=测试"]), True, 15),
+        ("提醒与日报已就绪", with_alerts, True, 15),
+        ("提醒与日报未就绪", with_alerts, True, 15),
     ]:
         client = SimpleNamespace(
             get_login_info=AsyncMock(return_value={"user_id": 10000}),
@@ -67,8 +78,14 @@ async def scenarios(root: Path):
         path.write_text(json.dumps(snapshot), encoding="utf-8")
         q = Queries(cfg, path)
         try:
+            # Pass only lifecycle state. No listener, scheduler or account is started.
+            receiver = reports = None
+            if title == "提醒与日报已就绪":
+                running = SimpleNamespace(done=lambda: False)
+                receiver = SimpleNamespace(closing=False, worker=running)
+                reports = SimpleNamespace(enabled=lambda: True, worker=running)
             cases[title] = await inspect_connections(
-                q, [adapter] if online is not None else [], None
+                q, [adapter] if online is not None else [], receiver, reports
             )
         finally:
             await q.close()

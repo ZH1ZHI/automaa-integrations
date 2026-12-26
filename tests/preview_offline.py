@@ -7,6 +7,11 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 text = (root / "dist/maa-ecosystem-demo.html").read_text(encoding="utf-8")
 assert "connect-src 'none'" in text
+assert 'href="astrbot-reminders-demo.html"' in text
+assert (root / "dist/astrbot-reminders-demo.html").is_file()
+assert "MAA 提醒设置" in text
+assert 'id="copy-command"' in text and "/*COPY*/" not in text
+assert "navigator.clipboard.writeText" in text and "clipboard.read" not in text
 assert "<script src=" not in text and "http://" not in text and "https://" not in text
 assert "private-" not in text and "query.session" not in text
 assert "class AutoMAACard" in text and "function discover(" in text

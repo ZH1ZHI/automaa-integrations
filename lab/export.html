@@ -38,6 +38,9 @@ aside{background:white;position:sticky;top:16px;overflow:hidden}.head{padding:19
 .reply .bar{letter-spacing:0;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
 .reply span{display:block;color:#35516a}
 .controls{padding:18px 20px 20px}.controls .muted{margin-bottom:11px}.commands{display:flex;flex-wrap:wrap;gap:7px}
+.reminder-link{display:inline-block;color:#086150;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:600;margin-top:12px}
+.copy-row{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#496273;margin-top:5px;font-size:12px}
+#copy-command{color:#086150;white-space:nowrap;font-size:13px;font-weight:600;padding:8px 5px}
 .commands button{font-size:12px;background:#eff4f8;color:#244961;padding:7px 10px}
 .commands button:hover,.commands button[aria-pressed=true]{background:#d8f1e9;color:#076454}
 .pages{display:flex;gap:3px;padding:3px;background:#edf3f6;border-radius:10px;margin:0 0 10px}
@@ -65,7 +68,10 @@ footer{padding:14px 4px}.popover{position:fixed;bottom:22px;left:50%;transform:t
 <button aria-pressed="true">10 格</button><button aria-pressed="false">5 格</button></div>
 <div class="ask"></div></div><div class="reply" aria-live="polite"></div></div>
 <div class="controls"><p class="muted">点按钮填入指令，按回车或点「查看」。真实个人号支持图片卡和文字指令。</p><div class="pages" role="group" aria-label="指令分页"></div><div class="shortcuts" aria-label="模拟 QQ 指令按钮"></div><div class="commands"></div>
-<div class="input"><input aria-label="离线指令" maxlength="48" autocomplete="off" value="MAA 状态"><button id="run">查看</button></div></div></aside></div>
+<div class="input"><input aria-label="离线指令" maxlength="48" autocomplete="off" value="MAA 状态"><button id="run">查看</button></div>
+<div class="copy-row"><span id="copy-note" role="status">可复制到 QQ 手动发送。</span><button id="copy-command" type="button" aria-label="复制输入框中的指令">复制指令</button></div>
+<a class="reminder-link" href="astrbot-reminders-demo.html" target="_blank" rel="noopener">试用分类提醒和每日汇总 ↗</a>
+</div></aside></div>
 <footer><span>Home Assistant 卡片与 AstrBot 插件共用同一批虚构数据。</span><span>本页只回放本地结果，不发送消息或执行任务。</span></footer>
 <div class="popover" role="status" hidden></div>
 </main>
@@ -73,6 +79,7 @@ footer{padding:14px 4px}.popover{position:fixed;bottom:22px;left:50%;transform:t
 <script id="scenes" type="application/json">/*SCENES*/</script>
 <script type="module">
 /*BUNDLE*/
+/*COPY*/
 // A few local outline glyphs stand in for HA's icon component in the exported file.
 const glyphs={
   "robot-outline":"M4 7H20V20H4ZM12 3V7M8 12V13M16 12V13M9 17H15M1 11V16M23 11V16",
@@ -97,6 +104,7 @@ customElements.define("ha-icon",class extends HTMLElement{
 const find=selector=>document.querySelector(selector);
 const frames=JSON.parse(find("#scenes").textContent);
 const dashboard=find("automaa-card"), field=find("input");
+const clearCopy=bindCopy(field,find("#copy-command"),find("#copy-note"));
 dashboard.setConfig({source:"auto"});
 let selected=Object.keys(frames)[0],command="MAA 状态",timer,compact=false;
 const sizes=document.querySelectorAll(".bar-tools button");
@@ -112,7 +120,10 @@ function play(){
   const frame=frames[selected],hasBar=Object.hasOwn(frame.compact,command);
   find(".bar-tools").hidden=!hasBar;
   const answers=compact&&hasBar?frame.compact:frame.answers;
-  const text=Object.hasOwn(answers,command)?answers[command]:"请选择下方一条已录制的只读指令。";
+  const reminder=command==="MAA 提醒设置"||/^\/?maa\s+(订阅|退订|取消|提醒|日报)/i.test(command);
+  const text=Object.hasOwn(answers,command)?answers[command]:reminder
+    ?"此页只回放查询结果。\n点击下方链接，\n可以在本机试用提醒。"
+    :"请选择下方一条已录制的只读指令。";
   if(Object.hasOwn(frame.images,command)){
     const picture=document.createElement("img");
     picture.src="data:image/png;base64,"+frame.images[command];
@@ -134,6 +145,7 @@ function play(){
     row.textContent=line;
     reply.append(row);
   }
+  if(reminder&&!Object.hasOwn(answers,command))reply.append(find(".reminder-link").cloneNode(true));
 }
 function update(){
   for(const button of document.querySelectorAll("nav button"))button.setAttribute("aria-pressed",button.textContent===selected);
@@ -149,7 +161,7 @@ function option(selector,label,click){
 }
 for(const name of Object.keys(frames))option("nav",name,()=>{selected=name;update();});
 function mark(){for(const b of document.querySelectorAll(".controls button[data-command]")) b.setAttribute("aria-pressed",field.value===b.dataset.command);}
-function prefill(name){field.value=name;field.focus();mark();}
+function prefill(name){clearCopy();field.value=name;field.focus();mark();}
 const buttons=JSON.parse(find("#keyboard").textContent).flatMap(row=>row.buttons);
 for(const [i,b] of buttons.entries()){
   const name=b.action.data;
@@ -169,7 +181,7 @@ showPage(0);
 for(const name of ["MAA 状态图","MAA 理智图","MAA 日报图","MAA 日报","MAA 方案 2","MAA 账号 副号","MAA 账号 1 2","MAA 卡片","MAA 菜单","MAA CLI 上次","MAA Core 状态","MAA Windows 状态"]){
   option(".commands",name,()=>prefill(name)).dataset.command=name;
 }
-function run(){command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}
+function run(){clearCopy();command=field.value.trim()||"MAA 状态";field.value=command;mark();play();}
 find("#run").onclick=run;
 field.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)run();};
 field.oninput=mark;

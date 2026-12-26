@@ -43,7 +43,7 @@ python3 -I -S -B tools/release.py build
 
 **仅在决定公开版本时执行。** 普通 Git 推送和 `make release` 都不会创建标签或发布页面。
 
-1. 更新插件版本，核对[验证记录](verification.md)，运行 `make dist test-astrbot test-astrbot-menu test-astrbot-dashboard test-retry test-https test-webhook test-ecosystem release`。完整测试需要本仓库的 [HA 开发环境](../README.md#在本机试用) 和 [AstrBot 环境](../astrbot_plugin_automaa/README.md#本地开发)。
+1. 更新插件版本，核对[验证记录](verification.md)，运行 `make dist test-astrbot test-astrbot-menu test-astrbot-dashboard test-retry test-daily test-https test-webhook test-ecosystem test-stack release`。完整测试需要本仓库的 [HA 开发环境](../README.md#在本机试用) 和 [AstrBot 环境](../astrbot_plugin_automaa/README.md#本地开发)。`make dist` 会同时生成三个离线预览页并验证提醒分类。调整定时或投递逻辑后，还可执行 `make test-astrbot-delivery`，它会等待真实时钟到点。
 2. 提交并推送目标分支，确认工作区干净。通过安全的环境变量注入方式提供仅有目标仓库 Contents 读写权限的 `GH_TOKEN` 或 `GITHUB_TOKEN`。请勿把令牌写进命令参数、配置文件、问题报告或提交。
 3. 在目标分支执行 `make prerelease`。默认仓库为 `ZH1ZHI/automaa-integrations`。从自己的 fork 发布时，改用 `python3 -I -S -B tools/release.py prerelease --repo owner/repository`。
 4. 核对命令返回的页面、标签指向和四个附件。可用 `make download` 再做一次公开下载验证。其他仓库请为下载命令也指定对应的 `--repo`。
