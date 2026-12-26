@@ -13,8 +13,9 @@ test: core
 	node --test tests/card.test.mjs
 	$(PYTHON) -I tests/ha_offline.py -v
 
-test-https:
+test-https: astrbot
 	$(PYTHON) -I tests/https_loopback.py -v
+	$(PYTHON) -I -B tests/astrbot_https.py -v
 
 demo:
 	$(PYTHON) -I -S -B examples/astrbot_preview.py

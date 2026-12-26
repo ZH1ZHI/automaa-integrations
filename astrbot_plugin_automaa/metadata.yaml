@@ -1,8 +1,8 @@
 name: astrbot_plugin_automaa
 display_name: AutoMAA 查询与提醒
 author: ZH1ZHI
-version: v0.2.0
-desc: OneBot v11 只读查询与可选的签名事件私聊提醒。默认拒绝访问，提醒需要授权好友主动订阅。
+version: v0.3.0
+desc: OneBot v11 只读查询，支持 HTTPS 配对、本地快照和可选的 Watch 私聊提醒。默认仅使用演示数据，未授权时不回复。
 support_platforms:
   - aiocqhttp
 astrbot_version: ">=4.29.4,<5"

@@ -8,10 +8,11 @@ import logging
 import os
 import sys
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,11 +89,13 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.2.0"
+    assert metadata.name == PACKAGE and metadata.version == "v0.3.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
     assert cfg["users"] == [] and cfg["groups"] == [] and cfg["bot_id"] == ""
+    assert cfg["source"] == "demo" and cfg["max_age"] == 300
+    assert "https" in schema["source"]["options"]
     assert cfg["notify_mode"] == "off" and cfg["notify_host"] == "127.0.0.1"
     handlers = star_handlers_registry.get_handlers_by_module_name(module.__name__)
     assert len(handlers) == 1 and len(handlers[0].event_filters) == 2
@@ -246,9 +249,58 @@ async def run(directory, chat, pipe=False, notify=False):
     await check(payload("MAA 状态"), "不可用")
     status.write_text("broken")
     await check(payload("MAA 状态"), "不可用")
-    status.write_bytes((folder / "demo.json").read_bytes())
+    sample = json.loads((folder / "demo.json").read_bytes())
+    sample["generatedAt"] = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    status.write_text(json.dumps(sample))
+    expired = await check(payload("MAA 状态"), "过期")
+    assert "40%" not in expired and "运行中" not in expired
+    sample["generatedAt"] = datetime.now(timezone.utc).isoformat()
+    status.write_text(json.dumps(sample))
     text = await check(payload("MAA 理智"), "本地快照")
     assert "模拟" not in text and "130/135" in text
+    await plugin.terminate()
+    cfg.update({"source": "https"})
+    plugin = module.AutoMAA(None, cfg)
+    await plugin.initialize()
+    assert plugin.receiver is None
+    await check(payload("MAA 状态"), "配对")
+    pairing = importlib.import_module(f"data.plugins.{PACKAGE}.pairing")
+    session = status.with_name("query.session.json")
+    session.write_text(
+        json.dumps(
+            {
+                "format": "automaa-astrbot-v1",
+                "origin": "https://mock.invalid",
+                "token": "a" * 43 + "=",
+            }
+        )
+    )
+    session.chmod(0o600)
+    body = json.dumps({"device": {"canControl": False}, "status": sample}).encode()
+    with patch.object(pairing, "exchange") as send:
+        send.return_value = pairing.Response(200, body)
+        await check(payload("MAA 状态", member=10003))
+        await check(payload("MAA 理智", group=10002), "私聊")
+        await check(payload("MAA 订阅"), "尚未开启")
+        await check(payload("MAA 配对"), "只读")
+        assert not send.await_count
+        print("\n远程查询 · 模拟 AutoMAA")
+        print(await check(payload("MAA 状态"), "在线"))
+        assert "方案" not in await check(payload("MAA 状态", group=10002), "40%")
+        await check(payload("MAA 上次"), "未确认 1")
+        send.return_value = pairing.Response(503, b"")
+        print(await check(payload("MAA 状态"), "上次记录"))
+        assert "40%" not in await check(payload("MAA 状态", group=10002), "不可用")
+        send.return_value = pairing.Response(401, b"")
+        assert "40%" not in await check(payload("MAA 状态"), "配对")
+        send.return_value = pairing.Response(200, body)
+        await check(payload("MAA 状态"), "在线")
+        assert all(
+            call.args[:2] == ("GET", "https://mock.invalid/api/v1/status")
+            for call in send.await_args_list
+        )
+    await plugin.terminate()
+    session.unlink()
     assert not ATTEMPTS, ATTEMPTS
     await use_notifications()
     print(f"\n通过 {count} 条合成 OneBot 事件。消息处理期间无联网或外部进程调用。")

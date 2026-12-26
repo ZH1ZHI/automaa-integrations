@@ -20,9 +20,15 @@
   "source": {
     "type": "string",
     "description": "状态来源",
-    "options": ["demo", "file"],
-    "hint": "demo 使用内置虚构快照。file 读取 data/plugin_data/astrbot_plugin_automaa/status.json。",
+    "options": ["demo", "file", "https"],
+    "hint": "demo 使用虚构快照。file 读取插件数据目录的 status.json。https 需在 AstrBot 主机运行 pairing.py 完成只读配对，无需开启 Watch 提醒。",
     "default": "demo"
+  },
+  "max_age": {
+    "type": "int",
+    "description": "查询快照的最长有效时间（秒）",
+    "hint": "按快照生成时间判断。可设 1 至 86400，默认 300。演示数据不受影响。",
+    "default": 300
   },
   "notify_mode": {
     "type": "string",

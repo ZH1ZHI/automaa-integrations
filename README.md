@@ -5,7 +5,7 @@
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
 | [Home Assistant 0.3.0](custom_components/automaa/) | 演示、本地 JSON、只读 HTTPS 配对 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) |
-| [AstrBot 0.2.0](astrbot_plugin_automaa/) | 演示、本地 JSON、Watch 签名事件 | [模拟私聊、订阅和退订](astrbot_plugin_automaa/README.md) |
+| [AstrBot 0.3.0](astrbot_plugin_automaa/) | 演示、本地 JSON、只读 HTTPS 配对、Watch 签名事件 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | 演示、Runner、JSON、只读 HTTPS 配对 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.4.0](custom_components/automaa/automaa_status/) | JSON 对象、文件、可注入传输的 HTTPS 客户端 | [读取快照](#python-状态库) |
 
@@ -24,7 +24,13 @@ python3 -I -S -B dist/automaa-watch.pyz demo
 
 第一条命令打印四条聊天预览。第二条生成可上传到 AstrBot 的 `dist/astrbot_plugin_automaa.zip`。最后两条构建并运行独立的事件演示。要体验仪表盘，请继续阅读下方步骤。
 
-**验证范围**　已使用隔离的 AutoMAARunner、模拟记录和本机 HTTPS 代理验证 HA 配对、状态读取、断线恢复和撤权。AstrBot 已通过合成的 OneBot 事件测试。AutoMAA Watch 已用隔离的原版 Runner 和本机 HTTPS 模拟接收端分别验证。详见[联调记录](docs/verification.md)。
+**验证范围**　已使用隔离的 AutoMAARunner、模拟记录和本机 HTTPS 代理验证 HA 配对、状态读取、断线恢复和撤权。AstrBot 已用合成 OneBot 事件和本机模拟 HTTPS 服务验证。AutoMAA Watch 已用隔离的原版 Runner 和本机 HTTPS 模拟接收端分别验证。详见[联调记录](docs/verification.md)。
+
+## 通过 AstrBot 查询远程 Mac
+
+已有 AstrBot 时，上传插件 ZIP 并[单独配对 AutoMAA](astrbot_plugin_automaa/README.md#配对远程-mac)。查询来源选 `https`，仅查询时保留 `notify_mode=off`。授权好友发送 `MAA 状态` 后，插件直接向 Mac 请求只读状态。无需部署 HA、Watch 或同步文件。
+
+本地和远程快照默认超过 5 分钟就提示过期。连接中断时，授权私聊可以看到标明时间的上次状态。主动提醒另由 Watch 发送。
 
 ## 在本机体验 QQ 主动提醒
 
@@ -66,7 +72,7 @@ make test
 
 单独运行 `make test-retry` 可用 Python 3.11+ 对 AstrBot 提醒队列做离线压测。测试让 32 个模拟好友接收 320 个事件，注入拒收、异常和重复请求，多次重开临时 SQLite 数据库，检查每位好友的送达顺序和重试时间。测试使用虚拟时钟，无需安装 AstrBot 或启动常驻服务。
 
-可选的 `make test-https` 会用临时证书在 `127.0.0.1` 上开一个随机端口，测试验证证书、配对、读取、拒绝重定向和超大响应、撤销本次配对。测试进程只信任本次生成的服务端证书，结束后删除临时文件。`make test-webhook` 使用两个本机 HTTPS 服务测试实际打包的监控程序。这两项单独运行，不属于 `make test` 或 `make dist`。
+可选的 `make test-https` 用临时证书在 `127.0.0.1` 的随机端口分别测试 HA 客户端与打包的 AstrBot 插件，覆盖验证证书、配对、读取、拒绝重定向和超大响应、撤销配对。临时证书只在测试进程中受信，结束后清理。`make test-webhook` 使用两个本机 HTTPS 服务测试实际打包的监控程序。这两项单独运行，不属于 `make test` 或 `make dist`。
 
 在另一台机器上重新准备开发环境时，先用 Python 3.14.2 或更高的 3.14 版本创建虚拟环境。第一次安装依赖需要可用的包源。当前验证环境为 macOS、Python 3.14.7 和 Home Assistant Core 2026.12.3。
 
@@ -146,7 +152,7 @@ for plan in snapshot.plans.values():
 
 下一次读取同一来源时传入 `previous=snapshot`，以保留待核对状态。已解码的对象用 `project(payload, previous=snapshot)`。无效数据会抛出 `InvalidStatus`。
 
-[共享 HTTPS 客户端](custom_components/automaa/automaa_status/remote.py) 负责请求格式、只读权限检查和状态解析。传输由调用方注入，HA 使用 [独立的适配模块](custom_components/automaa/transport.py)。AstrBot 的查询读取本地快照，主动提醒由 Watch 独立配对并发送签名事件，无需共享 HA 的凭据。
+[共享 HTTPS 客户端](custom_components/automaa/automaa_status/remote.py) 负责请求格式、只读权限检查和状态解析。[HA](custom_components/automaa/transport.py)、[AstrBot](astrbot_plugin_automaa/pairing.py) 和 [Watch](automaa_watch/transport.py) 各自提供传输层并独立配对。撤销其中一个设备的配对不影响另外两个。
 
 [聊天预览](examples/astrbot_preview.py) 只负责格式化，默认拒绝查询，授权群聊只显示全局状态。[AstrBot 插件](astrbot_plugin_automaa/main.py) 还会校验接收方、发送者、消息类型和群号。聊天预览使用 UTC，插件显示北京时间。
 

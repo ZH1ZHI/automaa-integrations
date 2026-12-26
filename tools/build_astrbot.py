@@ -9,6 +9,7 @@ PLUGIN = ROOT / NAME
 COMPONENT = ROOT / "custom_components" / "automaa"
 PLUGIN_FILES = (
     "main.py",
+    "pairing.py",
     "queries.py",
     "notifications.py",
     "receiver.py",
@@ -16,7 +17,7 @@ PLUGIN_FILES = (
     "_conf_schema.json",
     "README.md",
 )
-SHARED_FILES = ("automaa_status/__init__.py", "demo.json")
+SHARED_FILES = ("automaa_status/__init__.py", "automaa_status/remote.py", "demo.json")
 
 
 def build(output: Path) -> Path:

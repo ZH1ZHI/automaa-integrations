@@ -37,19 +37,62 @@ MAA 退订
 
 ## 安装和查询
 
-从整合仓库根目录执行 `make astrbot` 或 `python3 -I -S -B tools/build_astrbot.py`。在 AstrBot 插件管理页上传 `dist/astrbot_plugin_automaa.zip`。安装包已包含共享解析、中文消息和签名验证模块，运行时不需要 Home Assistant。
+在 AstrBot 插件管理页上传 `astrbot_plugin_automaa.zip`。从源码安装时，先在整合仓库根目录执行 `make astrbot` 或 `python3 -I -S -B tools/build_astrbot.py`，上传 `dist/` 中的 ZIP。单独复制源码子目录会缺少共享模块。
+
+插件安装在独立运行的 AstrBot 中，需先配置好 aiocqhttp 适配器。**只需要查询时，保留 `notify_mode=off`。** 查询不依赖 Home Assistant、Watch 或额外的入站端口。默认使用演示数据，无授权用户。
 
 | 设置 | 含义 |
 | --- | --- |
 | `bot_id` | 机器人自己的 QQ 号，必须与收到的事件一致 |
 | `users` | 允许查询及申请订阅的好友 QQ 号列表，每项为数字字符串。单纯加入列表不会推送 |
 | `groups` | 可查询整体状态的群号列表，群成员也须在 `users` 中。默认关闭 |
-| `source` | 仅控制查询数据源。`demo` 使用内置虚构快照，`file` 读取插件数据目录的 `status.json` |
+| `source` | `demo` 使用内置虚构快照，`file` 读取插件数据目录的 `status.json`，`https` 按需读取已配对 Mac 的状态 |
+| `max_age` | 文件与 HTTPS 快照的最长有效秒数。默认 300，有效范围为 1 至 86400 的整数 |
 | `notify_mode` | `off` 默认不监听。`https` 直接接收 HTTPS。`proxy` 仅允许本机代理转发 |
 | `notify_host` | HTTPS 监听 IPv4 地址，默认 `127.0.0.1`。代理模式只接受这个地址 |
 | `notify_port` | 监听端口，默认 `18419`。仅在开启提醒时使用 |
 
 插件数据目录通常为 `data/plugin_data/astrbot_plugin_automaa/`。文件模式支持 Runner 输出或带 `status` 的响应对象。由外部程序定期更新，建议原子替换。读取失败不会切回模拟数据。查询与提醒相互独立。只开启提醒不会自动更新查询用的 `status.json`，请注意查询结果的来源和时间。
+
+### 配对远程 Mac
+
+1. 在 Mac 上启用 [AutoMAA v1 远程访问](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/guide/remote-access.md)。从 AstrBot 所在网络确认 HTTPS 地址能访问、主机名匹配且 Python 信任证书。生成一个新的**只读**配对码，保持窗口打开。
+2. 在 AstrBot 主机上使用与服务相同的系统用户和 Python 环境，进入包含 `data/` 的工作目录。容器部署时，在容器内运行，并持久化插件数据目录。将下方示例地址换成 Mac 的 HTTPS 地址，只填主机名和可选端口。按终端提示输入 12 位码。
+
+   ```sh
+   python3 -I -B data/plugins/astrbot_plugin_automaa/pairing.py pair --origin https://mac.example:62480
+   ```
+
+3. 在插件设置填好 `bot_id` 和 `users`，将 `source` 设为 `https`，保存后重载插件。授权好友私聊发送 `MAA 状态`。初次建议让 `groups` 留空。
+
+使用自定义数据目录时，给 `pair` 和 `logout` 都加上 `--data-dir /绝对路径/astrbot_plugin_automaa`，指向 AstrBot 的插件数据目录。脚本使用 AstrBot 环境中的 `aiohttp`。非交互式部署可显式选择 `--code-stdin`，由安全的输入源提供一行配对码。请勿把配对码粘贴到聊天、命令参数、二维码链接或插件配置。
+
+配对命令为 `AutoMAA AstrBot` 创建设备。只有确认 `device.canControl` 为 `false` 才保存 `query.session.json`。每次查询都会重新验证权限。macOS 和 Linux 上，会话文件须由服务用户拥有，权限设为 `0600`，所在目录须归该用户所有，且禁止组和其他用户写入。请保护此文件及备份，不要与其他集成共用凭据。
+
+#### 如何判断数据是否有效
+
+| 收到的提示 | 含义与处理 |
+| --- | --- |
+| AutoMAA 在线 | 本次已通过 HTTPS 取得有效快照。私聊显示快照生成时间距今多久 |
+| 进度长时间未更新 | 本次快照仍有效，上游报告当前任务进度停滞 |
+| 快照已过期 | `generatedAt` 距今超过 `max_age`。检查文件导出程序或远程状态源，四种查询均暂停展示旧数据 |
+| 时间异常或倒退 | 时间领先本机超过 60 秒，或早于当前来源上一次有效快照。请检查设备时钟和数据来源 |
+| 暂时无法获取最新状态 | 网络异常、请求超时或服务暂不可用。恢复后再次查询即可 |
+| 配对失效或权限异常 | 在 Mac 核对设备权限，必要时按下方步骤重新配对 |
+
+仅授权用户的有效查询会发起 `GET /api/v1/status`，并发查询共享正在进行的请求。插件不轮询，也不调用控制或战报接口。HTTPS 请求超时设为 5 秒，响应正文最多 2,000,000 字节，不跟随重定向。
+
+遇到临时连接故障时，仅在授权私聊的 `MAA 状态` 回复里附上次成功读取的时间和状态摘要，明确标为「上次记录」。摘要只在内存中使用，距上次成功读取超过 24 小时不再展示。重载、发现会话更换或失效、只读验证失败后清除。群聊不回放历史数据。
+
+#### 撤销或重新配对
+
+在同一工作目录执行以下命令，仅撤销此插件的设备授权。
+
+```sh
+python3 -I -B data/plugins/astrbot_plugin_automaa/pairing.py logout
+```
+
+服务确认撤销或返回 401 后删除对应的本地文件。断线时保留文件，恢复后重试。再次执行 `pair` 可使用新的只读码，原文件不会被覆盖。若配对中断、文件损坏或 Mac 已更换，请在原 Mac 上检查并移除残留授权，确认后再移走旧文件。切换到 `demo` 或停用插件不会撤销配对。
 
 ## 可选的实际投递
 
@@ -82,5 +125,7 @@ make test-astrbot
 ```
 
 `make test-astrbot` 使用实际打包的 ZIP 和 Watch 程序。测试把 OneBot 反向 WebSocket 的最后一跳替换为两个本地收件箱，并在内存里完成 TLS 握手和 HTTP 解析。没有真实 QQ、网络连接或外部进程调用。正式环境的全局白名单、唤醒规则、限流、证书部署和 NapCat 仍需另行验证。
+
+按整合仓库的[开发环境说明](../README.md#在本机试用)准备好 `.venv` 后，可另行执行 `make test-https`，通过仅监听 `127.0.0.1` 的模拟服务验证安装包中的配对命令、HTTPS 查询、超时恢复和撤权。
 
 也可在打包后执行 `.lab/venv/bin/python -I -B tools/onebot_lab.py --chat`。原来的 `--pipe` 仅从标准输入读取一行包含 `bot`、`sender` 字符串的 JSON 和后续逐行 OneBot 事件，输出 `READY` 和 JSON 查询回复。此模式固定使用演示数据，不订阅、不监听、不允许群聊。

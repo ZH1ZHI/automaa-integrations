@@ -1,10 +1,13 @@
 """Synthetic IDs are only local test values."""
 
+import asyncio
 import json
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,11 +22,25 @@ with ZipFile(build(BASE / "plugin.zip")) as archive:
     archive.extractall(BASE)
 sys.path.insert(0, str(BASE))
 unittest.addModuleCleanup(sys.path.remove, str(BASE))
+from astrbot_plugin_automaa.automaa_status.remote import RemoteError, Response  # noqa: E402
+
 from astrbot_plugin_automaa.queries import Caller, Queries  # noqa: E402
 
 PRIVATE = Caller("aiocqhttp", "10000", "10001", "private")
 GROUP = Caller("aiocqhttp", "10000", "10001", "group", "10002")
 CONFIG = {"bot_id": "10000", "users": ["10001"], "groups": ["10002"]}
+NOW = datetime(2026, 12, 26, 4, 0, tzinfo=timezone.utc)
+
+
+def snapshot(seconds=0):
+    doc = json.loads((BASE / NAME / "demo.json").read_text())
+    doc["generatedAt"] = (NOW - timedelta(seconds=seconds)).isoformat()
+    return doc
+
+
+def status_reply(age=12, control=False):
+    body = {"device": {"canControl": control}, "status": snapshot(age)}
+    return Response(200, json.dumps(body).encode())
 
 
 class PackageTests(unittest.TestCase):
@@ -31,6 +48,7 @@ class PackageTests(unittest.TestCase):
         with ZipFile(BASE / "plugin.zip") as archive:
             files = {
                 "main.py",
+                "pairing.py",
                 "queries.py",
                 "notifications.py",
                 "receiver.py",
@@ -41,6 +59,7 @@ class PackageTests(unittest.TestCase):
                 "README.md",
                 "demo.json",
                 "automaa_status/__init__.py",
+                "automaa_status/remote.py",
             }
             self.assertCountEqual(archive.namelist(), [f"{NAME}/{file}" for file in files])
             for file, source in (
@@ -50,7 +69,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(
                     archive.read(f"{NAME}/{file}"), (ROOT / source / file).read_bytes()
                 )
-            for path in ("automaa_status/__init__.py", "demo.json"):
+            for path in ("automaa_status/__init__.py", "automaa_status/remote.py", "demo.json"):
                 self.assertEqual(archive.read(f"{NAME}/{path}"), (COMPONENT / path).read_bytes())
 
 
@@ -59,6 +78,8 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.temp = self.enterContext(TemporaryDirectory())
         self.path = Path(self.temp) / "status.json"
         self.bot = Queries(CONFIG, self.path)
+        self.clock = self.enterContext(patch("astrbot_plugin_automaa.queries.datetime"))
+        self.clock.now.return_value = NOW
 
     async def test_denied_never_reads_a_file(self):
         bot = Queries(dict(CONFIG, source="file"), self.path)
@@ -132,7 +153,7 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("不可用", answer)
             for leak in ("模拟", "空闲", str(self.path), "40%"):
                 self.assertNotIn(leak, answer)
-        data = json.loads((BASE / NAME / "demo.json").read_text())
+        data = snapshot()
         data["history"][0].update(stepSummary="PRIVATE", reason="PRIVATE")
         del data["history"][0]["unconfirmedSteps"]
         self.path.write_text(json.dumps({"status": data, "device": {"name": "PRIVATE"}}))
@@ -140,5 +161,257 @@ class QueriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("未确认 未知", answer)
         self.assertNotIn("PRIVATE", answer)
         self.assertNotIn("模拟", answer)
-        self.assertIn("05-29", answer)
+        self.assertIn("12-26 12:00", answer)
         self.assertNotIn(data["plans"][0]["id"], answer)
+
+    async def test_file_ages_even_if_active_progress_looks_fresh(self):
+        bot = Queries(dict(CONFIG, source="file"), self.path)
+        self.path.write_text(json.dumps(snapshot(300)))
+        self.assertIn("40%", await bot.answer(PRIVATE, "MAA 状态"))
+        self.clock.now.return_value = NOW + timedelta(seconds=1)
+        for who, command in (
+            (PRIVATE, "状态"),
+            (PRIVATE, "计划"),
+            (PRIVATE, "理智"),
+            (PRIVATE, "上次"),
+            (GROUP, "状态"),
+        ):
+            answer = await bot.answer(who, "MAA " + command)
+            self.assertIn("过期", answer)
+            for leak in ("40%", "运行中", "空闲", "方案", "130/135", "07:30", "未确认"):
+                self.assertNotIn(leak, answer)
+            if who == GROUP:
+                self.assertNotIn("分钟", answer)
+        data = snapshot(-1)
+        data["active"]["stale"] = True
+        self.path.write_text(json.dumps(data))
+        answer = await bot.answer(PRIVATE, "MAA 状态")
+        self.assertIn("进度长时间未更新", answer)
+        self.assertNotIn("过期", answer)
+
+    async def test_custom_limit_clock_skew_and_rollback(self):
+        bot = Queries(dict(CONFIG, source="file", max_age=30), self.path)
+        for age, want in [
+            (31, "过期"),
+            (30, "40%"),
+            (0, "40%"),
+            (1, "倒退"),
+            (-61, "时钟"),
+            (-60, "40%"),
+        ]:
+            self.path.write_text(json.dumps(snapshot(age)))
+            self.assertIn(want, await bot.answer(PRIVATE, "MAA 状态"), age)
+
+    async def test_stale_idle_never_reported_as_current_even_with_bad_config(self):
+        idle = snapshot(1800)
+        idle.pop("active")
+        idle["busy"] = False
+        self.path.write_text(json.dumps(idle))
+        for limit in (None, True, "60", 0, 86401):
+            bot = Queries(dict(CONFIG, source="file", max_age=limit), self.path)
+            answer = await bot.answer(PRIVATE, "MAA 状态")
+            self.assertIn("过期", answer)
+            self.assertIn("30 分钟", answer)
+            self.assertNotIn("空闲", answer)
+
+
+class RemoteQueries(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(TemporaryDirectory()))
+        self.cfg = dict(CONFIG, source="https")
+        self.bot = Queries(self.cfg, self.home / "status.json")
+        self.clock = self.enterContext(patch("astrbot_plugin_automaa.queries.datetime"))
+        self.clock.now.return_value = NOW
+        self.session = self.home / "query.session.json"
+        self.data = {
+            "format": "automaa-astrbot-v1",
+            "origin": "https://mac.invalid",
+            "token": "a" * 43 + "=",
+        }
+        self.save()
+        self.send = self.enterContext(patch("astrbot_plugin_automaa.pairing.exchange"))
+        self.send.return_value = status_reply()
+
+    def save(self):
+        self.session.write_text(json.dumps(self.data))
+        self.session.chmod(0o600)
+
+    async def ask(self, query="状态", who=PRIVATE):
+        text = await self.bot.answer(who, "MAA " + query)
+        if text:
+            for secret in (
+                self.data["token"],
+                self.data["origin"],
+                "private-response",
+                str(self.home),
+            ):
+                self.assertNotIn(secret, text)
+        return text
+
+    async def test_only_authorized_queries_request_status(self):
+        stranger = Caller("aiocqhttp", "10000", "10003", "private")
+        self.assertIsNone(await self.ask(who=stranger))
+        self.assertIn("私聊", await self.ask("上次", GROUP))
+        self.assertIn("只读", await self.ask("启动"))
+        self.assertIn("只读", await self.ask("配对"))
+        self.assertEqual(self.send.await_count, 0)
+        for query, word in (
+            ("状态", "40%"),
+            ("上次", "未确认 1"),
+            ("理智", "130/135"),
+            ("计划", "07:30"),
+        ):
+            answer = await self.ask(query)
+            self.assertIn(word, answer)
+            self.assertIn("在线", answer)
+            self.assertIn("12 秒前", answer)
+        public = await self.ask(who=GROUP)
+        self.assertIn("40%", public)
+        self.assertNotIn("方案", public)
+        self.assertNotIn("秒前", public)
+        self.assertEqual(self.send.await_count, 5)
+        for args, _ in self.send.await_args_list:
+            self.assertEqual(args[:2], ("GET", "https://mac.invalid/api/v1/status"))
+            self.assertIsNone(args[3])
+
+    async def test_offline_history_is_private_status_only_and_recovery_is_live(self):
+        self.send.return_value = Response(503, b"private-response")
+        self.assertNotIn("上次", await self.ask())
+        self.send.return_value = status_reply()
+        self.assertIn("40%", await self.ask())
+        self.clock.now.return_value = NOW + timedelta(minutes=32)
+        self.send.side_effect = RemoteError("cannot_connect")
+        text = await self.ask()
+        for expected in ("无法", "32 分钟前", "上次记录", "40%"):
+            self.assertIn(expected, text)
+        self.assertNotIn("在线", text)
+        for who, query in (
+            (GROUP, "状态"),
+            (PRIVATE, "上次"),
+            (PRIVATE, "计划"),
+            (PRIVATE, "理智"),
+        ):
+            text = await self.ask(query, who)
+            for leak in ("40%", "方案", "32 分钟前", "运行中", "空闲", "130/135", "07:30"):
+                self.assertNotIn(leak, text)
+        self.send.side_effect = None
+        self.send.return_value = status_reply(-1920)
+        self.assertIn("在线", await self.ask())
+        self.clock.now.return_value += timedelta(days=2)
+        self.send.return_value = Response(502, b"")
+        self.assertNotIn("40%", await self.ask())
+
+    async def test_untrusted_replies_erase_cached_summary(self):
+        for response, word in (
+            (Response(401, b""), "配对"),
+            (Response(403, b""), "授权"),
+            (status_reply(control=True), "只读"),
+            (status_reply(control=None), "无效"),
+            (Response(302, b""), "无效"),
+            (Response(200, b"private-response"), "无效"),
+        ):
+            self.send.return_value = status_reply()
+            self.assertIn("40%", await self.ask())
+            self.send.return_value = response
+            message = await self.ask()
+            self.assertIn(word, message)
+            self.assertNotIn("40%", message)
+            self.send.return_value = Response(503, b"")
+            self.assertNotIn("40%", await self.ask())
+
+    async def test_new_pairing_never_inherits_old_summary_or_timestamp(self):
+        self.assertIn("40%", await self.ask())
+        self.data["token"] = "b" * 43 + "="
+        self.save()
+        self.send.return_value = Response(503, b"")
+        self.assertNotIn("40%", await self.ask())
+        self.send.return_value = status_reply(25)
+        self.assertIn("在线", await self.ask())
+        self.send.return_value = status_reply(301)
+        self.assertIn("过期", await self.ask())
+        self.send.return_value = status_reply(26)
+        self.assertIn("倒退", await self.ask())
+
+    async def test_recheck_both_permissions_and_session_while_waiting(self):
+        async def revoke(*args):
+            self.cfg["users"] = []
+            return status_reply()
+
+        async def replace(*args):
+            self.data["token"] = "c" * 43 + "="
+            self.save()
+            return status_reply()
+
+        self.send.side_effect = revoke
+        self.assertIsNone(await self.ask())
+        self.cfg["users"] = ["10001"]
+        self.send.side_effect = replace
+        answer = await self.ask()
+        self.assertIn("配对", answer)
+        self.assertNotIn("40%", answer)
+        self.send.side_effect = None
+        self.send.return_value = Response(503, b"")
+        self.assertNotIn("40%", await self.ask())
+
+    async def test_disabled_source_never_contacts_the_previous_device(self):
+        self.cfg["source"] = "demo"
+        self.assertIsNone(await self.ask())
+        self.assertEqual(self.send.await_count, 0)
+
+    async def test_bad_time_in_a_plan_never_breaks_the_reply(self):
+        doc = snapshot()
+        doc["plans"][0]["nextRunAt"] = "9999-12-31T23:30:00Z"
+        body = {"status": doc, "device": {"canControl": False}}
+        self.send.return_value = Response(200, json.dumps(body).encode())
+        self.assertIn("无效", await self.ask("计划"))
+
+    async def test_overlapping_queries_share_one_request_and_format_separately(self):
+        async def slow(*args):
+            await asyncio.sleep(0.03)
+            return status_reply()
+
+        self.send.side_effect = slow
+        replies = await asyncio.gather(*[self.ask("理智") for _ in range(12)], self.ask(who=GROUP))
+        self.assertTrue(all("130/135" in message for message in replies[:-1]))
+        self.assertNotIn("方案", replies[-1])
+        self.assertIn("40%", replies[-1])
+        self.assertEqual(self.send.await_count, 1)
+
+    async def test_termination_cancels_slow_request_and_discards_answer(self):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def slow(*args):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        self.send.side_effect = slow
+        answer = asyncio.create_task(self.ask())
+        await asyncio.wait_for(started.wait(), timeout=1)
+        await self.bot.close()
+        self.assertIsNone(await answer)
+        self.assertTrue(stopped.is_set())
+        self.assertIsNone(await self.ask())
+
+    async def test_bad_sessions_do_not_contact_mac_or_use_other_sources(self):
+        (self.home / "status.json").write_text(json.dumps(snapshot()))
+        self.session.unlink()
+        self.assertIn("配对", await self.ask())
+        self.session.symlink_to(self.home / "status.json")
+        self.assertNotIn("40%", await self.ask())
+        self.session.unlink()
+        self.save()
+        self.session.chmod(0o644)
+        self.assertNotIn("40%", await self.ask())
+        for change in (
+            {"format": "automaa-watch-v1"},
+            {"origin": "http://mac.invalid"},
+            {"token": "bad"},
+        ):
+            self.session.write_text(json.dumps({**self.data, **change}))
+            self.session.chmod(0o600)
+            self.assertNotIn("40%", await self.ask())
+        self.assertEqual(self.send.await_count, 0)

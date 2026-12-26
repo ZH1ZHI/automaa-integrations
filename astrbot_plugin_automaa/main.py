@@ -58,6 +58,7 @@ class AutoMAA(Star):
             self.logger.error("AutoMAA 主动提醒未启动，请检查签名密钥、监听设置、证书和数据目录。")
 
     async def terminate(self):
+        await self.queries.close()
         if self.receiver is not None:
             receiver, self.receiver = self.receiver, None
             await receiver.stop()
