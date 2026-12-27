@@ -106,7 +106,10 @@ def _result(plan: Plan) -> str:
     key = plan.outcome
     if plan.failed:
         key = "failed"
-    elif (plan.needs_review or plan.unconfirmed) and key not in ("failed", "interrupted"):
+    elif (plan.needs_review or plan.unconfirmed or plan.completed_notice) and key not in (
+        "failed",
+        "interrupted",
+    ):
         key = "review"
     return f"{dot(key)} {OUTCOMES.get(plan.outcome, '暂无记录')}"
 
@@ -119,6 +122,8 @@ def _review(plan: Plan) -> list[str]:
         flags.append(f"未确认 {plan.unconfirmed} 步")
     if plan.needs_review:
         flags.append("需核对")
+    if plan.completed_notice:
+        flags.append("有提醒")
     return flags
 
 
@@ -171,6 +176,8 @@ def _overview(plans: list[Plan], query: str, aliases: Aliases) -> str:
                     lines.append(f"未确认 {pending}")
             if plan.needs_review:
                 lines.append("需在 Mac 核对")
+            if plan.completed_notice:
+                lines.append("有提醒")
         elif r := plan.reading:
             lines[0] += f" · 账号 {r.number}" + aliases.line(plan.number, r.number)
             value = f"预计 {r.estimated}" if r.estimated is not None else f"实测 {r.observed}"
@@ -205,9 +212,8 @@ def _runs(status: Snapshot, *, today: bool) -> str:
             day = status.generated.astimezone(BEIJING).date()
         except OverflowError:
             return "快照日期无效。"
-        counts = Counter(
-            run.outcome for run in history if run.started_at.astimezone(BEIJING).date() == day
-        )
+        same_day = [r for r in history if r.started_at.astimezone(BEIJING).date() == day]
+        counts = Counter(r.outcome for r in same_day)
         total = sum(counts.values())
         rows.append("按北京时间开始日期")
         if total:
@@ -217,14 +223,18 @@ def _runs(status: Snapshot, *, today: bool) -> str:
                 for key, label in OUTCOMES.items()
                 if counts[key]
             )
+            if notices := sum(r.completed_notice for r in same_day):
+                rows.append(f"🟡 其中 {notices} 次完成后有提醒")
         else:
             rows.append("当天暂无结束记录")
     else:
         for run in sorted(history, key=lambda r: r.started_at, reverse=True)[:5]:
             plan = status.plans.get(run.plan_id)
             label = f"方案 {plan.number}" if plan else "历史方案"
+            key = "failed" if run.failed else "review" if run.completed_notice else run.outcome
+            note = " · 有提醒" if run.completed_notice else ""
             rows.append(
-                f"{label}\n{local(run.started_at)}\n{dot('failed' if run.failed else run.outcome)} {OUTCOMES[run.outcome]}"
+                f"{label}\n{local(run.started_at)}\n{dot(key)} {OUTCOMES[run.outcome]}{note}"
             )
         if rows:
             rows.insert(0, "最近 5 条 · 按开始时间")

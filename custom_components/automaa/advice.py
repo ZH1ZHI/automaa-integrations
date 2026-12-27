@@ -16,7 +16,8 @@ if TYPE_CHECKING:
     from .automaa_status import Run, Snapshot
     from .monitor import Check
 
-REASONS = ("unconfirmed", "review", "failed", "interrupted", "partial", "stale")
+RUN_REASONS = {"failed", "interrupted", "partial", "notice"}
+REASONS = ("unconfirmed", "review", "failed", "interrupted", "partial", "notice", "stale")
 ADVICE_STATES = {
     "attention": ("clear", "undetermined", *REASONS),
     "sanity_notice": (
@@ -126,6 +127,7 @@ def _latest(snapshot: Snapshot, key: str, memory: Memory) -> Run | None:
             r.unconfirmed is None,
             bool(r.failed),
             r.outcome != "completed",
+            r.completed_notice,
             r.id,
         ),
     )
@@ -157,6 +159,8 @@ def _attention(snapshot: Snapshot, key: str, memory: Memory) -> tuple[str, bool]
         reasons.append("interrupted")
     elif outcome == "partial" and not unresolved:
         reasons.append("partial")
+    elif valid and result.completed_notice:
+        reasons.append("notice")
     run_ids = []
     if last and any(r != "review" for r in reasons):
         run_ids.append(last.id)
@@ -181,11 +185,11 @@ def _attention(snapshot: Snapshot, key: str, memory: Memory) -> tuple[str, bool]
 
     new_review = "review" in reasons and "review" not in memory.reasons
     changed = any(r != "review" and r not in memory.reasons for r in reasons)
-    new_failure = bool({"failed", "interrupted", "partial"} & set(reasons)) and bool(
+    new_result = bool(RUN_REASONS.intersection(reasons)) and bool(
         last and last.id not in memory.reported
     )
     notify = new_review or (
-        (changed or new_failure) and (not run_ids or any(i not in memory.reported for i in run_ids))
+        (changed or new_result) and (not run_ids or any(i not in memory.reported for i in run_ids))
     )
     memory.reported = tuple(dict.fromkeys((*run_ids, *memory.reported)))[:HISTORY]
     memory.reasons = tuple(reasons)
@@ -293,9 +297,7 @@ class Advice:
                     waiting.update(r for r in memory.reasons if r != "review")
                 if notify and (quiet is not False or waiting):
                     waiting.update(
-                        r
-                        for r in memory.reasons
-                        if r not in previous or r in {"failed", "partial", "interrupted"}
+                        r for r in memory.reasons if r not in previous or r in RUN_REASONS
                     )
                 memory.queued = tuple(r for r in memory.reasons if r in waiting)
                 if memory.queued and quiet is False:

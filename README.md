@@ -18,7 +18,7 @@
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
-**AstrBot 0.9.1**　上课前可发 [`MAA 静默 45`](astrbot_plugin_automaa/README.md#上课时临时静默)，到期把本人匹配的 Watch 提醒合并为一份摘要。日报照常。没有订阅时，静默指令不会帮你订阅。
+**AstrBot 0.9.2**　上课前可发 [`MAA 静默 45`](astrbot_plugin_automaa/README.md#上课时临时静默)，到期把本人匹配的 Watch 提醒合并为一份摘要。日报照常。没有订阅时，静默指令不会帮你订阅。
 
 **私聊查询**　使用[出门与上号检查](astrbot_plugin_automaa/README.md#出门与上号检查)。单次私聊可以同时查看占用情况、下一轮定时和近期理智。也可发送 [`MAA 状态图`、`MAA 理智图`、`MAA 日报图`](astrbot_plugin_automaa/README.md#图片查询) 查看手机图片。发送 `MAA 日报` 只查看一次文字汇总。图片和日报都仅限授权私聊。新功能需安装对应版本，旧版 [v0.6.0](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 仍可下载。
 
@@ -44,14 +44,16 @@
 
 | 接入方式 | 数据来源 | 安装与使用 |
 | --- | --- | --- |
-| [Home Assistant 0.5.2](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) · [计划与连接监测](docs/ha-monitor.md) |
-| [AstrBot 0.9.1](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒、个人静默与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [Home Assistant 0.5.3](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) · [计划与连接监测](docs/ha-monitor.md) |
+| [AstrBot 0.9.2](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒、个人静默与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
-| [Python 状态库 0.7.1](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
+| [Python 状态库 0.7.2](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 
 各集成分别安装，使用同一份状态解析代码和示例快照。它们不共享登录凭据，均不执行游戏任务。仓库包含多个项目，安装时请使用对应的构建产物。
 
 ## 快速体验
+
+**完成也可能有提醒。** 若 AutoMAA 在成功结束时仍标有 `needsAttention`，`MAA 异常`、历史和日报会保留完成结果并标出提醒。HA 的「待处理事项」会显示「已完成，有提醒」。开启 Watch 的异常推送后，新出现的提醒按运行去重。普通轮询仅读取状态摘要。
 
 只需 Python 3.11+ 即可在仓库根目录运行以下命令，无需登录游戏或 QQ。
 
@@ -189,7 +191,7 @@ make dist
 
 **对照两端**　运行 `make monitor-demo`，打开 `dist/ha-monitor-demo.html`。选「出门前看理智」的 08:05，切换「出门」和「理智」。账号 2 实测占比最高，账号 1 预计最早回满。手机宽度下点「模拟私聊」可看同一时刻的回复。
 
-**可选监测**　本分支的 HA 0.5.2 可在远程或本地文件条目中启用[计划与连接监测](docs/ha-monitor.md)。仍然每分钟读取一次，过期快照不再当作当前状态。新增数据源健康和每个方案的计划核对，卡片会提示顺延、未观察到启动、授权失效或主机可能离线。只产生 HA 本地事件，默认关闭。
+**可选监测**　本分支的 HA 0.5.3 可在远程或本地文件条目中启用[计划与连接监测](docs/ha-monitor.md)。仍然每分钟读取一次，过期快照不再当作当前状态。新增数据源健康和每个方案的计划核对，卡片会提示顺延、未观察到启动、授权失效或主机可能离线。只产生 HA 本地事件，默认关闭。
 
 启用后还可分别勾选[待处理事项、实测理智和上号冲突提示](docs/ha-monitor.md#日常提示)。选用已有的课程日历时，待处理和高理智提醒可等到下课后再合并。已解决的事项不会重复提醒。
 
@@ -237,7 +239,7 @@ source: auto
 
 ## Python 状态库
 
-[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.7.1-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库。`Plan.reading` 保留单个优先回满账号的摘要，`Plan.readings` 按账号编号保存该方案的全部有效读数。AutoMAA 快照的 `active`、`history` 和 `history_complete` 用于本地关联和去重，不能直接作为通知正文。[实测理智与上号提示](custom_components/automaa/automaa_status/insights.py) 只接收已经校验的快照和时钟，调用者负责数据时效与展示权限。其他客户端使用独立的 [Observation](docs/ecosystem.md)，不虚构方案、账号或理智。
+[automaa_status](custom_components/automaa/automaa_status/__init__.py) 是同一份纯 Python 源码。HA 随组件加载，其他项目可直接安装 `dist/automaa_status-0.7.2-py3-none-any.whl`。共享层只依赖 Python 3.10+ 标准库。`Plan.reading` 保留单个优先回满账号的摘要，`Plan.readings` 按账号编号保存该方案的全部有效读数。AutoMAA 快照的 `active`、`history` 和 `history_complete` 用于本地关联和去重，不能直接作为通知正文。[实测理智与上号提示](custom_components/automaa/automaa_status/insights.py) 只接收已经校验的快照和时钟，调用者负责数据时效与展示权限。其他客户端使用独立的 [Observation](docs/ecosystem.md)，不虚构方案、账号或理智。
 
 ```python
 from pathlib import Path

@@ -159,6 +159,9 @@ test("HA card picker registers one read-only card with an automatic source", asy
   assert.match(card.main.innerHTML,/10 分钟内有计划/);
   assert.match(card.main.innerHTML,/方案 02 · 08:23/);
   assert.match(card.main.innerHTML,/未确认作战/);
+  states["sensor.attention"]={state:"notice",attributes:{reasons:["notice"]}};
+  card.hass={entities,states:{...states}};
+  assert.match(card.main.innerHTML,/已完成，有提醒/);
   assert.doesNotMatch(card.main.innerHTML,/danger/);
   card.hass={entities,states:{...states,"sensor.login":{state:"running",attributes:{active_plan:1,active_account:2}}}};
   assert.match(card.main.innerHTML,/方案 01 · 账号 2/);

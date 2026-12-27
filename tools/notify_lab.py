@@ -163,7 +163,9 @@ async def preview(
     plugin = await start()
     doc = json.loads((folder / "demo.json").read_bytes())
     doc["plans"][1]["name"] = "private-fixture"
-    doc["history"][0].update(outcome="completed", unconfirmedSteps=0, reason="private-fixture")
+    doc["history"][0].update(
+        outcome="completed", unconfirmedSteps=0, needsAttention=False, reason="private-fixture"
+    )
     doc["plans"][1]["needsReview"] = False
     print("\nAutoMAA Watch · 离线签名事件 · 模拟好友私聊")
     try:
@@ -203,6 +205,7 @@ async def preview(
                 doc["history"][0].update(
                     id=str(uuid4()),
                     outcome="partial" if problem else "completed",
+                    needsAttention=problem,
                     unconfirmedSteps=int(problem),
                     updatedAt=datetime.now(timezone.utc).isoformat(),
                 )

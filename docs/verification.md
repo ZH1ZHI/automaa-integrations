@@ -1,5 +1,9 @@
 # MAA 只读联调记录
 
+## 完成提醒和定时跨界
+
+用 `make core` 运行 [完成提醒](../tests/test_completion_notices.py) 和 [定时对照](../tests/test_schedule_alignment.py)。前者在模拟 v1 记录里将完成、零失败、零未确认与 `needsAttention=true` 组合，检查 HA 摘要、Watch 去重、私聊查询和日报图。后者逐次恢复两端的本地状态，验证来源先于监测端跨过定时时刻、下一轮交接、正常改期、取消与启动记录。
+
 ## 计划提醒如何跨轮次核对
 
 [脱敏样例](../tests/fixtures/automaa-v1-beta8.json) 来自 [AutoMAA beta.8 的 RemoteStatus](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/Sources/AutoMAAKit/RemoteStatus.swift#L65-L134)。用虚构方案和运行记录在临时目录中生成，保留三份原始状态的字段。测试在空闲时补入分钟轮询，先读到 08:00 定时，08:15 仍未见启动，08:16:10 读到 08:16:00 的记录。Runner JSON 和只读响应外层分别验证一次。两者都不含启动来源。执行下方单元测试无需启动 AutoMAA 或编译 Swift。

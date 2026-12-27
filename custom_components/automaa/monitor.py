@@ -230,16 +230,22 @@ class Monitor:
     def _check(self, snapshot: Snapshot, key: str, now: datetime, gap: bool, events: list) -> Check:
         plan = snapshot.plans[key]
         upcoming = plan.next_run
-        future = upcoming if upcoming and upcoming > now else None
+        # nextRunAt rolls over on the source clock. Only the grace period and
+        # observed start times must wait for the slower of the two clocks.
+        source_time = snapshot.generated
+        future = upcoming if upcoming and upcoming > source_time else None
         previous = self.plans.get(key)
-        if previous and previous.following and previous.following <= now:
+        if previous and previous.following and previous.following <= source_time:
             # A new occurrence cannot be the late recovery of yesterday's run.
             previous = Check("watching", previous.following)
-        if not previous or not previous.due or now < previous.due:
+        if not previous or not previous.due or source_time < previous.due:
             # Before the due time a new or absent nextRunAt replaces the expectation.
             return Check("watching", future) if future else Check("unscheduled")
 
         due = previous.due
+        if now < due and upcoming is not None:
+            state = "uncertain" if gap or previous.state == "uncertain" else "watching"
+            return Check(state, due, future)
         if previous.state == "observed":
             return Check("observed", due, future, previous.observed_at)
         payload = dict(source=self.source, plan=plan.number, scheduled_at=_iso(due))

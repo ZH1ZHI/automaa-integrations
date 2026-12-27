@@ -251,6 +251,43 @@ class ScheduleAlignment(unittest.TestCase):
         self.tick(170, lead=10)
         self.tick(180, [("unobserved", 1, 60)], lead=10)
 
+    def test_clock_crosses_due_before_local_time_across_restarts(self):
+        self.tick(55, lead=10)
+        self.assertEqual(self.ha.plans[A].due, at(60))
+        self.assertEqual(self.ha.plans[A].following, at(360))
+        self.tick(115, lead=10)
+        self.tick(175, lead=10)
+        self.tick(235, [("unobserved", 1, 60)], lead=10)
+        self.tick(295, lead=10)
+        self.plan["nextRunAt"] = stamp(660)
+        self.tick(355, lead=10)
+        self.tick(415, lead=10)
+        self.tick(480, [("unobserved", 1, 360)], lead=10)
+
+    def test_clock_crossing_after_a_completed_slot(self):
+        self.run_at(60)
+        self.tick(80)
+        self.tick(255)
+        self.plan["nextRunAt"] = stamp(660)
+        self.tick(355, lead=10)
+        self.tick(480, [("unobserved", 1, 360)])
+
+    def test_source_before_due_can_revise_or_cancel_schedule(self):
+        self.tick(30, lead=10)
+        self.assertEqual(self.ha.plans[A].due, at(360))
+        self.plan.pop("nextRunAt")
+        self.tick(120, lead=10)
+        self.tick(360, lead=10)
+        self.tick(480, lead=10)
+        self.assertEqual(self.ha.plans[A].state, "unscheduled")
+
+    def test_clock_crossing_does_not_drop_a_start_visible_to_the_source(self):
+        self.run_at(62)
+        self.tick(55, lead=10)
+        self.tick(115, lead=10)
+        self.assertEqual(self.ha.plans[A].observed_at, at(62))
+        self.tick(210, lead=10)
+
     def test_no_false_recovery_on_future_start(self):
         self.tick(180, [("unobserved", 1, 60)])
         self.run_at(230)

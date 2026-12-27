@@ -39,6 +39,8 @@ def summary(message: dict) -> str:
         return f"{SOURCE_NAMES[data['source']]} · {INTEGRATION_MESSAGES[kind]}"
     if kind == "plan.review_required" and data.get("unconfirmed_steps"):
         return f"有 {data['unconfirmed_steps']} 步结果未确认，请在 Mac 上核对"
+    if kind == "plan.review_required" and data.get("needs_review") is False:
+        return "本次运行已完成，仍有提醒"
     if kind == "run.failed" and data.get("failed_steps"):
         return f"本次运行有 {data['failed_steps']} 步失败"
     if kind == "source.unavailable":

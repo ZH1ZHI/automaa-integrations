@@ -139,6 +139,8 @@ class AutoMAASensor(AutoMAAEntity, SensorEntity):
             return {"automaa_source": self.coordinator.mode}
         if not (p := self.plan):
             return None
+        if self.key == "outcome" and p.completed_notice:
+            return {"needs_attention": True}
         if self.key == "coverage":
             return {"readings": p.covered, "accounts": p.accounts}
         if self.key in {"sanity", "observed", "full_at"} and (r := p.reading):

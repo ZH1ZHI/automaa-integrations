@@ -90,7 +90,7 @@ def _status(view, aliases):
     if not rows:
         title = "方案概览"
         for p in sorted(status.plans.values(), key=lambda p: p.number):
-            review = p.needs_review or p.unconfirmed
+            review = p.needs_review or p.unconfirmed or p.completed_notice
             active = p is plan
             state = "需核对" if review else STATES[status.state] if active else "待命"
             icon = "🟡" if review else dot(status.state) if active else "⚪"
@@ -236,13 +236,16 @@ def _day(view):
     success = sum(r.outcome == "completed" and not r.failed and not r.unconfirmed for r in runs)
     issue = len(runs) - success
     note = f"完成 {success} 次   /   其余 {issue} 次" if runs else "暂无可用的结束记录"
+    notices = sum(r.completed_notice for r in runs)
+    if notices:
+        note += f"  ·  {notices} 次有提醒"
     if incomplete:
         note += "  ·  历史不完整"
     top = Row(
         "今日已结束的运行",
         f"{len(runs)} 次",
         note,
-        "🟡" if issue or incomplete else "🟢" if runs else "⚪",
+        "🟡" if issue or incomplete or notices else "🟢" if runs else "⚪",
     )
     rows = []
     for r in runs[:6]:
@@ -254,6 +257,8 @@ def _day(view):
             value, sign = f"失败 {r.failed} 步", "🔴"
         elif r.unconfirmed:
             value, sign = f"{r.unconfirmed} 步待核对", "🟡"
+        elif r.completed_notice:
+            value, sign = "已完成，有提醒", "🟡"
         rows.append(
             Row(
                 label,

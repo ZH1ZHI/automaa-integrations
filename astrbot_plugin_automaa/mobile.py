@@ -103,7 +103,8 @@ def native_status(
                 "failed"
                 if previous.failed
                 else "review"
-                if previous.unconfirmed and previous.outcome == "completed"
+                if (previous.unconfirmed or previous.completed_notice)
+                and previous.outcome == "completed"
                 else previous.outcome
             )
             rows.extend(
@@ -113,6 +114,8 @@ def native_status(
                 rows.append(f"失败 {previous.failed} 步")
             if previous.unconfirmed:
                 rows.append(f"未确认 {previous.unconfirmed} 步")
+            if previous.completed_notice:
+                rows.append("有提醒")
     return "\n".join(rows)
 
 

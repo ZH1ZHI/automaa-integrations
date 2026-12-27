@@ -114,7 +114,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.9.1"
+    assert metadata.name == PACKAGE and metadata.version == "v0.9.2"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)

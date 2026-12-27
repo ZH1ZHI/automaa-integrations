@@ -27,7 +27,7 @@ def sample():
     del doc["active"]
     doc["busy"] = False
     doc["plans"][1]["needsReview"] = False
-    doc["history"][0].update(outcome="completed", unconfirmedSteps=0)
+    doc["history"][0].update(outcome="completed", unconfirmedSteps=0, needsAttention=False)
     return doc
 
 
@@ -39,6 +39,7 @@ def finish(doc, index, seconds, **changes):
         startedAt=stamp(seconds - 4),
         updatedAt=stamp(seconds),
         outcome="completed",
+        needsAttention=False,
         failedSteps=0,
         unconfirmedSteps=0,
     )

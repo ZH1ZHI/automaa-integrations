@@ -225,6 +225,7 @@
           "failed": "有执行失败",
           "interrupted": "运行中断",
           "partial": "部分完成",
+          "notice": "已完成，有提醒",
           "stale": "进度久未更新"
         }
       },

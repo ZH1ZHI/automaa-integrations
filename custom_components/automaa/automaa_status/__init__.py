@@ -36,6 +36,11 @@ class Plan:
     pending: bool | None
     # Keep the HA summary above and the complete numeric detail for private queries.
     readings: tuple[Reading, ...] = ()
+    needs_attention: bool = False
+
+    @property
+    def completed_notice(self) -> bool:
+        return self.outcome == "completed" and self.needs_attention
 
 
 @dataclass(frozen=True)
@@ -49,6 +54,12 @@ class Run:
     outcome: str
     failed: int | None
     unconfirmed: int | None
+    needs_attention: bool = False
+    has_report: bool = False
+
+    @property
+    def completed_notice(self) -> bool:
+        return self.outcome == "completed" and self.needs_attention
 
 
 @dataclass(frozen=True)
@@ -145,6 +156,8 @@ def _run(entry: dict, plan_id: str) -> Run | None:
         entry["outcome"],
         _number(entry["failedSteps"]) if "failedSteps" in entry else None,
         _number(entry["unconfirmedSteps"]) if "unconfirmedSteps" in entry else None,
+        entry.get("needsAttention") is True,
+        entry.get("hasReport") is True,
     )
 
 
@@ -187,6 +200,7 @@ def _plan(raw: dict, latest: dict, prior: Plan | None) -> Plan:
         unconfirmed=uncertain,
         pending=pending,
         readings=tuple(sorted(rows, key=lambda r: r.number)),
+        needs_attention=latest.get("needsAttention") is True,
     )
 
 

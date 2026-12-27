@@ -178,7 +178,9 @@ class Monitor:
         state.incident = None
         state.failures = 0
         seen = set(state.seen)
-        events.extend(self._results(snapshot))
+        results = self._results(snapshot)
+        events.extend(results)
+        notices = {e.data["plan"] for e in results if e.kind == "plan.review_required"}
         if (gap or snapshot.active is None) and state.stale_count == 1:
             state.stale_count = 0
             state.stale_id = None
@@ -190,7 +192,7 @@ class Monitor:
             if steps is not None:
                 memory.unconfirmed = steps > 0
             review = memory.unconfirmed or plan.needs_review
-            if review != memory.review:
+            if review != memory.review and (review or plan.number not in notices):
                 kind = "plan.review_required" if review else "plan.review_cleared"
                 events.append(
                     Event(
@@ -240,9 +242,27 @@ class Monitor:
                 continue
             if run.updated_at.timestamp() < state.last_generated:
                 continue
+            plan = snapshot.plans[run.plan_id]
             if kind := _problem(run):
-                plan = snapshot.plans[run.plan_id]
                 events.append(Event(kind, {"plan": plan.number, "failed_steps": run.failed}))
+            elif (
+                run.completed_notice
+                and not run.unconfirmed
+                and not plan.needs_review
+                and run.started_at <= run.updated_at <= snapshot.generated
+            ):
+                # One-shot result, not a persistent change to the plan's needsReview.
+                # Preserve the v1 event shape for existing receivers.
+                events.append(
+                    Event(
+                        "plan.review_required",
+                        {
+                            "plan": plan.number,
+                            "needs_review": False,
+                            "unconfirmed_steps": run.unconfirmed,
+                        },
+                    )
+                )
         state.seen = state.seen[-40:]
         return events
 
@@ -276,18 +296,26 @@ class Monitor:
         self, snapshot: Snapshot, key: str, memory: PlanState, gap: bool, clock: datetime
     ) -> list[Event]:
         """Watch one occurrence until the next known slot. v1 has no trigger IDs."""
-        now = min(snapshot.generated, clock)
+        source_time = snapshot.generated
+        now = min(source_time, clock)
         plan = snapshot.plans[key]
-        future = plan.next_run.timestamp() if plan.next_run and plan.next_run > now else None
-        if memory.following is not None and memory.following <= now.timestamp():
+        # The source has already advanced nextRunAt even when this poll
+        # reaches us a few seconds before the local due time.
+        future = (
+            plan.next_run.timestamp() if plan.next_run and plan.next_run > source_time else None
+        )
+        if memory.following is not None and memory.following <= source_time.timestamp():
             # A new slot owns any start from its due time onward, even if the
             # previous slot was never observed or the source was busy.
             memory.arm(memory.following)
-        if memory.due is None or now.timestamp() < memory.due:
+        if memory.due is None or source_time.timestamp() < memory.due:
             memory.arm(future)
             return []
 
         due = datetime.fromtimestamp(memory.due, timezone.utc)
+        if now < due and plan.next_run is not None and not gap:
+            memory.following = future
+            return []
         data = {"plan": plan.number, "scheduled_at": due.isoformat()}
         evidence = snapshot.schedule_evidence(key, due, now)
         if evidence.started_at:

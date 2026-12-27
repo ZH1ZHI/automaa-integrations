@@ -104,6 +104,7 @@ class Sequence(Simulation):
                 self.fixture["history"][0],
                 id="00000000-0000-4200-8000-000000000001",
                 outcome="completed",
+                needsAttention=False,
                 unconfirmedSteps=0,
                 startedAt=self.at(540),
                 updatedAt=self.at(570),

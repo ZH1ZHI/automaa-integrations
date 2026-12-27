@@ -84,7 +84,7 @@ python3 -I -S -B dist/automaa-watch.pyz logout \
 | `run.interrupted` | 新运行中断，缺少结束记录 |
 | `run.partial` | 仅部分完成，未给出正数失败或未确认计数。不会将它算作确定的作战失败 |
 | `run.stale` / `run.progress_resumed` | 同一运行在两份不同时间的连续快照中均标为停滞。只有同一运行恢复更新才报恢复 |
-| `plan.review_required` / `plan.review_cleared` | `needsReview` 为真或存在未确认步骤。续跑不重复提醒，缺失汇总保留已知未确认状态，明确清零且无人工核对标记后解除 |
+| `plan.review_required` / `plan.review_cleared` | `needsReview` 为真或存在未确认步骤。续跑不重复提醒，缺失汇总保留已知未确认状态，明确清零且无人工核对标记后解除。另有下述单次运行提醒 |
 | `source.unavailable` / `source.recovered` | 默认连续 3 次无法读取、数据无效或过期才报警。重新得到有效快照时恢复 |
 | `source.auth_required` | 会话被撤销、被拒绝或权限不合要求时立即提醒。恢复也使用 `source.recovered` |
 | `schedule.unobserved` / `schedule.observed` | 可选。提前记住的开跑时间已过宽限期，空闲且找不到运行证据时提醒。后续观察到运行再通知 |
@@ -92,6 +92,10 @@ python3 -I -S -B dist/automaa-watch.pyz logout \
 | `integration.failed` / `integration.recovered` | 新观察到的任务失败或中断。确认完成后才报告恢复。仅空闲、停止和 Windows 命令回执均不算恢复 |
 | `integration.unavailable` / `integration.restored` | 该来源的读数连续失效或重新可用。对于事件型来源，长时间没有新事件也可能过期 |
 | `integration.notice` | 观察到新的 Windows MAA 通知时间。只保留最近一条时间，短时间内多条通知可能合并 |
+
+当运行已完成且 `needsAttention=true`，没有失败、未确认或人工核对标记时，Watch 沿用 `plan.review_required` 的字段。此时 `needs_review=false`，`unconfirmed_steps` 为 0 或未提供时的 `null`。它仅提示查看这次运行，按运行去重，接收端不应等待对应的解除事件。旧版插件会显示通用核对提示。常规轮询不会拉取报告或转发原始原因。
+
+来源时钟稍快、已经滚到下一次定时时，Watch 会在本机到点前保留已观察到的本轮计划。宽限期不会提前结束。
 
 - `--interval 60`、`--max-age 300` 单位均为秒。超过最大快照年龄、时间倒退或未来超过 60 秒视为不可用。`--failure-threshold 3` 指连续失败次数。单次读取失败会使 `--once` 返回非零，事件仍遵循阈值。
 - `--schedule-grace-minutes 15` 开启计划提醒。v1 只提供最近 20 次历史，且无法区分手动与定时开跑。忙碌时暂缓判断，监控中断、排程取消或记录不足时跳过。提醒只表示在观察窗口内没有看到该方案启动。它不证明任务一定漏跑，也不会补跑。
@@ -140,7 +144,7 @@ AutoMAA 提醒 · 方案 2
 「计划」取自 `scheduled_at`，「启动」取自当前快照中匹配这一轮的最早有效 `startedAt`，「发现」取自 Watch 的事件时间 `time`。在同一分钟内启动和发现、秒数不同时，私聊会显示到秒。静默、网络重试和排队会延后收信，保留原有时间。静默摘要只列最近收到的两条，更多提醒仅计入分类统计。
 
 - 本地 `--text` 自动显示可用的启动时间，时区为 UTC。JSON 和 Webhook 默认沿用原格式。
-- 要让 QQ 显示「启动」，先把接收端更新到本分支的 AstrBot 插件 0.9.1，再给同版 Watch 的 `watch` 命令加上 `--schedule-grace-minutes 15 --include-started-at`。订阅好友可发 `MAA 订阅 计划`。单独使用这一条订阅命令会把本人的提醒范围改为仅计划。
+- 要让 QQ 显示「启动」，先把接收端更新到本分支的 AstrBot 插件 0.9.2，再给同版 Watch 的 `watch` 命令加上 `--schedule-grace-minutes 15 --include-started-at`。订阅好友可发 `MAA 订阅 计划`。单独使用这一条订阅命令会把本人的提醒范围改为仅计划。
 - 只有 `schedule.observed` 会增加 `data.started_at`，采用 ISO 8601 UTC。接收端校验 `scheduled_at ≤ started_at ≤ time`，不会接收额外的来源标签或运行 ID。旧消息缺少该字段时省略启动行。升级前已入队的文字保留旧格式。
 - 老接收端可能以 HTTP 400 拒收。先升级接收端，再使用原队列重试。关闭选项只影响新事件，无法改写已经入队的事件。要回退接收端，先关闭选项并确认旧队列已送完。
 

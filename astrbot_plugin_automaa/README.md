@@ -353,7 +353,7 @@ python3 -I -B data/plugins/astrbot_plugin_automaa/pairing.py logout
 
 ### 计划提醒的三个时间
 
-本分支的 0.9.1 插件同时接受原格式和带启动时间的计划提醒。先升级插件，再在同版 Watch 的 `watch` 命令中使用 `--schedule-grace-minutes 15 --include-started-at`。上游 AutoMAA 只需提供现有 v1 状态。旧接收端请保留默认参数。
+本分支的 0.9.2 插件同时接受原格式和带启动时间的计划提醒。先升级插件，再在同版 Watch 的 `watch` 命令中使用 `--schedule-grace-minutes 15 --include-started-at`。上游 AutoMAA 只需提供现有 v1 状态。旧接收端请保留默认参数。
 
 - 「计划」是监测时提前看到的预计时间，「启动」是同方案在这一轮的启动记录，「发现」是 Watch 读到证据的时间。均为北京时间。旧消息缺少「启动」时不推算。
 - 同方案手动补跑也会出现启动记录。橙色提示仅确认见到记录，无法证明定时功能恢复或任务成功。可用 `MAA 上次` 看运行结果。

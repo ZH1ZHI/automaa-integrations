@@ -225,6 +225,7 @@
           "failed": "Failure",
           "interrupted": "Interrupted",
           "partial": "Partially completed",
+          "notice": "Completed with a notice",
           "stale": "Progress not updated"
         }
       },

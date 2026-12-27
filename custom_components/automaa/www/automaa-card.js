@@ -84,7 +84,7 @@ const checkCopy = {
 
 const attentionCopy = {
   unconfirmed:"未确认作战",review:"需要人工核对",failed:"执行失败",interrupted:"运行中断",
-  partial:"部分完成",stale:"进度久未更新"
+  partial:"部分完成",notice:"已完成，有提醒",stale:"进度久未更新"
 };
 const loginCopy = {
   idle:"当前未见占用",soon:"10 分钟内有计划",busy:"任务占用中",running:"方案运行中",
@@ -304,7 +304,7 @@ class AutoMAACard extends HTMLElement {
     const progress = running ? num(state(hub.progress)) : null;
     const hasFailure = p => num(state(p.failed)) > 0 || state(p.outcome) === "failed";
     const needsReview = p => state(p.pending)==="on" || state(p.needs_review)==="on" ||
-      ["unconfirmed","review"].includes(state(p.attention));
+      attr(p.outcome).needs_attention===true || ["unconfirmed","review","notice"].includes(state(p.attention));
     const { accent, badge, title, note, symbol, label } = headline(
       status, active ? index(active) : null, plans.map(p => ({
           number: index(p), schedule: state(p.schedule_status),
