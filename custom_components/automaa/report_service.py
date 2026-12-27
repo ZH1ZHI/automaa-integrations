@@ -96,10 +96,15 @@ def _target(call: ServiceCall):
     raise ServiceValidationError(invalid)
 
 
+def _plan_numbers(snapshot: Snapshot) -> dict[str, int]:
+    return {key: plan.number for key, plan in snapshot.plans.items()}
+
+
 async def _get_report(call: ServiceCall) -> dict:
     await _admin(call)
     entry, coord, key, number = _target(call)
     original = entry.data
+    original_plans = _plan_numbers(coord.data) if key is None else None
 
     async def validate(status: Snapshot):
         await _admin(call)
@@ -109,10 +114,18 @@ async def _get_report(call: ServiceCall) -> dict:
             age = (datetime.now(timezone.utc) - status.generated).total_seconds()
             if age > 300:
                 raise ReportError("stale")
-            if age < -60 or (coord.data and status.generated < coord.data.generated):
+            if age < -60 or (
+                coord.report_watermark is not None and status.generated < coord.report_watermark
+            ):
                 raise ReportError("clock")
+        if key is None and (
+            _plan_numbers(status) != original_plans or _plan_numbers(coord.data) != original_plans
+        ):
+            raise ReportError("plan_changed")
         if key and (not (plan := status.plans.get(key)) or plan.number != number):
             raise ReportError("plan_changed")
+        if coord.mode != DEMO:
+            coord.report_watermark = status.generated
 
     try:
         if coord.remote:

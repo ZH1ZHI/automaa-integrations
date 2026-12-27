@@ -141,6 +141,10 @@ class Client:
             view = summary(snapshot, run, detail=detail)
         except RemoteError as error:
             code = str(error)
+            # HA monitoring distinguishes server failures from a lost network.
+            # Here both leave the already validated run summary usable.
+            if code == "service_error":
+                code = "cannot_connect"
             if code not in {"report_gone", "cannot_connect", "rate_limited", "invalid_response"}:
                 raise
             view = summary(

@@ -1,5 +1,6 @@
 """Exercise HA Core, its UI configuration flow and the actual entity registry offline."""
 
+import asyncio
 import base64
 import json
 import shutil
@@ -213,6 +214,96 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Unauthorized):
             await self.ask_report(number)
         self.assertNotIn("固源岩", str(self.hass.states.async_all()))
+
+    async def _pair_for_report(self, on_detail=None):
+        from custom_components.automaa.automaa_status.remote import Response
+
+        token = base64.b64encode(b"r" * 32).decode()
+        demo = json.loads((ROOT / "custom_components/automaa/demo_reports.json").read_bytes())
+        routes = []
+        start = datetime.now(timezone.utc) - timedelta(seconds=55)
+        self.fixture["generatedAt"] = start.isoformat()
+
+        async def exchange(hass, method, url, headers, body):
+            route = url.split("/api/v1/")[1]
+            routes.append(route)
+            if route == "pair":
+                cookie = f"__Host-AutoMAA={token}; Path=/; Secure; HttpOnly; SameSite=Strict"
+                return Response(200, b"{}", (cookie,))
+            self.assertEqual(method, "GET")
+            if route == "status":
+                data = dict(status=self.fixture, device=dict(canControl=False))
+            else:
+                self.assertTrue(route.startswith("reports/"))
+                if on_detail:
+                    await on_detail()
+                data = demo[route.split("/")[1]]
+            return Response(200, json.dumps(data).encode())
+
+        self.enterContext(patch("custom_components.automaa.transport.exchange", new=exchange))
+        form = await self.select("remote")
+        result = await self.manager.flow.async_configure(
+            form["flow_id"], {"origin": "https://example.invalid", "code": "012345678912"}
+        )
+        await self.hass.async_block_till_done()
+        routes.clear()
+        return result["result"].runtime_data, routes, start
+
+    async def test_report_refuses_reverse_time_between_and_across_polls(self):
+        coord, routes, start = await self._pair_for_report()
+        hub = self.entity("state", mode="remote").entity_id
+        plan = self.entity("number", A, mode="remote").entity_id
+        self.fixture["generatedAt"] = (start + timedelta(seconds=40)).isoformat()
+        result = await self.ask_report(hub)
+        self.assertIn("作战待确认", str(result["detail"]))
+        self.assertEqual(coord.data.generated, start)
+        self.fixture["generatedAt"] = (start + timedelta(seconds=20)).isoformat()
+        for refresh in (False, True):
+            if refresh:
+                await coord.async_refresh()
+            routes.clear()
+            older = await self.ask_report(plan)
+            self.assertEqual(older["problem"], "clock")
+            self.assertIsNone(older["detail"])
+            self.assertEqual(routes, ["status"])
+        self.fixture["generatedAt"] = (start + timedelta(seconds=50)).isoformat()
+        self.assertIn("固源岩", str((await self.ask_report(plan))["detail"]))
+
+    async def test_report_rejects_late_response_after_another_query(self):
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def pause_first():
+            if not started.is_set():
+                started.set()
+                await asyncio.wait_for(finish.wait(), timeout=5)
+
+        _, _, start = await self._pair_for_report(pause_first)
+        hub = self.entity("state", mode="remote").entity_id
+        plan = self.entity("number", A, mode="remote").entity_id
+        first = asyncio.create_task(self.ask_report(plan))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            self.fixture["generatedAt"] = (start + timedelta(seconds=10)).isoformat()
+            self.assertIsNotNone((await self.ask_report(hub))["detail"])
+        finally:
+            finish.set()
+            late = await first
+        self.assertEqual(late["problem"], "clock")
+        self.assertIsNone(late["detail"])
+
+    async def test_report_hub_checks_plan_order_before_detail(self):
+        coord, routes, _ = await self._pair_for_report()
+        hub = self.entity("state", mode="remote").entity_id
+        self.fixture["plans"][0]["number"], self.fixture["plans"][1]["number"] = 2, 1
+        result = await self.ask_report(hub)
+        self.assertEqual(result["problem"], "plan_changed")
+        self.assertIsNone(result["detail"])
+        self.assertEqual(routes, ["status"])
+        await coord.async_refresh()
+        await self.hass.async_block_till_done()
+        refreshed = await self.ask_report(hub)
+        self.assertEqual(refreshed["number"], 1)
+        self.assertIn("作战待确认", str(refreshed["detail"]))
 
     async def test_reject_control_grant(self):
         from custom_components.automaa.automaa_status.remote import Response

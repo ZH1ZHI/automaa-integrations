@@ -61,6 +61,8 @@ def facts(row: Account) -> list[str]:
     if row.tasks:
         lines.append("完成 " + "、".join(row.tasks))
     lines.extend(row.battles)
+    if row.hidden_drops:
+        lines.append("其他掉落请在 Mac 查看")
     lines.extend(f"{d.name} × {d.quantity}" for d in row.drops)
     if row.sanity:
         lines.append(f"结束理智 {row.sanity.current}/{row.sanity.maximum}")
@@ -95,6 +97,7 @@ def _narrow(value: str) -> str:
 class Reply:
     view: ReportView
     demo: bool
+    generated: datetime = field(repr=False)
     device: pairing.Session | None = field(default=None, repr=False)
 
     @property
@@ -107,20 +110,30 @@ class Reply:
             "【模拟】\n" if self.demo else ""
         ) + f"MAA 报告 · {self.title}\n{local(self.view.updated_at)}"
 
-    async def allowed(self, queries: Queries, caller: Caller) -> bool:
+    async def for_delivery(self, queries: Queries, caller: Caller) -> Reply | str | None:
+        """Check again after waiting for a renderer. Never send an old PNG."""
         if self.device:
             try:
                 if self.device != await asyncio.to_thread(
                     pairing.read_session, queries.file.parent
                 ):
-                    return False
+                    return None
             except RemoteError:
-                return False
-        return (
-            queries.allowed(caller)
-            and caller.kind == "private"
-            and (self.device is None or self.device == queries.device)
+                return None
+        if (
+            not queries.allowed(caller)
+            or caller.kind != "private"
+            or (self.device is not None and self.device != queries.device)
+        ):
+            return None
+        issue = queries.timestamp_issue(
+            self.generated, datetime.now(timezone.utc), private_check=True
         )
+        if issue == "rewound":
+            return "MAA 报告\n已有更新的状态\n请重新查询"
+        if issue:
+            return "MAA 报告\n" + PROBLEMS["clock" if issue == "future" else "stale"]
+        return self
 
     def text(self) -> str:
         view = self.view
@@ -166,8 +179,10 @@ async def read(queries: Queries, caller: Caller, number: int | None) -> Reply | 
     if caller.kind != "private":
         return "报告仅限授权好友私聊"
     device = None
+    generated = None
 
     async def validate(status: Snapshot):
+        nonlocal generated
         if device:
             if (
                 device != await asyncio.to_thread(pairing.read_session, queries.file.parent)
@@ -177,8 +192,11 @@ async def read(queries: Queries, caller: Caller, number: int | None) -> Reply | 
         if not queries.allowed(caller):
             raise RemoteError("denied")
         now = datetime.now(timezone.utc)
-        if issue := queries.snapshot_issue(status, now, private_check=True, remember=True):
+        if issue := queries.timestamp_issue(
+            status.generated, now, private_check=True, remember=True
+        ):
             raise ReportError("stale" if issue in {"stale", "stale_private"} else "clock")
+        generated = status.generated
 
     try:
         if queries.source == "https":
@@ -198,7 +216,9 @@ async def read(queries: Queries, caller: Caller, number: int | None) -> Reply | 
             view = await asyncio.to_thread(
                 offline_report, status, number, demo=queries.source == "demo"
             )
-        return Reply(view, queries.source == "demo", device) if queries.allowed(caller) else None
+        if generated is None or not queries.allowed(caller):
+            return None
+        return Reply(view, queries.source == "demo", generated, device)
     except (RemoteError, ReportError) as error:
         if not queries.allowed(caller) or str(error) == "denied":
             return None

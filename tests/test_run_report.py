@@ -67,6 +67,11 @@ class Projection(unittest.TestCase):
             "\u202e",
             "data:abcd",
             "123456789",
+            "日志：private secret",
+            "账号：测试小号",
+            "疑似账号",
+            "138-1234-5678 × 1",
+            "GROUP-SECRET × 3",
         ):
             with self.subTest(value=bad):
                 row = dict(
@@ -82,6 +87,37 @@ class Projection(unittest.TestCase):
                 self.assertNotIn(bad, str(asdict(parsed)))
                 self.assertTrue(parsed.accounts[0].attention)
                 self.assertFalse(parsed.accounts[0].drops)
+
+    def test_known_materials_and_stage_codes_survive_filtering(self):
+        row = dict(
+            ROW,
+            battles=["CE-6 × 4", "S3-1 × 1", "OF-EX-6 · 作战中断", "PR-A-2 × 2", "12-20 × 1"],
+            drops=[
+                dict(name="轻锰矿", quantity=1),
+                dict(name="LMD", quantity=300),
+                dict(name="未经确认的活动名", quantity=5),
+            ],
+        )
+        result = project_report(dict(DETAIL, accounts=[row])).accounts[0]
+        self.assertEqual(result.battles, tuple(row["battles"]))
+        self.assertEqual([d.name for d in result.drops], ["轻锰矿", "LMD"])
+        self.assertTrue(result.hidden_drops)
+
+    def test_regular_presets_and_obsidian_festival_stage_codes(self):
+        stages = ["1-7", "CE-6", "LS-6", "AP-5", "CA-5", "SK-5", "OF-1"]
+        stages.extend(f"OF-F{i}" for i in range(1, 5))
+        battles = [f"{stage} × 2" for stage in stages]
+        row = dict(ROW, battles=battles)
+        result = project_report(dict(DETAIL, accounts=[row]))
+        self.assertEqual(result.accounts[0].battles, tuple(battles))
+
+    def test_common_material_labels_across_servers(self):
+        for name in ("龙门币", "龍門幣", "Orirock Cube", "初級源岩", "원암 큐브", "RMA70-12"):
+            with self.subTest(name=name):
+                row = dict(ROW, drops=[dict(name=name, quantity=1)])
+                account = project_report(dict(DETAIL, accounts=[row])).accounts[0]
+                self.assertEqual(account.drops[0].name, name)
+                self.assertFalse(account.hidden_drops)
 
     def test_malformed_report_or_counts_do_not_turn_into_good_results(self):
         for doc in (
@@ -162,6 +198,41 @@ class ReadOnlyReport(unittest.IsolatedAsyncioTestCase):
                 view = await self.read(1)
                 self.assertEqual(view.outcome, "completed")
                 self.assertEqual(view.needs_attention, bool(change))
+
+    async def test_unidentified_live_run_and_ambiguous_plan_never_request_detail(self):
+        for change, reason in (("active", "incomplete_history"), ("duplicate", "unknown_plan")):
+            with self.subTest(change=change):
+                self.status = deepcopy(FIXTURE)
+                if change == "active":
+                    self.status["history"][0]["id"] = self.status["active"]["id"]
+                    del self.status["active"]["updatedAt"]
+                else:
+                    self.status["plans"][0]["number"] = 2
+                self.send.reset_mock()
+                self.send.side_effect = [self.snapshot(), encode(DETAIL)]
+                with self.assertRaisesRegex(ReportError, reason):
+                    await self.read()
+                self.assertEqual(self.send.await_count, 1)
+
+    async def test_monitor_detail_service_failure_keeps_selected_summary(self):
+        self.send.side_effect = [self.snapshot(), RemoteError("service_error")]
+        view = await self.read()
+        self.assertEqual((view.number, view.outcome), (2, "partial"))
+        self.assertIsNone(view.detail)
+        self.assertEqual(view.problem, "cannot_connect")
+        self.assertEqual(self.validate.await_count, 2)
+
+    async def test_invalid_summary_values_are_not_rendered_or_fetched(self):
+        for field in ("number", "failedSteps", "unconfirmedSteps"):
+            with self.subTest(field=field):
+                self.status = deepcopy(FIXTURE)
+                row = self.status["plans"][1] if field == "number" else self.status["history"][0]
+                row[field] = 10**40
+                self.send.reset_mock()
+                self.send.side_effect = [self.snapshot(), encode(DETAIL)]
+                with self.assertRaisesRegex(ReportError, "incomplete_history"):
+                    await self.read()
+                self.assertEqual(self.send.await_count, 1)
 
     async def test_get_exactly_one_report_with_the_verified_status_cookie(self):
         self.send.side_effect = [self.snapshot(), encode(DETAIL)]

@@ -380,6 +380,38 @@ async def run(directory, chat, pipe=False, notify=False):
         await check(payload(cmd, member=10003))
         await check(payload(cmd, group=10002), "私聊")
     await check(payload("MAA 报告", group=10002), "私聊")
+    # A newer status arrives after the report lookup, while rendering the PNG.
+    # Exercise the installed handler, including the final check before sending.
+    report_api = module.run_report
+    session = report_api.pairing.Session("https://example.invalid", "A" * 43 + "=")
+    transient = module.Queries(dict(cfg, source="https"), directory / "unused.json")
+    response = importlib.import_module(f"data.plugins.{PACKAGE}.automaa_status.remote").Response
+    snapshot = json.loads((folder / "demo.json").read_bytes())
+    reports = json.loads((folder / "demo_reports.json").read_bytes())
+    now = datetime.now(timezone.utc)
+    snapshot["generatedAt"] = (now - timedelta(seconds=5)).isoformat()
+    responses = [
+        response(200, json.dumps(dict(status=snapshot, device={"canControl": False})).encode()),
+        response(200, json.dumps(reports[snapshot["history"][1]["id"].lower()]).encode()),
+    ]
+    render = module.render
+
+    def delayed_render(card):
+        image = render(card)
+        transient.latest = now
+        return image
+
+    with (
+        patch.object(plugin, "queries", transient),
+        patch.object(report_api.pairing, "read_session", return_value=session),
+        patch.object(report_api.pairing, "exchange", new=AsyncMock(side_effect=responses)),
+        patch.object(module, "render", side_effect=delayed_render) as rendered,
+    ):
+        accepted, warning = await dispatch(payload("MAA 报告图 1"))
+        rendered.assert_called_once()
+        assert accepted and not images and "已有更新的状态" in warning and "固源岩" not in warning
+        count += 1
+    await transient.close()
     for command, label in (
         ("状态图", "运行状态"),
         ("理智图", "理智看板"),

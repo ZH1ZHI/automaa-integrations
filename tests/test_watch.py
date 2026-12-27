@@ -123,6 +123,7 @@ class WatchTests(unittest.TestCase):
                     "automaa_status/__init__.py",
                     "automaa_status/remote.py",
                     "automaa_status/report.py",
+                    "automaa_status/drop_names.py",
                     "automaa_status/ecosystem.py",
                     "automaa_status/mxu.py",
                     "automaa_watch/collect.py",

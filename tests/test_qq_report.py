@@ -196,6 +196,55 @@ class QQReport(unittest.IsolatedAsyncioTestCase):
         self.assertIn("时钟", await q.answer(USER, "MAA 报告"))
         self.assertEqual(self.exchange.await_count, 5)
 
+    async def test_never_send_expired_data_after_validation_or_rendering(self):
+        from astrbot_plugin_automaa import run_report
+
+        q = self.queries("https")
+        q.max_age = 1
+        doc = snapshot()
+        stamp = datetime.fromisoformat(doc["generatedAt"])
+        self.exchange.side_effect = [wire(doc), payload()]
+        with patch.object(run_report, "datetime") as clock:
+            clock.now.side_effect = [stamp, stamp, stamp + timedelta(seconds=2)]
+            text = await q.answer(USER, "MAA 报告")
+        self.assertIn("过期", text)
+        self.assertNotIn("固源岩", text)
+        self.assertNotIn("方案 2", text)
+
+    async def test_newer_status_during_image_render_invalidates_delayed_reply(self):
+        from astrbot_plugin_automaa import run_report
+
+        q = self.queries("https")
+        self.exchange.side_effect = [wire(snapshot(15)), payload()]
+        reply = await run_report.read(q, USER, None)
+        self.assertIsInstance(reply, run_report.Reply)
+        q.latest = datetime.now(timezone.utc)
+        blocked = await reply.for_delivery(q, USER)
+        self.assertIsInstance(blocked, str)
+        self.assertIn("已有更新的状态", blocked)
+        self.assertNotIn("固源岩", blocked)
+        q.config["users"] = []
+        self.assertIsNone(await reply.for_delivery(q, USER))
+
+    async def test_hidden_names_do_not_hide_known_drops_or_leak_into_cards(self):
+        from astrbot_plugin_automaa import run_report
+        from astrbot_plugin_automaa.cards import report_card
+
+        q = self.queries("https")
+        body = json.loads(payload().body)
+        account = body["accounts"][0]
+        account.update(alerts=[], tasks=[], battles=[], sanity=None)
+        account["drops"].extend(
+            [dict(name="账号：测试小号", quantity=3), dict(name="龙门币", quantity=48)]
+        )
+        self.exchange.side_effect = [wire(snapshot()), Response(200, json.dumps(body).encode())]
+        reply = await run_report.read(q, USER, None)
+        for text in (reply.text(), report_card(reply).text()):
+            self.assertNotIn("测试小号", text)
+            self.assertIn("固源岩 × 3", text)
+            self.assertIn("龙门币 × 48", text)
+            self.assertIn("其他掉落", text)
+
     async def test_stale_source_and_session_change_fail_closed(self):
         q = self.queries("https")
         self.exchange.side_effect = [wire(snapshot(601)), wire(snapshot()), payload()]

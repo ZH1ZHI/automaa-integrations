@@ -218,6 +218,7 @@ function renderReport(data, stamp) {
         ${row.tasks.length?`<p>完成 · ${lines(row.tasks)}</p>`:""}
         ${row.battles.map(s=>`<p>${esc(s)}</p>`).join("")}
         ${row.drops.length?`<p class="loot">${row.drops.map(d=>esc(d.name)+" × "+esc(d.quantity)).join(" · ")}</p>`:""}
+        ${row.hidden_drops?"<p class=\"minor\">其他掉落请在 Mac 查看</p>":""}
         ${row.sanity?`<p>结束理智 ${esc(row.sanity.current)}/${esc(row.sanity.maximum)} · 当时预计回满 ${stamp(row.sanity.full_at)}</p>`:""}
       </article>`).join("")}
       <p class="minor">按运行时编号显示。已处理包括无需执行和人工处理的步骤。</p>`}
@@ -317,7 +318,7 @@ class AutoMAACard extends HTMLElement {
       this.draw();
       return;
     }
-    const request=this.report={id,source:this.reportSource,loading:true,
+    const request=this.report={id,source:this.reportSource,layout:this.reportLayout,loading:true,
       number:this.ha.entities[id]?.translation_key==="number"?this.ha.states[id].state:null};
     this.draw();
     try {
@@ -392,7 +393,13 @@ class AutoMAACard extends HTMLElement {
       this.targets.add(hub.state);
       for (const p of plans) this.targets.add(p.number);
     }
-    if (this.report && (!this.targets.has(this.report.id) ||
+    // A hub response only carries public plan numbers. Discard it if their
+    // meanings change, even when the hub entity itself has stayed available.
+    this.reportLayout=JSON.stringify([
+      this.ha.entities[hub.state]?.device_id,
+      ...plans.map(p=>[p.number,this.ha.entities[p.number]?.device_id,state(p.number)])
+    ]);
+    if (this.report && (this.report.layout!==this.reportLayout || !this.targets.has(this.report.id) ||
         (this.report.number && state(this.report.id)!==this.report.number))) this.report=null;
     const date = new Intl.DateTimeFormat("en-US",{timeZone:zone,month:"numeric",day:"numeric",year:"numeric"});
     const ref = Date.parse(state(hub.generated));

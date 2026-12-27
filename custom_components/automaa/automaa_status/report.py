@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import Run, Snapshot, _utc
+from .drop_names import DROP_NAMES
 
 SERVERS = {
     "简中服 · 官服": "官服",
@@ -47,8 +48,11 @@ REASONS = {
     "MAA 执行失败，具体原因未确认",
     "未确认结算",
 }
+# Bound each segment, including separators. A grouped phone number or words
+# joined with hyphens must not be interpreted as a stage code.
 BATTLE = re.compile(
-    r"(?P<stage>剿灭|作战|[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,6}){1,4}) "
+    r"(?:剿灭|作战|OF-F[1-4]|[0-9]{1,2}-[0-9]{1,2}|"
+    r"[A-Z]{1,4}[0-9]{0,2}(?:-[A-Z]{1,3}){0,2}-[0-9]{1,2}(?:-[A-Z])?) "
     r"(?:(?:× [1-9][0-9]{0,5}|至少 [1-9][0-9]{0,5} 次)(?:（(?P<reason>[^）]+)）)?|· (?P<stop>.+))"
 )
 
@@ -81,6 +85,7 @@ class Account:
     battles: tuple[str, ...]
     drops: tuple[Drop, ...]
     sanity: Sanity | None
+    hidden_drops: bool = False
 
     @property
     def attention(self) -> bool:
@@ -116,6 +121,10 @@ def select_run(snapshot: Snapshot, plan_number: int | None = None) -> Run:
         if type(plan_number) is not int or plan_number < 1 or len(matches) != 1:
             raise ReportError("unknown_plan")
         key = matches[0]
+    if snapshot.state in {"running", "stopping"} and not snapshot.active:
+        # A legacy status can describe an active run without an identifiable
+        # record. We cannot rule out a collision with a history entry.
+        raise ReportError("incomplete_history")
     seen = {snapshot.active.id} if snapshot.active else set()
     if not snapshot.history_complete or len(snapshot.history) > 20:
         raise ReportError("incomplete_history")
@@ -129,7 +138,18 @@ def select_run(snapshot: Snapshot, plan_number: int | None = None) -> Run:
     if not candidates:
         raise ReportError("no_history")
     # The source order is retained only for equal (second-resolution) times.
-    return max(candidates, key=lambda row: (row.updated_at, row.started_at))
+    selected = max(candidates, key=lambda row: (row.updated_at, row.started_at))
+    plan = snapshot.plans.get(selected.plan_id)
+    if plan and sum(p.number == plan.number for p in snapshot.plans.values()) != 1:
+        raise ReportError("unknown_plan")
+    # The ordinary status parser also accepts legacy values. Apply the stricter
+    # public report limits before using the selected ID in a detail request.
+    if (plan and not 1 <= plan.number <= 999_999) or any(
+        count is not None and not 0 <= count <= 999_999
+        for count in (selected.failed, selected.unconfirmed)
+    ):
+        raise ReportError("incomplete_history")
+    return selected
 
 
 def summary(
@@ -179,7 +199,7 @@ def _alert(value):
 
 def _battle(value):
     match = BATTLE.fullmatch(_text(value))
-    if match and len(match["stage"]) <= 24:
+    if match:
         reason = match["reason"] or match["stop"]
         if not reason or reason in REASONS:
             return value
@@ -190,17 +210,7 @@ def _drops(values):
     for item in _items(values, 3):
         name = _text(item["name"])
         quantity = _count(item["quantity"], 1)
-        # Reject message markup, addresses, account-like numbers and arbitrary prose.
-        if (
-            len(name.encode()) <= 72
-            and re.fullmatch(r"[\w ·“”《》：！!\-]+", name)
-            and "_" not in name
-            and not re.search(r"\d{5}|[A-Za-z0-9]{16}", name)
-            and (
-                re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name)
-                or name in {"LMD", "EXP", "Orundum", "Orirock"}
-            )
-        ):
+        if name in DROP_NAMES:
             yield Drop(name, quantity)
 
 
@@ -215,6 +225,7 @@ def _account(row):
         sanity = Sanity(
             _count(reading["current"]), _count(reading["maximum"], 1), _utc(reading["fullAt"])
         )
+    drops = tuple(_drops(row["drops"]))
     return Account(
         _count(row["number"], 1),
         SERVERS.get(_text(row["server"]), "服务器未知"),
@@ -223,8 +234,9 @@ def _account(row):
         tuple(map(_alert, _items(row["alerts"], 16))),
         _tasks(row["tasks"]),
         tuple(map(_battle, _items(row["battles"], 32))),
-        tuple(_drops(row["drops"])),
+        drops,
         sanity,
+        hidden_drops=len(drops) != len(row["drops"]),
     )
 
 

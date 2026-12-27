@@ -27,7 +27,14 @@ def build(output: Path) -> Path:
         )
         for file in WATCH_FILES:
             archive.write(ROOT / "automaa_watch" / file, f"automaa_watch/{file}")
-        for file in ("__init__.py", "remote.py", "report.py", "ecosystem.py", "mxu.py"):
+        for file in (
+            "__init__.py",
+            "remote.py",
+            "report.py",
+            "drop_names.py",
+            "ecosystem.py",
+            "mxu.py",
+        ):
             archive.write(COMPONENT / "automaa_status" / file, f"automaa_status/{file}")
         archive.write(COMPONENT / "demo.json", "automaa_watch/demo.json")
     return output

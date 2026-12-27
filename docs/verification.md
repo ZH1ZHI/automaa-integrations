@@ -4,6 +4,7 @@
 
 - `make report-demo` 从两个安装包读取演示数据，经过插件的查询入口与 HA 的管理员动作，生成 `dist/maa-report.html`。离线校验包括完成后有提醒、正常掉落、待确认结算、详情已失效四种场景。详见[操作指南](report.md)。
 - `make test` 覆盖记录排序、账号提示、权限变化、时效、详情格式和卡片收起后迟到的响应。`make dist` 还会从 HA 安装包重跑测试。浏览器可以完全关闭。
+- [HA 离线测试](../tests/ha_offline.py)复现两次轮询之间的时间倒退、并发查询晚到和查询期间方案调序。[报告解析测试](../tests/test_run_report.py)覆盖活动记录缺字段、重复编号、异常大计数、未知掉落和中英文混排的私有文字。`make astrbot` 后运行 `.lab/venv/bin/python -I -B tools/onebot_lab.py` 可在模拟 OneBot 中核对图片渲染期间收到更新状态时的处理。
 - `make test-https` 使用本机回环服务验证配对与单次只读访问。`make test-astrbot-menu` 在独立 AstrBot Core 中接入模拟 OneBot，核对授权私聊的文字与图片、群聊和未授权请求。两者都不连接游戏或真实 QQ。
 
 ## 完成提醒和定时跨界

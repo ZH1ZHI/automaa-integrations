@@ -312,24 +312,22 @@ class AutoMAA(Star):
                 else:
                     number = int(request[2]) if request[2] else None
                     reply = await run_report.read(self.queries, caller, number)
-                    if isinstance(reply, run_report.Reply):
-                        picture = request[1] and reply.view.detail is not None
-                        png = None
-                        if picture:
-                            async with self.render_lock:
-                                if not await reply.allowed(self.queries, caller):
-                                    event.stop_event()
-                                    return
+                    png = None
+                    picture = bool(request[1])
+                    if picture and isinstance(reply, run_report.Reply) and reply.view.detail:
+                        async with self.render_lock:
+                            reply = await reply.for_delivery(self.queries, caller)
+                            if isinstance(reply, run_report.Reply):
                                 png = await asyncio.to_thread(render, report_card(reply))
-                        if not await reply.allowed(self.queries, caller):
-                            event.stop_event()
-                            return
+                    if isinstance(reply, run_report.Reply):
+                        reply = await reply.for_delivery(self.queries, caller)
+                    if isinstance(reply, run_report.Reply):
                         if png:
                             yield event.chain_result(
                                 [Image.fromBytes(png), Plain(reply.caption)]
                             ).stop_event()
                             return
-                        text = ("文字版\n" if picture else "") + reply.text()
+                        text = ("文字版\n" if picture and reply.view.detail else "") + reply.text()
                     else:
                         text = reply
             elif special := SPECIAL.fullmatch(message):

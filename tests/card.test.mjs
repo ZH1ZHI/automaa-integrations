@@ -60,7 +60,7 @@ test("MAA report is user-triggered, admin-only and discarded on close or source 
   const result={response:{source:"demo",number:1,outcome:"completed",needs_attention:true,
     updated_at:"2026-05-28T20:00:00Z",detail:{carried:1,common_tasks:["基建"],accounts:[
       {number:1,server:"官服",resolved:2,total:2,alerts:["连接异常","<img src=x>"],tasks:[],
-       battles:["1-7 × 2"],drops:[{name:"固源岩",quantity:2}],sanity:{current:10,maximum:135,
+       battles:["1-7 × 2"],drops:[{name:"固源岩",quantity:2}],hidden_drops:true,sanity:{current:10,maximum:135,
        full_at:"2026-05-29T01:00:00Z"},secret:"private-hidden-value"}
     ]}}};
   const first=card.toggleReport("sensor.sample");
@@ -71,6 +71,7 @@ test("MAA report is user-triggered, admin-only and discarded on close or source 
   assert.match(card.main.innerHTML,/已完成，有提醒/);
   assert.match(card.main.innerHTML,/已处理 2\/2 步/);
   assert.match(card.main.innerHTML,/固源岩 × 2/);
+  assert.match(card.main.innerHTML,/其他掉落请在 Mac 查看/);
   assert.match(card.main.innerHTML,/结束理智 10\/135/);
   assert.match(card.main.innerHTML,/09:00/);
   assert.doesNotMatch(card.main.innerHTML,/<img|private-hidden-value|secret/);
@@ -83,6 +84,20 @@ test("MAA report is user-triggered, admin-only and discarded on close or source 
   card.hass={...admin,states:{...states,"sensor.sample":{...states["sensor.sample"],state:"2"}}};
   resolve(result);
   await reordered;
+  assert.doesNotMatch(card.main.innerHTML,/固源岩/);
+  card.hass=admin;
+  const moved={...admin,states:{...states,"sensor.sample":{...states["sensor.sample"],state:"2"}}};
+  const hubInFlight=card.toggleReport("sensor.hub");
+  card.hass=moved;
+  resolve(result);
+  await hubInFlight;
+  assert.doesNotMatch(card.main.innerHTML,/固源岩|正在读取/);
+  card.hass=admin;
+  const hubOpen=card.toggleReport("sensor.hub");
+  resolve(result);
+  await hubOpen;
+  assert.match(card.main.innerHTML,/固源岩/);
+  card.hass=moved;
   assert.doesNotMatch(card.main.innerHTML,/固源岩/);
   card.hass=admin;
   const cancelled=card.toggleReport("sensor.hub");

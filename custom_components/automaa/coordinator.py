@@ -97,6 +97,9 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
         self.title = entry.title
         self.monitor = None
         self.advice = None
+        # Report queries run independently of polling. Keep only the newest
+        # accepted source time so late replies cannot rewind a report.
+        self.report_watermark: datetime | None = None
         self._checkpoint = None
         self._saved_stamp = None
         if mode in {FILE, REMOTE} and entry.options.get("monitor_enabled"):
@@ -124,6 +127,7 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
             if self.advice and isinstance(self._checkpoint, dict):
                 self.advice.restore(self._checkpoint.get("advice"))
             self._saved_stamp = self.monitor.last_seen
+            self.report_watermark = self.monitor.last_seen
         elif self.config_entry.options.get("monitor_enabled") is False:
             await monitor_store(self.hass, self.config_entry).async_remove()
 
@@ -203,5 +207,8 @@ class AutoMAACoordinator(DataUpdateCoordinator[Snapshot]):
             except InvalidStatus as err:
                 await self._observe(error="invalid_file")
                 raise UpdateFailed("AutoMAA snapshot unavailable or invalid") from err
+        if self.mode != DEMO and snapshot.generated <= utcnow() + timedelta(seconds=60):
+            if self.report_watermark is None or snapshot.generated > self.report_watermark:
+                self.report_watermark = snapshot.generated
         await self._observe(snapshot)
         return snapshot

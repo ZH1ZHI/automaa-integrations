@@ -33,6 +33,7 @@ SHARED_FILES = (
     "automaa_status/__init__.py",
     "automaa_status/remote.py",
     "automaa_status/report.py",
+    "automaa_status/drop_names.py",
     "automaa_status/insights.py",
     "automaa_status/ecosystem.py",
     "automaa_status/mxu.py",

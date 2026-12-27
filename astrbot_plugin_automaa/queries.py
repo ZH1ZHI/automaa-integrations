@@ -320,7 +320,9 @@ class Queries:
         if request := run_report.COMMAND.fullmatch(message):
             reply = await run_report.read(self, who, int(request[2]) if request[2] else None)
             if isinstance(reply, run_report.Reply):
-                return reply.text() if await reply.allowed(self, who) else None
+                reply = await reply.for_delivery(self, who)
+                if isinstance(reply, run_report.Reply):
+                    return reply.text()
             return reply
         if alias := LOOKUP.fullmatch(message):
             if group:
@@ -383,9 +385,9 @@ class Queries:
                 return "invalid_file"
         return "disabled"
 
-    def snapshot_issue(
+    def timestamp_issue(
         self,
-        status: Snapshot,
+        generated: datetime,
         now: datetime,
         *,
         private_check: bool = False,
@@ -394,21 +396,21 @@ class Queries:
         """Return stable codes. Only accepted queries advance the freshness check."""
         if self.source == "demo":
             return None
-        age = (now - status.generated).total_seconds()
+        age = (now - generated).total_seconds()
         if age < -60:
             return "future"
         if age > self.max_age:
             return "stale"
-        if self.latest and status.generated < self.latest:
+        if self.latest and generated < self.latest:
             return "rewound"
         if private_check and age > 300:
             return "stale_private"
         if remember:
-            self.latest = status.generated
+            self.latest = generated
         return None
 
     def snapshot_problem(self, status: Snapshot, now: datetime) -> str | None:
-        return SNAPSHOT_ISSUES.get(self.snapshot_issue(status, now))
+        return SNAPSHOT_ISSUES.get(self.timestamp_issue(status.generated, now))
 
     def accept_snapshot(
         self, status: Snapshot, now: datetime, *, private_check: bool = False
@@ -418,7 +420,9 @@ class Queries:
         The timestamp is independent of the optional, explicitly historical
         status fallback. Short-lived hints must not inherit a long cache policy.
         """
-        issue = self.snapshot_issue(status, now, private_check=private_check, remember=True)
+        issue = self.timestamp_issue(
+            status.generated, now, private_check=private_check, remember=True
+        )
         return SNAPSHOT_ISSUES.get(issue)
 
     async def _native(self, who: Caller, query: str, group: bool) -> str | None:
