@@ -67,6 +67,11 @@ def arguments() -> argparse.Namespace:
         "--schedule-grace-minutes", type=positive, help="启用未观察到开跑提醒，指定宽限分钟数"
     )
     watch.add_argument(
+        "--include-started-at",
+        action="store_true",
+        help="在 schedule.observed 中附带同方案启动时间。启用前请确认接收端支持 started_at",
+    )
+    watch.add_argument(
         "--sanity-lead-minutes", type=positive, help="启用理智回满预警，指定提前分钟数"
     )
     watch.add_argument("--state-dir", type=Path, help="持久化去重和待发队列的专用私有目录")
@@ -162,12 +167,15 @@ def destination(args: argparse.Namespace):
 
 
 async def watch(args: argparse.Namespace) -> int:
+    if args.include_started_at and not args.schedule_grace_minutes:
+        raise StoreError("--include-started-at requires --schedule-grace-minutes")
     target, send = destination(args)
     policy = Policy(
         args.failure_threshold,
         args.max_age,
         args.schedule_grace_minutes and args.schedule_grace_minutes * 60,
         args.sanity_lead_minutes and args.sanity_lead_minutes * 60,
+        include_started_at=args.include_started_at or args.text,
     )
     if args.data_directory and (not args.runner or not args.data_directory.is_absolute()):
         raise StoreError("--data-directory requires --runner and an absolute directory")

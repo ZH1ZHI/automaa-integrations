@@ -90,9 +90,63 @@ class QuietWindowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.queue.accept(*signed(event, now=retry), now=retry), 202)
         self.reopen()
         await self.flush(7260, 1)
-        self.assertEqual(
-            self.send.await_args.args[-1],
-            "AutoMAA 提醒 · 方案 2\n北京时间\n计划 02-29 23:44\n发现 03-01 00:01\n🟠 已观察到方案启动",
+        note = self.send.await_args.args[-1]
+        self.assertIn("北京时间\n计划 02-29 23:44\n发现 03-01 00:01", note)
+        self.assertIn("触发方式未知", note)
+        self.assertNotIn("\n启动 ", note)
+        self.assertNotIn("定时恢复", note)
+
+    async def test_start_evidence_survives_signed_retry_and_quiet_digest(self):
+        self.cmd("订阅 计划", -1)
+        self.cmd("静默 15")
+        self.add(
+            180,
+            kind="schedule.observed",
+            data=dict(plan=1, scheduled_at=stamp(NOW - 900), started_at=stamp(NOW + 60)),
+        )
+        self.reopen()
+        preview = self.cmd("静默预览", 240)
+        self.assertIn("计划 02-29 23:44\n启动 03-01 00:00\n发现 03-01 00:02", preview)
+        self.assertIn("触发方式未知", preview)
+        self.assertNotIn("🟢", preview)
+        self.assertNotIn("定时恢复", preview)
+        self.assertTrue(
+            all(sum(1 if c.isascii() else 2 for c in s) <= 24 for s in preview.splitlines())
+        )
+        await self.flush(900, 1)
+        self.assertEqual(self.send.await_args.args[-1], preview)
+
+    async def test_schedule_extension_is_strictly_scoped_and_chronological(self):
+        self.cmd("订阅 计划", -1)
+        data = dict(plan=1, scheduled_at=stamp(NOW - 600), started_at=stamp(NOW - 100))
+        for kind, change in (
+            ("schedule.unobserved", {}),
+            ("schedule.observed", {"started_at": stamp(NOW - 601)}),
+            ("schedule.observed", {"started_at": stamp(NOW + 1)}),
+            ("schedule.observed", {"started_at": None}),
+            ("schedule.observed", {"started_at": "2028-02-29T23:59:00"}),
+            ("schedule.observed", {"started_at": "2028-02-29T23:59:00+08:00"}),
+            ("schedule.observed", {"trigger": "scheduled"}),
+            ("schedule.observed", {"run_id": "private"}),
+        ):
+            with self.subTest(kind=kind, change=change):
+                evt = message(kind, {**data, **change}, time=stamp(NOW))
+                self.assertEqual(self.queue.accept(*signed(evt, now=NOW), now=NOW), 400)
+        await self.flush(1, 0)
+        self.send.assert_not_awaited()
+
+    async def test_seconds_disambiguate_a_start_and_discovery_inside_the_same_minute(self):
+        self.cmd("订阅 计划", -1)
+        self.add(
+            70,
+            kind="schedule.observed",
+            data=dict(plan=1, scheduled_at=stamp(NOW - 900), started_at=stamp(NOW + 60)),
+        )
+        await self.flush(200, 1)
+        note = self.send.await_args.args[-1]
+        self.assertIn("启动 03-01 00:00:00\n发现 03-01 00:00:10", note)
+        self.assertTrue(
+            all(sum(1 if c.isascii() else 2 for c in s) <= 24 for s in note.splitlines())
         )
 
     async def test_missing_or_ambiguous_schedule_stamp_is_never_invented(self):

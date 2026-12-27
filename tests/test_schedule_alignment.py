@@ -31,6 +31,49 @@ def stamp(seconds):
     return at(seconds).isoformat()
 
 
+class UpstreamV1(unittest.TestCase):
+    def test_beta8_runner_and_read_only_envelope_match_without_trigger_or_step_counts(self):
+        # Real RemoteStatus output from synthetic data. Only the intervening
+        # idle poll times are interpolated to keep the monitor continuously online.
+        before, idle, after = json.loads(
+            (ROOT / "tests/fixtures/automaa-v1-beta8.json").read_bytes()
+        )
+        timeline = [
+            before,
+            *(dict(idle, generatedAt=f"2026-05-29T00:{minute:02}:00Z") for minute in range(15)),
+            idle,
+            after,
+        ]
+        for mode in ("file", "remote"):
+            with self.subTest(mode=mode), checkpoint(None, "fixture", mode) as queue:
+                ha = HAMonitor(mode)
+                events = []
+                for item in timeline:
+                    payload = (
+                        item
+                        if mode == "file"
+                        else {"device": {"canControl": False}, "status": item}
+                    )
+                    snap = project(payload)
+                    events.extend(ha.observe(snap, snap.generated))
+                    queue.capture(
+                        snap, snap.generated, Policy(schedule_grace=900, include_started_at=True)
+                    )
+                expected = ["schedule.unobserved", "schedule.observed"]
+                self.assertEqual([e["type"] for e in events], expected)
+                self.assertEqual([e["type"] for e in queue.pending], expected)
+                self.assertEqual(events[-1]["observed_at"], "2026-05-29T00:16:00+00:00")
+                self.assertEqual(queue.pending[-1]["time"], "2026-05-29T00:16:10+00:00")
+                self.assertEqual(
+                    queue.pending[-1]["data"],
+                    {
+                        "plan": 1,
+                        "scheduled_at": "2026-05-29T00:00:00+00:00",
+                        "started_at": "2026-05-29T00:16:00+00:00",
+                    },
+                )
+
+
 class ScheduleAlignment(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -92,6 +135,47 @@ class ScheduleAlignment(unittest.TestCase):
             if e["type"].startswith("schedule.")
         ]
         self.assertEqual(events, expected, ("Watch", seconds))
+
+    def test_conflicting_run_id_cannot_resolve_an_alert_on_either_platform(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        # A partially replaced snapshot places the same run on two different plans.
+        self.run_at(185, key=B)
+        self.run_at(190, active=True)
+        self.tick(200)
+        self.data["history"].clear()
+        self.tick(220, [("observed", 1, 60)])
+        self.assertEqual(self.ha.plans[A].observed_at, at(190))
+
+    def test_inconsistent_start_times_are_neither_a_start_nor_proof_of_a_miss(self):
+        self.run_at(30)
+        self.run_at(75)
+        self.tick(180)
+        self.assertEqual(self.ha.plans[A].state, "uncertain")
+        self.data["history"].clear()
+        self.tick(220)
+
+    def test_earliest_consistent_start_matches_without_inventing_a_trigger(self):
+        self.tick(180, [("unobserved", 1, 60)])
+        self.policy = Policy(schedule_grace=120, include_started_at=True)
+        self.run_at(205, index=1)
+        self.run_at(193, index=2).update(trigger="untrusted", note="private note")
+        self.run_at(190, index=3, key=B)
+        self.run_at(230, index=4, active=True)
+        self.tick(240, [("observed", 1, 60)])
+        self.assertEqual(self.ha.plans[A].observed_at, at(193))
+        self.assertEqual(
+            self.messages[-1]["data"],
+            {"plan": 1, "scheduled_at": stamp(60), "started_at": stamp(193)},
+        )
+        self.policy = Policy(schedule_grace=120)
+        self.tick(250)
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            self.assertEqual(queue.flush(at(250), lambda _: 503), 503)
+        self.tick(270)
+        with checkpoint(self.root, "synthetic-source", "synthetic-queue") as queue:
+            sent = []
+            queue.flush(at(280), lambda event: sent.append(event) or 204)
+        self.assertEqual(sent, self.messages)
 
     def test_consecutive_misses_rearm_and_only_latest_recovers(self):
         self.tick(180, [("unobserved", 1, 60)])

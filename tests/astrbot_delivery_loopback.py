@@ -98,6 +98,32 @@ async def exercise(root, settings, process):
         await ask(ws, fourth, "订阅 全部", "类别 · 全部")
         await ask(ws, fourth, "取消提醒", "已退订")
         await ask(ws, fourth, "16", "尚未订阅")
+        await ask(ws, fourth, "订阅 计划", "类别 · 计划")
+        start = datetime.now(timezone.utc) - timedelta(minutes=2)
+        planned = start - timedelta(minutes=16)
+        evidence = watch_event(
+            "schedule.observed",
+            plan=2,
+            scheduled_at=planned.isoformat(),
+            started_at=start.isoformat(),
+        )
+        with patch.dict(os.environ, SSL_CERT_FILE=str(folder / "watch.crt")):
+            assert await asyncio.to_thread(hook, evidence) == 202
+            assert await asyncio.to_thread(hook, evidence) == 204
+        echo, target, text = await read(ws)
+        assert target == fourth and "触发方式未知" in text and "🟢" not in text
+        detected = datetime.fromisoformat(evidence["time"])
+        assert text.splitlines()[2:5] == [
+            f"计划 {planned.astimezone(BEIJING):%m-%d %H:%M}",
+            f"启动 {start.astimezone(BEIJING):%m-%d %H:%M}",
+            f"发现 {detected.astimezone(BEIJING):%m-%d %H:%M}",
+        ]
+        await receipt(ws, echo)
+        await ask(ws, fourth, "取消提醒", "已退订")
+        print(
+            "Verified signed plan, start and detection times with a simulated OneBot friend.",
+            flush=True,
+        )
         # The subscription timestamp must precede the observation. A signed duplicate
         # must never create another per-user delivery, even during a retry.
         failure = watch_event("run.failed", plan=2, failed_steps=3)

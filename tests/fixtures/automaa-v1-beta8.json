@@ -1,0 +1,81 @@
+[
+  {
+    "busy": false,
+    "generatedAt": "2026-05-28T23:59:00Z",
+    "history": [],
+    "plans": [
+      {
+        "accountCount": 1,
+        "canStart": true,
+        "id": "94CA4E3A-4A50-4267-8E7D-8E657ED2F798",
+        "needsReview": false,
+        "nextRunAt": "2026-05-29T00:00:00Z",
+        "number": 1,
+        "ready": true,
+        "sanity": [],
+        "tasks": [
+          "理智作战"
+        ]
+      }
+    ],
+    "schemaVersion": 1
+  },
+  {
+    "busy": false,
+    "generatedAt": "2026-05-29T00:15:00Z",
+    "history": [],
+    "plans": [
+      {
+        "accountCount": 1,
+        "canStart": true,
+        "id": "94CA4E3A-4A50-4267-8E7D-8E657ED2F798",
+        "needsReview": false,
+        "nextRunAt": "2026-05-30T00:00:00Z",
+        "number": 1,
+        "ready": true,
+        "sanity": [],
+        "tasks": [
+          "理智作战"
+        ]
+      }
+    ],
+    "schemaVersion": 1
+  },
+  {
+    "busy": false,
+    "generatedAt": "2026-05-29T00:16:10Z",
+    "history": [
+      {
+        "completedSteps": 0,
+        "hasReport": false,
+        "id": "B2B8A922-5C1F-4056-AE94-46AC40F78D60",
+        "needsAttention": false,
+        "outcome": "completed",
+        "phase": "completed",
+        "planID": "94CA4E3A-4A50-4267-8E7D-8E657ED2F798",
+        "planNumber": 1,
+        "progress": 1,
+        "stale": false,
+        "startedAt": "2026-05-29T00:16:00Z",
+        "stopping": false,
+        "updatedAt": "2026-05-29T00:16:00Z"
+      }
+    ],
+    "plans": [
+      {
+        "accountCount": 1,
+        "canStart": true,
+        "id": "94CA4E3A-4A50-4267-8E7D-8E657ED2F798",
+        "needsReview": false,
+        "nextRunAt": "2026-05-30T00:00:00Z",
+        "number": 1,
+        "ready": true,
+        "sanity": [],
+        "tasks": [
+          "理智作战"
+        ]
+      }
+    ],
+    "schemaVersion": 1
+  }
+]

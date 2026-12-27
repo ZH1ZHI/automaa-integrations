@@ -112,7 +112,7 @@
           "grace": "Grace period",
           "deferred": "Busy, may be delayed",
           "unobserved": "Start not observed",
-          "observed": "Start observed",
+          "observed": "Same plan started, trigger unknown",
           "uncertain": "Insufficient evidence",
           "paused": "Check paused"
         }

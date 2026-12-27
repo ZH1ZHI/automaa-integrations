@@ -159,6 +159,60 @@ class WatchTests(unittest.TestCase):
         )
         self.assertEqual(list(self.home.iterdir()), before)
 
+    def test_same_plan_start_can_be_included_without_changing_default_webhooks(self):
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def stamp(delta):
+            return (now + timedelta(seconds=delta)).isoformat()
+
+        plan = self.raw["plans"][0]
+        self.raw.update(plans=[plan], history=[], busy=False)
+        run = self.raw.pop("active")
+        run.update(
+            startedAt=stamp(-23),
+            updatedAt=stamp(-12),
+            trigger="never-echo",
+            name="never-echo",
+        )
+        for mode in ("", "--include-started-at", "--text"):
+            with self.subTest(mode=mode):
+                args = [
+                    "watch",
+                    "--once",
+                    "--file",
+                    self.status,
+                    "--state-dir",
+                    self.home / (mode or "legacy"),
+                    "--schedule-grace-minutes",
+                    "1",
+                ]
+                if mode:
+                    args.append(mode)
+                self.raw.pop("active", None)
+                self.raw.update(generatedAt=stamp(-180), busy=False)
+                plan["nextRunAt"] = stamp(-120)
+                self.status.write_text(json.dumps(self.raw))
+                self.assertEqual(self.invoke(*args).stdout, "")
+                plan["nextRunAt"] = stamp(3600)
+                self.raw["generatedAt"] = stamp(-50)
+                self.status.write_text(json.dumps({"status": self.raw}))
+                miss = self.invoke(*args).stdout
+                legacy = {"plan": 1, "scheduled_at": stamp(-120)}
+                if mode != "--text":
+                    self.assertEqual(json.loads(miss)["data"], legacy)
+                self.raw.update(active=run, busy=True, generatedAt=stamp(-5))
+                self.status.write_text(json.dumps({"status": self.raw}))
+                result = self.invoke(*args).stdout
+                if mode == "--text":
+                    self.assertIn("触发方式未知", result)
+                    self.assertIn(f"启动 {now - timedelta(seconds=23):%Y-%m-%d %H:%M:%S}", result)
+                else:
+                    event = json.loads(result)
+                    self.assertEqual(event["type"], "schedule.observed")
+                    detail = {"started_at": stamp(-23)} if mode else {}
+                    self.assertEqual(event["data"], {**legacy, **detail})
+                self.assertEqual(self.invoke(*args).stdout, "")
+
     def test_explicit_runner_can_only_read_status_and_receives_no_webhook_environment(self):
         runner = self.home / "fake runner"
         folder = self.home / "isolated ; data"
@@ -268,6 +322,7 @@ print(Path({str(self.status)!r}).read_text())
             ["watch", "--file", self.status, "--session", "file"],
             ["watch", "--file", self.status, "--interval", "0"],
             ["watch", "--file", self.status, "--schedule-grace-minutes", "-1"],
+            ["watch", "--once", "--file", self.status, "--include-started-at"],
             ["watch", "--file", self.status, "--sanity-lead-minutes", "abc"],
             ["watch", "--once", "--session", "missing"],
             ["demo", "--send"],

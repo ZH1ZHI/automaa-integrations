@@ -112,7 +112,7 @@
           "grace": "宽限期内",
           "deferred": "任务占用，可能顺延",
           "unobserved": "未观察到启动",
-          "observed": "已观察到启动",
+          "observed": "同方案已启动，触发方式未知",
           "uncertain": "记录不足",
           "paused": "已暂停核对"
         }

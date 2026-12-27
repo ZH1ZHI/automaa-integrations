@@ -41,9 +41,9 @@ def dot(key: str | None) -> str:
     return "⚪"
 
 
-def local(stamp: datetime) -> str:
+def local(stamp: datetime, *, seconds: bool = False) -> str:
     try:
-        return stamp.astimezone(BEIJING).strftime("%m-%d %H:%M")
+        return stamp.astimezone(BEIJING).strftime("%m-%d %H:%M:%S" if seconds else "%m-%d %H:%M")
     except OverflowError:
         return "时间无效"
 

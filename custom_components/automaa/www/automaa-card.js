@@ -78,7 +78,7 @@ const checkCopy = {
   grace:["gray","timer-sand","宽限期内"],
   deferred:["amber","clock-outline","任务占用，可能顺延"],
   unobserved:["amber","alert-outline","未观察到启动"],
-  observed:["green","check-circle-outline","已观察到启动"],
+  observed:["gray","information-outline","同方案已启动 · 触发方式未知"],
   uncertain:["gray","help-circle-outline","记录不足，暂不判断"]
 };
 

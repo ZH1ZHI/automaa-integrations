@@ -15,7 +15,7 @@ from .outbox import checkpoint, encode
 def demo(as_json: bool) -> None:
     doc = json.loads(files("automaa_watch").joinpath("demo.json").read_bytes())
     start = datetime(2026, 5, 28, 20, 26, 40, tzinfo=timezone.utc)
-    policy = Policy(schedule_grace=60, sanity_lead=19 * 60)
+    policy = Policy(schedule_grace=60, sanity_lead=19 * 60, include_started_at=not as_json)
     doc.pop("active")
     doc["busy"] = False
 

@@ -172,7 +172,7 @@ const timeline = document.querySelector(".timeline");
 const historyLabels = {
   "attention.digest":"静默结束摘要","attention.required":"待处理事项","sanity.high":"实测理智较高",
   "source.unavailable":"连接异常","source.auth_required":"需要重新配对","source.recovered":"连接恢复",
-  "schedule.unobserved":"未观察到启动","schedule.observed":"已补到启动记录"
+  "schedule.unobserved":"未观察到启动","schedule.observed":"同方案已启动 · 触发方式未知"
 };
 const names = {
   attention:"待处理事项",sanity_notice:"实测理智提醒",login_hint:"上号冲突提示",
@@ -255,7 +255,7 @@ function selectFrame(n) {
   const events=el("events");
   events.replaceChildren();
   for(const step of story.frames.slice(0,n+1)) for(const event of step.events){
-    const ok=["source.recovered","schedule.observed"].includes(event.type);
+    const ok=event.type==="source.recovered";
     const count=event.type==="attention.digest"?" · "+event.total+" 个方案":"";
     const b=node("button",step.time+"  "+historyLabels[event.type]+count,ok?"event ok":"event");
     b.type="button";b.onclick=()=>inspect(historyLabels[event.type],event);
@@ -316,7 +316,7 @@ function inspect(title,fields,key=null){
   list.replaceChildren();
   for(const [k,v] of Object.entries(fields)){
     const row=node("div");
-    const label=k==="value"?"当前值":k==="observed_at"&&key==="schedule_status"?"实际启动":names[k]||k;
+    const label=k==="value"?"当前值":k==="observed_at"&&(key==="schedule_status"||fields.type==="schedule.observed")?"启动记录":names[k]||k;
     let text=readable(v);
     if(k==="value" && Object.hasOwn(noticeWords[key]||{},v))text=noticeWords[key][v];
     if(k==="quiet" && v==="undetermined")text="状态未知";

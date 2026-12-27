@@ -19,6 +19,7 @@ class Policy:
     max_age_seconds: int = 300
     schedule_grace: int | None = None  # seconds, optional
     sanity_lead: int | None = None
+    include_started_at: bool = False  # leave strict v1 webhook consumers unchanged
 
     def __post_init__(self):
         if self.max_age_seconds < 1 or self.failure_threshold < 1:
@@ -288,30 +289,15 @@ class Monitor:
 
         due = datetime.fromtimestamp(memory.due, timezone.utc)
         data = {"plan": plan.number, "scheduled_at": due.isoformat()}
-        runs = snapshot.history + ((snapshot.active,) if snapshot.active else ())
-        if any(
-            r.plan_id == key
-            and due <= r.started_at <= now
-            and r.started_at <= r.updated_at <= snapshot.generated
-            for r in runs
-        ):
-            recovered = memory.overdue
+        evidence = snapshot.schedule_evidence(key, due, now)
+        if evidence.started_at:
+            alerted = memory.overdue
             memory.arm(future)
-            return [Event("schedule.observed", data)] if recovered else []
+            if self.policy.include_started_at:
+                data["started_at"] = evidence.started_at.isoformat()
+            return [Event("schedule.observed", data)] if alerted else []
 
-        # History may be reordered. A full window ending exactly at the due
-        # second may already have evicted another run from that second.
-        partial = (
-            not snapshot.history_complete
-            or (len(snapshot.history) >= 20 and all(r.started_at >= due for r in snapshot.history))
-            or any(
-                r.updated_at < r.started_at
-                or r.updated_at > snapshot.generated
-                or (r.plan_id == key and r.started_at > now)
-                for r in runs
-            )
-        )
-        if plan.next_run is None or ((gap or partial) and not memory.overdue):
+        if plan.next_run is None or ((gap or evidence.incomplete) and not memory.overdue):
             # Insufficient evidence cannot create an alert. A confirmed late
             # start may still resolve a previously announced incident.
             memory.arm(future)

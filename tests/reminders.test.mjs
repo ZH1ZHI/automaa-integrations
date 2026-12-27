@@ -18,6 +18,13 @@ test("standalone private session with all 18 Watch types and 64 subscription sta
   assert.doesNotMatch(data.digest, /仅限手查/);
 });
 
+test("late start example separates evidence from discovery and never promises timer recovery", () => {
+  const note = data.events.find(e => e.kind === "schedule.observed").text;
+  assert.match(note, /计划 .+\n启动 .+\n发现 .+/);
+  assert.match(note, /触发方式未知/);
+  assert.doesNotMatch(note, /定时恢复|🟢/);
+});
+
 test("help is read-only and shows the settings instructions from the installed plugin", () => {
   const trial = createSession(data);
   const before = trial.send("MAA 16");

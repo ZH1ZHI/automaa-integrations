@@ -47,6 +47,8 @@ ALERTS = {
     29: (1590, "unobserved"),
     30: (1590, "observed"),
 }
+# Delayed history, live run, then a legacy sender without the extension.
+STARTS = {9: 515, 21: 1240, 30: 1765}
 BOT, INSTANT, HELD = "11000", "11001", "11002"
 KEY = "offline-demo"
 TARGET = "https://example.invalid/events"
@@ -176,11 +178,17 @@ async def delivery(folder, sim):
         ):
             hook = transport.Webhook(TARGET, KEY)
             assert queue.flush(now, hook) is None
-            queue.capture(snapshot, now, Policy(schedule_grace=120))
+            queue.capture(snapshot, now, Policy(schedule_grace=120, include_started_at=i < 30))
             observed = [
                 (e["type"], e["data"]["plan"], e["data"]["scheduled_at"]) for e in queue.pending
             ]
             assert observed == expected(sim), (i, observed)
+            if i in ALERTS:
+                detail = queue.pending[0]["data"]
+                if i in STARTS and i < 30:
+                    assert detail["started_at"] == sim.at(STARTS[i])
+                else:
+                    assert set(detail) == {"plan", "scheduled_at"}
             assert queue.flush(now, hook) == (0 if i == 3 else None)
             assert len(queue.pending) == int(i == 3)
         assert statuses == ([204] if i == 4 else [202] if i in ALERTS else [])
@@ -191,15 +199,26 @@ async def delivery(folder, sim):
             assert len(set(frames.values())) == 1 and word in frames[INSTANT]
             zone = timezone(timedelta(hours=8))
             planned = sim.start + timedelta(seconds=ALERTS[i][0])
-            labels = [
-                "北京时间",
-                f"计划 {planned.astimezone(zone):%m-%d %H:%M}",
-                f"发现 {now.astimezone(zone):%m-%d %H:%M}",
-            ]
-            assert frames[INSTANT].splitlines()[1:4] == labels
+            labels = ["北京时间", f"计划 {planned.astimezone(zone):%m-%d %H:%M}"]
+            pattern = "%m-%d %H:%M"
+            if i in STARTS:
+                assert "触发方式未知" in frames[INSTANT]
+                if i < 30:
+                    start = sim.start + timedelta(seconds=STARTS[i])
+                    if (
+                        start.strftime("%F %H:%M") == now.strftime("%F %H:%M")
+                        and start.second != now.second
+                    ):
+                        pattern += ":%S"
+                    labels.append("启动 " + start.astimezone(zone).strftime(pattern))
+                else:
+                    assert "\n启动 " not in frames[INSTANT]
+            labels.append("发现 " + now.astimezone(zone).strftime(pattern))
+            assert frames[INSTANT].splitlines()[1 : 1 + len(labels)] == labels
         elif i in (12, 13):
             assert set(frames) == {HELD}
             assert "共 3 条" in frames[HELD] and "计划 3 条" in frames[HELD]
+            assert "触发方式未知" in frames[HELD] and "\n启动 " in frames[HELD]
             if i == 12:
                 sim.digest = frames[HELD]
             else:
@@ -265,6 +284,8 @@ async def run(hass, sim, clock, *, folder):
         state = hass.states.get(sensor).state
         if i in ALERTS:
             assert state == ALERTS[i][1]
+        if i in STARTS:
+            assert hass.states.get(sensor).attributes["observed_at"] == sim.at(STARTS[i])
         if i in (8, 16, 17, 24, 28):
             assert (
                 state

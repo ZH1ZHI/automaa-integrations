@@ -54,8 +54,11 @@ def samples(now):
         "source.auth_required": ("需重新配对", {}),
         "source.unavailable": ("来源不可用", dict(reason="unavailable", failures=3)),
         "integration.unavailable": ("MAA CLI 离线", dict(source="maa-cli")),
-        "schedule.unobserved": ("错过定时", dict(plan=1, scheduled_at=stamp(now - 900))),
-        "schedule.observed": ("已开始运行", dict(plan=1, scheduled_at=stamp(now - 900))),
+        "schedule.unobserved": ("未见启动", dict(plan=1, scheduled_at=stamp(now - 900))),
+        "schedule.observed": (
+            "同方案已启动",
+            dict(plan=1, scheduled_at=stamp(now - 1080), started_at=stamp(now - 120)),
+        ),
         "integration.notice": ("Windows 通知", dict(source="maa-wpf")),
     }
 

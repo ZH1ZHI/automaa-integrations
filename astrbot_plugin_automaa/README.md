@@ -351,6 +351,14 @@ python3 -I -B data/plugins/astrbot_plugin_automaa/pairing.py logout
 4. 在 Watch 环境中设置 `AUTOMAA_WEBHOOK_URL` 为对应的 HTTPS 地址，例如 `https://alerts.example:18419/automaa/events`，设置 `AUTOMAA_WEBHOOK_SECRET` 为同一密钥。按照 [Watch 投递说明](../docs/webhook.md#开启-https-投递) 为发送端单独指定 `--state-dir` 并启用 `--send`。两台设备需要校准时钟。
 5. 默认接收运行异常、进度恢复、人工核对及其解除、状态源失联、恢复和配对异常。计划与理智提醒分别由 Watch 的 `--schedule-grace-minutes`、`--sanity-lead-minutes` 开启。参见[事件列表](../docs/webhook.md#收到哪些事件)和[分类提醒](#分类提醒)。
 
+### 计划提醒的三个时间
+
+本分支的 0.9.1 插件同时接受原格式和带启动时间的计划提醒。先升级插件，再在同版 Watch 的 `watch` 命令中使用 `--schedule-grace-minutes 15 --include-started-at`。上游 AutoMAA 只需提供现有 v1 状态。旧接收端请保留默认参数。
+
+- 「计划」是监测时提前看到的预计时间，「启动」是同方案在这一轮的启动记录，「发现」是 Watch 读到证据的时间。均为北京时间。旧消息缺少「启动」时不推算。
+- 同方案手动补跑也会出现启动记录。橙色提示仅确认见到记录，无法证明定时功能恢复或任务成功。可用 `MAA 上次` 看运行结果。
+- 静默期间和发送重试都保留原时间。若启用新格式后接收端返回 400，请先检查插件版本。关闭该选项不会改写已排队的通知。
+
 ### 送达、重试和隐私
 
 - 接收路径固定为 `POST /automaa/events`。只接受不超过 64 KiB 的签名 JSON，验签窗口为前后 300 秒。事件不能指定收件人或提供任意 QQ 消息正文。插件仅使用受支持的字段生成纯文本。

@@ -52,6 +52,14 @@ class Run:
 
 
 @dataclass(frozen=True)
+class ScheduleEvidence:
+    """A same-plan start is evidence of activity, never of what triggered it."""
+
+    started_at: datetime | None
+    incomplete: bool
+
+
+@dataclass(frozen=True)
 class Snapshot:
     generated: datetime
     state: str
@@ -67,6 +75,39 @@ class Snapshot:
     @property
     def next_run(self) -> datetime | None:
         return min((p.next_run for p in self.plans.values() if p.next_run), default=None)
+
+    def schedule_evidence(self, plan_id: str, due: datetime, now: datetime) -> ScheduleEvidence:
+        """Match v1 records inside a slot already tracked by HA or Watch."""
+        through = min(now, self.generated)
+        runs = self.history + ((self.active,) if self.active else ())
+        identities = {}
+        ambiguous = set()
+        for run in runs:
+            identity = (run.plan_id, run.started_at)
+            if (
+                identities.setdefault(run.id, identity) != identity
+                or not run.started_at <= run.updated_at <= self.generated
+                or (run.plan_id == plan_id and run.started_at > through)
+            ):
+                ambiguous.add(run.id)
+        # v1 shares its last 20 entries across all plans. Another start on the
+        # boundary second may already have fallen out of view.
+        incomplete = (
+            bool(ambiguous)
+            or not self.history_complete
+            or (len(self.history) >= 20 and all(run.started_at >= due for run in self.history))
+        )
+        first = min(
+            (
+                run.started_at
+                for run in runs
+                if run.plan_id == plan_id
+                and run.id not in ambiguous
+                and due <= run.started_at <= through
+            ),
+            default=None,
+        )
+        return ScheduleEvidence(first, incomplete)
 
 
 def _require(valid: bool) -> None:

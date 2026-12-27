@@ -1,7 +1,7 @@
 name: astrbot_plugin_automaa
 display_name: AutoMAA 查询与提醒
 author: ZH1ZHI
-version: v0.9.0
+version: v0.9.1
 desc: OneBot v11 只读查询 MAA 与 AutoMAA，支持上号检查、出门图、状态图、理智看板、账号别名、后台自检、可选日报、分类提醒与个人静默摘要。默认仅用演示数据，未授权时不回复。
 support_platforms:
   - aiocqhttp

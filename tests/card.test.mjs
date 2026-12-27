@@ -132,6 +132,18 @@ test("HA card picker registers one read-only card with an automatic source", asy
   assert.match(card.main.innerHTML,/08:00/);
   assert.match(card.main.innerHTML,/15 分钟/);
   assert.match(card.main.innerHTML,/data-entity="sensor.expected"/);
+  states["sensor.expected"]={state:"observed",attributes:{
+    scheduled_at:"2026-04-18T00:00:00+00:00",observed_at:"2026-04-18T00:16:00+00:00",
+    trigger:"<script>bad</script>"
+  }};
+  card.hass={entities:{...entities},states,config:{time_zone:"Asia/Shanghai"}};
+  assert.match(card.main.innerHTML,/同方案已启动/);
+  assert.match(card.main.innerHTML,/触发方式未知/);
+  assert.match(card.main.innerHTML,/启动 08:16/);
+  assert.doesNotMatch(card.main.innerHTML,/方案 01 未见启动|定时恢复|<script>bad/);
+  states["sensor.expected"]={state:"unobserved",attributes:{
+    scheduled_at:"2026-04-18T00:00:00+00:00",grace_minutes:15
+  }};
   add("sensor.notice","2","sanity_notice","high");
   states["sensor.notice"].attributes={observed:122,maximum:135,account_number:2,
     observed_at:"2026-04-17T23:55:00Z",recent:1,accounts:2,queued:true,quiet:"on"};

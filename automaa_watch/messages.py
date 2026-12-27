@@ -28,7 +28,7 @@ LABELS = {
     "source.auth_required": "只读授权失效或权限不符，请检查配对",
     "source.recovered": "已恢复读取状态",
     "schedule.unobserved": "已过宽限期，尚未观察到本次运行",
-    "schedule.observed": "已观察到该方案开始运行",
+    "schedule.observed": "已观察到方案启动，触发方式未知",
 }
 
 
@@ -59,5 +59,14 @@ def summary(message: dict) -> str:
 
 def format_event(message: dict) -> str:
     stamp = datetime.fromisoformat(message["time"])
-    label = f"方案 {message['data']['plan']}" if "plan" in message["data"] else "AutoMAA"
+    data = message["data"]
+    label = f"方案 {data['plan']}" if "plan" in data else "AutoMAA"
+    if message["type"] in ("schedule.observed", "schedule.unobserved"):
+        planned = datetime.fromisoformat(data["scheduled_at"])
+        times = [f"计划 {planned:%Y-%m-%d %H:%M:%S}"]
+        if "started_at" in data:
+            started = datetime.fromisoformat(data["started_at"])
+            times.append(f"启动 {started:%Y-%m-%d %H:%M:%S}")
+        times.append(f"发现 {stamp:%Y-%m-%d %H:%M:%S}")
+        return f"{label}  {summary(message)}  UTC  {'  '.join(times)}"
     return f"{stamp:%Y-%m-%d %H:%M:%S} UTC  {label}  {summary(message)}"

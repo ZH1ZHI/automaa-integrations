@@ -3,11 +3,11 @@
   "name": "AutoMAA",
   "codeowners": [],
   "config_flow": true,
-  "documentation": "https://github.com/Rememorio/AutoMAA/blob/3e586317915afcb0a6aaa569b0a47aad7c8be98f/docs/development/remote-status.md",
+  "documentation": "https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/docs/development/remote-status.md",
   "integration_type": "service",
   "iot_class": "local_polling",
   "requirements": [],
-  "version": "0.5.1",
+  "version": "0.5.2",
   "after_dependencies": [
     "frontend"
   ]

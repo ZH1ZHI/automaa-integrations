@@ -80,10 +80,12 @@ def format_notice(event: dict) -> str:
     """Only format recognized Watch data. Never interpolate arbitrary webhook text."""
     data = event["data"]
     kind = event["type"]
-    if set(event) != {"version", "id", "time", "type", "data"} or set(data) != set(
-        FIELDS[kind].split()
-    ):
+    fields = set(FIELDS[kind].split())
+    if kind == "schedule.observed" and "started_at" in data:
+        fields.add("started_at")
+    if set(event) != {"version", "id", "time", "type", "data"} or set(data) != fields:
         raise ValueError
+    times = {}
     for name, value in data.items():
         if name == "source":
             valid = value in SOURCE_NAMES
@@ -97,8 +99,8 @@ def format_notice(event: dict) -> str:
             valid = value in ("auth", "unavailable", "invalid", "stale") and (
                 value != "auth" or kind == "source.recovered"
             )
-        elif name in ("scheduled_at", "full_at"):
-            _stamp(value)
+        elif name in ("scheduled_at", "started_at", "full_at"):
+            times[name] = _stamp(value)
             continue
         elif value is None:
             valid = name in ("failed_steps", "unconfirmed_steps")
@@ -109,17 +111,26 @@ def format_notice(event: dict) -> str:
             raise ValueError
     if "covered" in data and data["covered"] > data["total"]:
         raise ValueError
-    when = local(_stamp(event["time"]))
+    detected = _stamp(event["time"])
     title = "AutoMAA 提醒"
     if "plan" in data:
         joiner = " · " if data["plan"] <= 999 else "\n"
         title += f"{joiner}方案 {data['plan']}"
     if kind in ("schedule.unobserved", "schedule.observed"):
         # Event time stays fixed across retries and quiet windows. It is not a start time.
-        planned = local(_stamp(data["scheduled_at"]))
-        lines = [title, "北京时间", f"计划 {planned}", f"发现 {when}"]
+        planned = times["scheduled_at"]
+        lines = [title, "北京时间", f"计划 {local(planned)}"]
+        seconds = False
+        if started := times.get("started_at"):
+            if not planned <= started <= detected:
+                raise ValueError
+            seconds = started.second != detected.second and started.replace(
+                second=0, microsecond=0
+            ) == detected.replace(second=0, microsecond=0)
+            lines.append(f"启动 {local(started, seconds=seconds)}")
+        lines.append(f"发现 {local(detected, seconds=seconds)}")
     else:
-        lines = [title, f"北京时间 {when}"]
+        lines = [title, f"北京时间 {local(detected)}"]
     if kind in ("run.failed", "run.interrupted", "integration.failed"):
         icon = "🔴"
     elif kind in (
@@ -147,16 +158,14 @@ def format_notice(event: dict) -> str:
         body = "只读授权失效\n或权限不符\n请检查配对"
     elif kind == "run.stale":
         body = "连续两次进度停滞"
-    elif kind == "schedule.observed":
-        body = "已观察到方案启动"
     elif kind == "plan.review_required" and data["unconfirmed_steps"]:
         body = f"{data['unconfirmed_steps']} 步未确认\n请在 Mac 上核对"
     elif kind == "sanity.near_full":
-        delta = _stamp(data["full_at"]) - _stamp(event["time"])
+        delta = times["full_at"] - detected
         minutes = ceil(delta.total_seconds() / 60)
         estimate = f"预计 {minutes} 分钟后回满" if minutes > 0 else "理智预计已满"
         if minutes >= 1440:
-            estimate = f"预计回满\n{local(_stamp(data['full_at']))}"
+            estimate = f"预计回满\n{local(times['full_at'])}"
         coverage = f"{data['covered']}/{data['total']}"
         if len(coverage) > 15:
             coverage = f"{data['covered']}\n共 {data['total']} 个账号"

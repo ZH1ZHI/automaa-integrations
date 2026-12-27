@@ -243,39 +243,15 @@ class Monitor:
         if previous.state == "observed":
             return Check("observed", due, future, previous.observed_at)
         payload = dict(source=self.source, plan=plan.number, scheduled_at=_iso(due))
-        runs = snapshot.history + ((snapshot.active,) if snapshot.active else ())
-        observed = min(
-            (
-                run.started_at
-                for run in runs
-                if run.plan_id == key
-                and due <= run.started_at <= now
-                and run.started_at <= run.updated_at <= snapshot.generated
-            ),
-            default=None,
-        )
-        if observed:
+        evidence = snapshot.schedule_evidence(key, due, now)
+        if observed := evidence.started_at:
             if previous.alerted:
                 events.append(dict(type="schedule.observed", observed_at=_iso(observed), **payload))
             return Check("observed", due, future, observed)
         if upcoming is None:
             return Check("unscheduled")
 
-        # The last 20 global entries are not necessarily in chronological order.
-        partial = (
-            not snapshot.history_complete
-            or (
-                len(snapshot.history) >= 20
-                and all(run.started_at >= due for run in snapshot.history)
-            )
-            or any(
-                run.updated_at < run.started_at
-                or run.updated_at > snapshot.generated
-                or (run.plan_id == key and run.started_at > now)
-                for run in runs
-            )
-        )
-        if gap or partial or previous.state == "uncertain":
+        if gap or evidence.incomplete or previous.state == "uncertain":
             return Check("uncertain", due, future, alerted=previous.alerted)
         if previous.alerted:
             return Check("unobserved", due, future, alerted=True)
