@@ -1,5 +1,17 @@
 {
   "title": "AutoMAA",
+  "services": {
+    "get_report": {
+      "name": "Get MAA report",
+      "description": "Read the latest ended run on demand. An administrator must request a response. A local status file only provides a summary.",
+      "fields": {
+        "entity_id": {
+          "name": "Source or plan",
+          "description": "Select the AutoMAA state sensor for all plans, or a plan number sensor for that plan."
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {

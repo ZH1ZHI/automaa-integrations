@@ -148,6 +148,7 @@ footer{margin:22px auto;padding:17px 0 10px;border-top:1px solid var(--rule);fle
   <h2>好友私聊指令</h2>
   <p>选择文字复制，再到 QQ 私聊粘贴发送。在支持脚本的浏览器中打开可点选和组合指令。</p>
   <ol>/*LIST*/</ol>
+  <p>查单次运行用 <code>MAA 报告</code> 或 <code>MAA 报告图</code>。单查方案可发 <code>MAA 报告 2</code>。</p>
   <p>查看占用用 <code>MAA 上号</code>，看近期理智用 <code>MAA 出门图</code>。已订阅的好友发送 <code>MAA 静默 45</code> 可暂停 45 分钟的 Watch 提醒。</p>
 </div>
 <main id="app" hidden>
@@ -199,6 +200,8 @@ footer{margin:22px auto;padding:17px 0 10px;border-top:1px solid var(--rule);fle
             <button data-mode="出门" aria-pressed="false">近期实测</button>
             <button data-mode="账号" aria-pressed="false">方案内账号</button>
             <button data-mode="单个账号" aria-pressed="false">单个账号</button>
+            <button data-mode="报告" aria-pressed="false">运行报告</button>
+            <button data-mode="报告图" aria-pressed="false">运行报告图</button>
           </div>
         </fieldset>
         <div class="inputs">
@@ -257,7 +260,7 @@ footer{margin:22px auto;padding:17px 0 10px;border-top:1px solid var(--rule);fle
     </section>
   </article>
 </main>
-<footer><span>AutoMAA Integrations · AstrBot 0.9.2</span><span>不登录，不读取消息，不自动发送。</span></footer>
+<footer><span>AutoMAA Integrations · AstrBot 0.10.0</span><span>不登录，不读取消息，不自动发送。</span></footer>
 <script id="menu" type="application/json">/*MENU*/</script>
 <script>
 /*MODEL*/
@@ -310,6 +313,8 @@ function menuKey(parent,index){
   return b;
 }
 const primary=[
+  ["报告","运行报告","M5 3h10l4 4v14H5z M14 3v6h5 M9 12h6 M9 16h6"],
+  ["报告图","报告图","M4 4h16v16H4z M8 15v-3 M12 15V8 M16 15v-5"],
   ["上号","上号检查","M12 3l8 3v6q0 6-8 9-8-3-8-9V6z M8 12l3 3 5-6"],
   ["出门","出门前","M4 21V4l10-2v19z M7 12h1 M17 7h3v14h-3"],
   ["出门图","出门图","M4 4h16v16H4z M4 16l5-5 4 4 2-2 5 5 M15 8h1v1h-1z"],

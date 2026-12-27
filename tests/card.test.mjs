@@ -35,6 +35,80 @@ test("an explicit missing source never silently changes to demo",()=>{
   assert.equal(discover(entities,states,"auto").source,"demo");
 });
 
+test("MAA report is user-triggered, admin-only and discarded on close or source change",async t=>{
+  const registry=new Map();
+  globalThis.HTMLElement=class {};
+  globalThis.customElements={get:k=>registry.get(k),define:(k,v)=>registry.set(k,v)};
+  globalThis.window={};
+  t.after(()=>{delete globalThis.HTMLElement;delete globalThis.customElements;delete globalThis.window;});
+  await import("../custom_components/automaa/www/automaa-card.js?report");
+  const card=Object.create(registry.get("automaa-card").prototype);
+  card.main={querySelectorAll:()=>[]};
+  const {entities,states}=fixture();
+  card.setConfig({source:"demo"});
+  const calls=[];
+  let resolve;
+  const callWS=msg=>{calls.push(msg);return new Promise(r=>{resolve=r;});};
+  const admin={entities,states,callWS,user:{id:"a",is_admin:true},config:{time_zone:"Asia/Shanghai"}};
+  card.hass={...admin,user:{id:"n",is_admin:false}};
+  assert.doesNotMatch(card.main.innerHTML,/data-report=/);
+  card.hass=admin;
+  assert.match(card.main.innerHTML,/class="spread mast"/);
+  assert.match(card.main.innerHTML,/data-report="sensor.hub"/);
+  assert.match(card.main.innerHTML,/data-report="sensor.sample"/);
+  assert.equal(calls.length,0);
+  const result={response:{source:"demo",number:1,outcome:"completed",needs_attention:true,
+    updated_at:"2026-05-28T20:00:00Z",detail:{carried:1,common_tasks:["基建"],accounts:[
+      {number:1,server:"官服",resolved:2,total:2,alerts:["连接异常","<img src=x>"],tasks:[],
+       battles:["1-7 × 2"],drops:[{name:"固源岩",quantity:2}],sanity:{current:10,maximum:135,
+       full_at:"2026-05-29T01:00:00Z"},secret:"private-hidden-value"}
+    ]}}};
+  const first=card.toggleReport("sensor.sample");
+  assert.deepEqual(calls,[{type:"call_service",domain:"automaa",service:"get_report",service_data:{entity_id:"sensor.sample"},return_response:true}]);
+  assert.match(card.main.innerHTML,/正在读取/);
+  resolve(result);
+  await first;
+  assert.match(card.main.innerHTML,/已完成，有提醒/);
+  assert.match(card.main.innerHTML,/已处理 2\/2 步/);
+  assert.match(card.main.innerHTML,/固源岩 × 2/);
+  assert.match(card.main.innerHTML,/结束理智 10\/135/);
+  assert.match(card.main.innerHTML,/09:00/);
+  assert.doesNotMatch(card.main.innerHTML,/<img|private-hidden-value|secret/);
+  assert.match(card.main.innerHTML,/&lt;img src=x&gt;/);
+  card.hass={...admin,states:{...states}};
+  assert.equal(calls.length,1);
+  await card.toggleReport("sensor.sample");
+  assert.doesNotMatch(card.main.innerHTML,/固源岩/);
+  const reordered=card.toggleReport("sensor.sample");
+  card.hass={...admin,states:{...states,"sensor.sample":{...states["sensor.sample"],state:"2"}}};
+  resolve(result);
+  await reordered;
+  assert.doesNotMatch(card.main.innerHTML,/固源岩/);
+  card.hass=admin;
+  const cancelled=card.toggleReport("sensor.hub");
+  await card.toggleReport("sensor.hub");
+  resolve(result);
+  await cancelled;
+  assert.doesNotMatch(card.main.innerHTML,/固源岩/);
+  const pending=card.toggleReport("sensor.hub");
+  card.hass={...admin,user:{id:"b",is_admin:false}};
+  resolve(result);
+  await pending;
+  assert.doesNotMatch(card.main.innerHTML,/固源岩|data-report=/);
+  card.hass=admin;
+  const changed=card.toggleReport("sensor.hub");
+  card.setConfig({source:"file"});
+  resolve(result);
+  await changed;
+  assert.doesNotMatch(card.main.innerHTML,/固源岩/);
+  const noDetail=card.toggleReport("sensor.not_automaa");
+  resolve({response:{source:"file",outcome:"partial",number:1,problem:"file",detail:null}});
+  await noDetail;
+  assert.match(card.main.innerHTML,/本地文件只有摘要/);
+  assert.match(card.main.innerHTML,/部分完成/);
+  assert.doesNotMatch(card.main.innerHTML,/固源岩/);
+});
+
 test("reorder, newly added plans and unavailable data are reflected",()=>{
   const {entities,states,add}=fixture();
   states["sensor.alpha"].state="1";

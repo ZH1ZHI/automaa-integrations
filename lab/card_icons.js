@@ -7,6 +7,7 @@ const glyphs={
   "key-outline":"M12 15A6 6 0 1 1 8 10L16 2H22V8H19V11H16ZM6 16V17",
   "timer-sand":"M5 3H19M5 21H19M7 3V8L17 16V21M17 3V8L7 16V21",
   "chevron-right":"M9 6L15 12L9 18",
+  "chevron-up":"M6 15L12 9L18 15",
   "calendar-blank-outline":"M3 5H21V21H3ZM3 9H21M7 2V6M17 2V6",
   "lan-disconnect":"M5 8V5H10M14 5H19V8M5 16V19H10M14 19H19V16M9 9L15 15M15 9L9 15",
   "wrench-outline":"M13 3L17 7L21 4Q23 12 15 12L5 22L2 19L12 9Q10 6 13 3Z",

@@ -23,7 +23,7 @@
   "history": [
     {
       "completedSteps": 0,
-      "hasReport": false,
+      "hasReport": true,
       "id": "7294176C-AB7E-46D0-BDED-1880F03BDBB2",
       "needsAttention": true,
       "outcome": "partial",
@@ -43,7 +43,7 @@
     },
     {
       "completedSteps": 2,
-      "hasReport": false,
+      "hasReport": true,
       "id": "3738051C-B5DC-4EA8-9A6B-C32FC8918756",
       "needsAttention": false,
       "outcome": "completed",

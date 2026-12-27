@@ -79,6 +79,20 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
         if request.path == "/api/v1/logout":
             self.assertEqual(await request.json(), {})
             return web.json_response({})
+        if request.path.startswith("/api/v1/reports/"):
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(
+                request.path, "/api/v1/reports/" + self.status["history"][0]["id"].lower()
+            )
+            if self.mode == "report-gone":
+                return web.Response(status=404, text="private-response")
+            if self.mode == "report-redirect":
+                raise web.HTTPFound("/unexpected")
+            if self.mode == "report-revoked":
+                return web.Response(status=401, text="private-response")
+            if self.mode == "report-oversized":
+                return web.Response(body=b" " * 2_000_001)
+            return web.json_response(self.report)
         self.assertEqual(request.path, "/api/v1/status")
         if self.mode == "redirect":
             raise web.HTTPFound("/unexpected")
@@ -158,6 +172,59 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
                         ("POST", "/api/v1/logout"),
                     ],
                 )
+
+    async def test_only_private_report_can_read_beta8_details(self):
+        sys.path.insert(0, str(self.plugin.parent))
+        self.addCleanup(sys.path.remove, str(self.plugin.parent))
+        from astrbot_plugin_automaa.queries import Caller, Queries
+
+        who = Caller("aiocqhttp", "10000", "10001", "private")
+        group = Caller("aiocqhttp", "10000", "10001", "group", "10002")
+        config = {
+            "source": "https",
+            "bot_id": who.bot,
+            "users": [who.user],
+            "groups": [group.group],
+        }
+        bot = Queries(config, self.home / "status.json")
+        self.addAsyncCleanup(bot.close)
+        self.enterContext(patch.dict(os.environ, SSL_CERT_FILE=str(self.ca)))
+        pair = json.loads((ROOT / "tests/fixtures/automaa-v1-report.json").read_bytes())
+        self.status, self.report = pair["status"], pair["report"]
+        row = self.status["history"][0]
+        row["startedAt"] = row["updatedAt"] = (
+            datetime.now(timezone.utc) - timedelta(seconds=20)
+        ).isoformat()
+        await self.invoke(*self.pair)
+        self.calls.clear()
+        self.assertIn("私聊", await bot.answer(group, "MAA 报告图"))
+        self.assertFalse(self.calls)
+        self.assertIn("有提醒", await bot.answer(who, "MAA 异常"))
+        status = ("GET", "/api/v1/status")
+        report = ("GET", "/api/v1/reports/" + row["id"].lower())
+        self.assertEqual(self.calls, [status])
+        for mode, word in (
+            ("ok", "MaaTools"),
+            ("report-gone", "不可用"),
+            ("report-redirect", "格式异常"),
+            ("report-oversized", "格式异常"),
+            ("report-revoked", "失效"),
+            ("control", "控制权限"),
+        ):
+            self.calls.clear()
+            self.mode = mode
+            text = await bot.answer(who, "MAA 报告")
+            self.assertEqual(self.calls, [status] if mode == "control" else [status, report])
+            self.assertIn(word, text)
+            self.assertEqual("MaaTools" in text, mode == "ok")
+            for private in (
+                self.origin,
+                TOKEN,
+                "private-response",
+                row["id"].lower(),
+                row["reason"],
+            ):
+                self.assertNotIn(private, text)
 
     async def test_private_advice_one_read_no_stale_advice_after_disconnect(self):
         sys.path.insert(0, str(self.plugin.parent))

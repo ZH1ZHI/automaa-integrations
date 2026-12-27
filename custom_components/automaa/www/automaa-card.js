@@ -51,6 +51,21 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3.3cqw,34px);letter-spacing:.3px;lin
 :host([dark]) .plan:nth-child(even){--fill:#a1afff!important}
 :host([dark]) .plan .icon{background:#253e50}
 :host([dark]) .foot{border-color:var(--line)}
+.mast{flex-wrap:wrap;row-gap:6px}.mast>.row{max-width:100%;flex-wrap:wrap}
+.mast .stamp{margin-inline-start:auto}
+@container (max-width:320px){
+  .mast .stamp{flex-basis:100%;justify-content:flex-end}.mast .stamp span{display:inline}
+}
+.report-action{display:flex;align-items:center;gap:6px;justify-content:center;min-height:40px;
+  width:100%;color:var(--teal);border:1px solid var(--line);border-radius:12px;margin-top:12px;font-weight:600}
+.report-action[aria-expanded="true"]{background:var(--teal);color:var(--card-background-color,#fff)}
+.report-action ha-icon{--mdc-icon-size:18px}
+.report{padding:14px;margin-top:9px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere;
+  color:var(--ink);font-size:13px;line-height:1.6}
+.report .spread{flex-wrap:wrap;gap:5px}.report h3{font-size:15px}.report p{margin-top:3px}
+.report article{border-top:1px solid var(--line);padding-top:11px;margin-top:11px}
+.report .issue{color:#975410;font-weight:600}.report .loot{color:var(--teal);font-weight:600}
+:host([dark]) .report .issue{color:#ffcf89}
 `;
 
 const icon = name => '<ha-icon icon="mdi:'+name+'"></ha-icon>';
@@ -168,6 +183,46 @@ const art = `<svg class="art" viewBox="0 0 800 235" preserveAspectRatio="xMidYMi
 <g fill="#86f5dd"><circle cx="382" cy="41" r="3"/><circle cx="382" cy="41" r="9" opacity=".18"/><circle cx="778" cy="37" r="2"/></g></svg>`;
 
 const outcomes = {completed:"已完成",partial:"部分完成",failed:"失败",stopped:"已停止",interrupted:"已中断"};
+const reportErrors = {
+  file:"本地文件只有摘要，查看详情需只读 HTTPS 配对。",
+  no_report:"本次运行没有报告详情。",report_gone:"本次报告已不可用，可能已移出近期历史。",
+  no_history:"暂无已结束的运行。",incomplete_history:"记录不完整，无法确定最近一次。",
+  control_granted:"当前设备有控制权限，请改用只读配对。",invalid_auth:"配对已失效，请重新配对。",
+  invalid_report:"本次报告格式异常。",clock:"来源时钟异常，请检查设备时间。",
+  source_changed:"数据来源已变化，刷新后再试。",unknown_plan:"未找到唯一的方案，刷新后再试。",
+  forbidden:"配对无权查看报告，请检查授权。",invalid_tls:"HTTPS 证书验证失败，请检查配对地址。",
+  stale:"快照已过期，稍后再试。",plan_changed:"方案顺序已变化，刷新后再试。",
+  rate_limited:"查询过于频繁，稍后再试。"
+};
+const reportUnavailable="暂时无法读取报告，请检查连接和授权。";
+
+function renderReport(data, stamp) {
+  const result=Object.hasOwn(outcomes,data.outcome)?outcomes[data.outcome]:"";
+  const notice=data.outcome==="completed" && data.needs_attention;
+  const label=data.number==null?"历史方案":"方案 "+esc(data.number);
+  const issue=data.problem?(Object.hasOwn(reportErrors,data.problem)?reportErrors[data.problem]:reportUnavailable):"";
+  const lines=xs=>xs.map(esc).join("、");
+  const detail=data.detail;
+  return `<section class="report" aria-live="polite">
+    <div class="spread"><h3>MAA 报告${result?" · "+label:""}</h3>
+    <span class="minor">${data.source==="demo"?"模拟 · ":""}${data.updated_at?stamp(data.updated_at):""}</span></div>
+    <p class="${notice||data.failed||data.unconfirmed?"issue":""}">${result}${notice?"，有提醒":""}${data.failed?" · 失败 "+esc(data.failed)+" 步":""}${data.unconfirmed?" · 未确认 "+esc(data.unconfirmed)+" 步":""}</p>
+    ${issue?`<p class="minor">${issue}</p>`:""}
+    ${!detail?"":`
+      ${detail.carried?`<p>沿用之前的结果 · ${esc(detail.carried)} 个账号</p>`:""}
+      ${detail.common_tasks.length?`<p>共同完成 · ${lines(detail.common_tasks)}</p>`:""}
+      ${detail.accounts.map(row=>`<article>
+        <div class="spread"><strong>账号 ${esc(row.number)} · ${esc(row.server)}</strong>
+          <span>已处理 ${esc(row.resolved)}/${esc(row.total)} 步</span></div>
+        ${row.alerts.map(s=>`<p class="issue">${esc(s)}</p>`).join("")}
+        ${row.tasks.length?`<p>完成 · ${lines(row.tasks)}</p>`:""}
+        ${row.battles.map(s=>`<p>${esc(s)}</p>`).join("")}
+        ${row.drops.length?`<p class="loot">${row.drops.map(d=>esc(d.name)+" × "+esc(d.quantity)).join(" · ")}</p>`:""}
+        ${row.sanity?`<p>结束理智 ${esc(row.sanity.current)}/${esc(row.sanity.maximum)} · 当时预计回满 ${stamp(row.sanity.full_at)}</p>`:""}
+      </article>`).join("")}
+      <p class="minor">按运行时编号显示。已处理包括无需执行和人工处理的步骤。</p>`}
+    </section>`;
+}
 const clientNames = {mxu:"终末地 · MXU（实验）","maa-cli":"MAA CLI","maa-core":"MaaCore","maa-wpf":"MAA Windows"};
 const clientStates = {idle:"空闲",running:"运行中",no_instance:"无实例",polling:"收到轮询",undetermined:"运行状态未知"};
 const clientResults = {...outcomes,acknowledged:"命令回执成功",rejected:"命令回执失败",notice:"收到通知"};
@@ -220,7 +275,12 @@ class AutoMAACard extends HTMLElement {
     this.main=this.shadowRoot.querySelector("main");
 
     this.main.addEventListener("click", event => {
-      const entityId = event.target.closest("button")?.dataset.entity;
+      const button=event.target.closest("button");
+      if (button?.dataset.report) {
+        this.toggleReport(button.dataset.report);
+        return;
+      }
+      const entityId = button?.dataset.entity;
       if (!entityId || !this.ha.states[entityId]) return;
       this.dispatchEvent(new CustomEvent("hass-more-info", {
         detail: { entityId }, bubbles: true, composed: true
@@ -240,18 +300,55 @@ class AutoMAACard extends HTMLElement {
   getCardSize() { return 12; }
   getGridOptions() { return { columns: 12, rows: "auto" }; }
 
+  disconnectedCallback() {
+    this.report=null;
+    this.old=null;
+    this.main.querySelector(".report")?.remove();
+  }
+
+  connectedCallback() {
+    if (this.config && this.ha) this.draw();
+  }
+
+  async toggleReport(id) {
+    if (!this.targets?.has(id) || !this.ha.user?.is_admin) return;
+    if (this.report?.id===id) {
+      this.report=null;
+      this.draw();
+      return;
+    }
+    const request=this.report={id,source:this.reportSource,loading:true,
+      number:this.ha.entities[id]?.translation_key==="number"?this.ha.states[id].state:null};
+    this.draw();
+    try {
+      const {response}=await this.ha.callWS({type:"call_service",domain:"automaa",service:"get_report",
+        service_data:{entity_id:id},return_response:true});
+      if (request!==this.report) return;
+      if (response?.source===request.source &&
+          (!request.number || response.number==null || String(response.number)===request.number)) request.result=response;
+    } catch {
+      // Never display internal server errors or fall back to another source.
+    }
+    if (request!==this.report) return;
+    request.loading=false;
+    this.draw();
+  }
+
   setConfig(config) {
     if (config.source !== undefined && !sources.some(s => s.value === config.source)) {
       throw new Error("请选择 auto、remote、file、ecosystem 或 demo 作为数据来源。");
     }
     this.config = config;
+    this.report = null;
     this.old = null;
     if (this.ha) this.draw();
   }
 
   set hass(value) {
+    const userChanged=this.ha?.user?.id!==value.user?.id || this.ha?.user?.is_admin!==value.user?.is_admin;
+    if (userChanged) this.report=null;
     this.toggleAttribute?.("dark", value.themes?.darkMode ?? globalThis.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false);
-    const changed = this.ha?.entities !== value.entities || this.ha?.devices !== value.devices ||
+    const changed = userChanged || this.ha?.entities !== value.entities || this.ha?.devices !== value.devices ||
       this.ha?.config?.time_zone !== value.config?.time_zone;
     this.ha = value;
     if (!this.config) return;
@@ -266,6 +363,9 @@ class AutoMAACard extends HTMLElement {
   draw() {
     const states = this.old = this.ha.states;
     const data = discover(this.ha.entities, states, this.config.source, this.ha.devices);
+    this.targets=new Set();
+    if (!data?.hub || data.source!==this.reportSource) this.report=null;
+    this.reportSource=data?.source;
     if (!data) {
       this.main.innerHTML = '<h2>AutoMAA</h2><p role="status">暂未收到所选来源的状态。请检查 AutoMAA 集成及卡片的数据来源。</p>';
       return;
@@ -288,6 +388,12 @@ class AutoMAACard extends HTMLElement {
     const status=state(hub.state);
     const online=["idle","running","busy","stopping"].includes(status);
     const plans = online ? data.plans : [];
+    if (online && this.ha.user?.is_admin && typeof this.ha.callWS==="function") {
+      this.targets.add(hub.state);
+      for (const p of plans) this.targets.add(p.number);
+    }
+    if (this.report && (!this.targets.has(this.report.id) ||
+        (this.report.number && state(this.report.id)!==this.report.number))) this.report=null;
     const date = new Intl.DateTimeFormat("en-US",{timeZone:zone,month:"numeric",day:"numeric",year:"numeric"});
     const ref = Date.parse(state(hub.generated));
     const stamp = value => {
@@ -298,6 +404,19 @@ class AutoMAACard extends HTMLElement {
       return (Number.isFinite(ref) && date.format(ref).slice(-4)===full.slice(-4) ? full.slice(0,-5) : full) + " " + time(value);
     };
     const monitoring = monitorLine(hub.source_health, states, stamp);
+    const reportButton=(id,title)=>{
+      if (!this.targets.has(id)) return "";
+      const open=this.report?.id===id;
+      let body="";
+      if (open) {
+        const result=this.report.result;
+        if (this.report.loading) body='<p class="report" role="status">正在读取报告…</p>';
+        else if (result) body=renderReport(result,stamp);
+        else body=`<p class="report" role="status">${reportUnavailable}</p>`;
+      }
+      return `<button class="report-action" data-report="${esc(id)}" aria-expanded="${open}">
+        ${icon(open?"chevron-up":"file-document-outline")}${open?"关闭报告":title}</button>${body}`;
+    };
 
     const running = status === "running" || status === "stopping";
     const active = running && plans.find(p => state(p.number) === state(hub.active_plan));
@@ -343,10 +462,11 @@ class AutoMAACard extends HTMLElement {
         <div class="foot spread"><button data-entity="${esc(p.outcome)}">上次运行 <b>${Object.hasOwn(outcomes,state(p.outcome))?outcomes[state(p.outcome)]:"未知"}</b></button>
           <div class="row"><button data-entity="${esc(p.failed)}" class="${bad?"warn":""}">失败 ${v(p.failed)}</button>
           <button data-entity="${esc(p.unconfirmed)}" class="${flagged?"warn":""}">未确认 ${v(p.unconfirmed)}</button></div></div>
+        ${reportButton(p.number,"查看方案 "+index(p)+" 报告")}
       </div>`;
     };
     this.main.innerHTML=`
-      <div class="spread">
+      <div class="spread mast">
         <div class="row"><div class="logo">${icon("robot-outline")}</div><div class="brand">AutoMAA</div><div class="pill source">${source==="remote"?icon("cloud-lock-outline")+"远程 HTTPS":source==="demo"?icon("flask-outline")+"内置演示":icon("file-document-outline")+"本地快照"}</div></div>
         <button class="stamp" data-entity="${esc(hub.generated)}">${icon("clock-outline")}<span>快照时间</span>${time(state(hub.generated),true)}</button>
       </div>
@@ -362,6 +482,7 @@ class AutoMAACard extends HTMLElement {
         </div>`}
         ${monitoring}
         ${online ? advisory(hub.login_hint, states, stamp, "login_hint") : ""}
+        ${reportButton(hub.state,"查看最近一次 MAA 报告")}
         <div class="section spread"><div class="row"><h2>方案概览</h2><div class="count">${plans.length}</div></div><span class="minor">优先显示各方案中最早回满的账号</span></div>
       <div class="plans">${plans.length ? plans.map(plan).join("") : "暂无可用方案"}</div>
       ${extra}

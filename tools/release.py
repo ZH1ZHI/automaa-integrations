@@ -38,6 +38,8 @@ HA_FILES = (
     "coordinator.py",
     "entity.py",
     "monitor.py",
+    "report_service.py",
+    "services.yaml",
     "sensor.py",
     "transport.py",
     "manifest.json",
@@ -195,8 +197,8 @@ def publish(
     source = f"https://github.com/{repo}/blob/{commit}"
     notes = (
         f"AstrBot {version} · 预发布测试版。\n\n"
-        f"- QQ 上号与出门检查、四种图片、个人静默、分类提醒与可选日报。上传 \x60{BOT}\x60。[安装指南]({source}/astrbot_plugin_automaa/README.md)\n"
-        f"- Home Assistant 计划与连接监测、课程静默与实测理智提示。下载 \x60{HA}\x60。[配置指南]({source}/README.md)\n"
+        f"- QQ 私聊可查 MAA 报告和报告图，支持个人静默、分类提醒与可选日报。上传 \x60{BOT}\x60。[安装指南]({source}/astrbot_plugin_automaa/README.md)\n"
+        f"- Home Assistant 管理员可在卡片上查看报告，另有计划与连接监测、课程静默与实测理智提示。下载 \x60{HA}\x60。[配置指南]({source}/README.md)\n"
         f"- 独立状态监控工具 \x60{WATCH}\x60。[Watch 说明]({source}/docs/webhook.md)\n\n"
         "按需下载附件，校验值见 \x60SHA256SUMS\x60。默认使用模拟数据。GitHub 自动生成的源码压缩包用于开发。"
     )

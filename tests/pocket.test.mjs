@@ -39,7 +39,8 @@ test("each of the 16 numbered keys matches the read-only keyboard in order",()=>
 });
 
 test("extra text and image actions never imply an opt-in",()=>{
-  assert.deepEqual(Object.keys(menuItems),["上号","出门","出门图","状态图","理智图","日报图","日报","菜单","卡片","提醒设置","日报状态","静默预览"]);
+  assert.deepEqual(Object.keys(menuItems),["上号","出门","出门图","状态图","理智图","日报图","报告","报告图","日报","菜单","卡片","提醒设置","日报状态","静默预览"]);
+  for(const key of ["报告","报告图"])assert.ok(html.includes('data-mode="'+key+'"'));
   for (const key of Object.keys(menuItems)){
     const v=draft(menu,"read",{key});assert.equal(v.command,"MAA "+key);assert.equal(v.change,false);
   }
@@ -48,7 +49,7 @@ test("extra text and image actions never imply an opt-in",()=>{
 
 test("plan and account commands are unambiguous and use ASCII numbers only",()=>{
   for(const plan of ["1","9","10","100","999999"]){
-    for(const mode of ["方案","出门","账号"]){
+    for(const mode of ["方案","出门","账号","报告","报告图"]){
       assert.equal(draft(menu,"plan",{mode,plan}).command,"MAA "+mode+" "+plan);
     }
     assert.deepEqual(draft(menu,"plan",{mode:"单个账号",plan,account:"8"}).command,"MAA 账号 "+plan+" 8");

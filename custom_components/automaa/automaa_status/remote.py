@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
 
 from . import Snapshot, project
+from .report import ReportView, project_report, select_run, summary
 
 MAX_BYTES = 2_000_000
 _COOKIE = "__Host-AutoMAA"
@@ -62,7 +63,7 @@ def _session(cookies: tuple[str, ...]) -> str:
 
 
 class Client:
-    """Only pair, inspect status and revoke this session. No workflow controls."""
+    """Pair, read status or a requested report and revoke this session. No controls."""
 
     def __init__(self, origin: str, send: Transport):
         self.origin = normalize_origin(origin)
@@ -83,6 +84,8 @@ class Client:
             raise RemoteError("invalid_auth")
         if response.status == 403:
             raise RemoteError("invalid_code" if route == "pair" else "forbidden")
+        if response.status == 404 and route.startswith("reports/"):
+            raise RemoteError("report_gone")
         if response.status == 429:
             raise RemoteError("rate_limited")
         if response.status >= 500:
@@ -117,6 +120,36 @@ class Client:
             return project(data["status"], previous)
         except (KeyError, TypeError, ValueError, RecursionError):
             raise RemoteError("invalid_response") from None
+
+    async def latest_report(
+        self,
+        token: str,
+        *,
+        plan_number: int | None = None,
+        validate: Callable[[Snapshot], Awaitable[None]],
+    ) -> ReportView:
+        """User-requested only. Validate freshness, recipient and pairing around the GET."""
+        snapshot = await self.status(token)
+        await validate(snapshot)
+        run = select_run(snapshot, plan_number)
+        if not run.has_report:
+            return summary(snapshot, run, problem="no_report")
+        try:
+            # The route can only contain the canonical UUID from the freshly parsed status.
+            response = await self._request("reports/" + run.id, token, None)
+            detail = project_report(json.loads(response.body))
+            view = summary(snapshot, run, detail=detail)
+        except RemoteError as error:
+            code = str(error)
+            if code not in {"report_gone", "cannot_connect", "rate_limited", "invalid_response"}:
+                raise
+            view = summary(
+                snapshot, run, problem="invalid_report" if code == "invalid_response" else code
+            )
+        except (ValueError, RecursionError):
+            view = summary(snapshot, run, problem="invalid_report")
+        await validate(snapshot)
+        return view
 
     async def logout(self, token: str) -> None:
         await self._request("logout", token, {})

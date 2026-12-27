@@ -1,5 +1,17 @@
 {
   "title": "AutoMAA",
+  "services": {
+    "get_report": {
+      "name": "查看 MAA 报告",
+      "description": "由管理员主动查询最近一次已结束的运行，结果仅在响应中返回。本地快照只提供摘要。",
+      "fields": {
+        "entity_id": {
+          "name": "来源或方案",
+          "description": "选择 AutoMAA 运行状态传感器可查全部方案中最近的一次。选择方案序号传感器可单查该方案。"
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {

@@ -7,6 +7,8 @@ export const menuItems = {
   "状态图":"把当前接入的各来源状态放在一张图里。",
   "理智图":"查看回满顺序和理智估算。",
   "日报图":"查看今天的汇总，不订阅定时日报。",
+  "报告":"查看 AutoMAA 最近一次已结束的运行。会按需读取账号提醒、结算和掉落。",
+  "报告图":"用图片查看单次运行，需留意的账号排在前面。",
   "日报":"只查看一次文字日报。",
   "菜单":"查看文字菜单，默认 120 秒内可回复一次编号。",
   "卡片":"查看图片菜单，图片本身不能填入 QQ 输入框。",
@@ -36,6 +38,7 @@ export function draft(menu, action, fields={}) {
         if(!positive(account)) return invalid("请填账号序号 1 至 999999，不填真实账号。");
         return read("MAA 账号 "+plan+" "+account,"方案 "+plan+" 中第 "+account+" 个账号的理智读数。");
       }
+      if(mode==="报告"||mode==="报告图")return read("MAA "+mode+" "+plan,"只查方案 "+plan+" 最近一次已结束的运行。");
       if(!["方案","出门","账号"].includes(mode)) return invalid();
       return read("MAA "+mode+" "+plan,mode==="出门"?"仅查看该方案近期最高实测读数。":
         mode==="账号"?"列出该方案的账号序号和理智读数。":"查看指定方案的当前状态与计划。");

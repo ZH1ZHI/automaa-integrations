@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';connect-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;form-action 'none';base-uri 'none'">
+<title>MAA 报告 · 离线体验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#132f38;background:#eff4f3;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1160px;margin:auto;padding:32px 26px 45px}header,.line,nav,.tabs,.brand{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1,h2,p,pre{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-weight:640;font-size:17px}.brand svg{width:42px}
+.badge{color:#0b655b;background:#ddf0e9;border-radius:20px;padding:5px 13px;font-weight:600;font-size:13px}
+nav{justify-content:start;margin:24px 0 11px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+button{font:inherit;cursor:pointer;color:inherit;background:white;border:none;font-weight:540;line-height:1.4}
+button:focus-visible{outline:3px solid #169d90;outline-offset:3px}button:disabled{opacity:.5;cursor:default}
+nav button{display:flex;align-items:center;justify-content:center;gap:9px;padding:13px 4px;border-radius:12px;border:1px solid #d5e2e1}
+nav button::before{content:"";width:10px;height:10px;border-radius:50%;background:#e9aa38}nav [data-case="completed"]::before{background:#17b88a}
+nav [data-case="gone"]::before{background:#91a5ae}nav button[aria-pressed="true"]{background:#123642;color:white;border-color:transparent}
+#note,footer{color:#506574;font-size:14px}#note{padding-left:2px}.panels{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:25px;align-items:start;margin-top:17px}
+.line{min-height:43px;margin:0 0 8px 2px}.line small{font-size:13px;color:#536b78}.tabs{gap:2px;border-radius:10px;padding:3px;background:#dce7e6}
+.tabs button{background:transparent;font-size:14px;padding:5px 15px;border-radius:8px;color:#536b78}.tabs button[aria-pressed="true"]{background:white;color:#133c41;box-shadow:0 1px 5px #16354814}
+.chat{border-radius:20px;background:#dfe9eb;padding:16px;display:grid;justify-items:start;gap:15px;min-width:0}
+#cmd{justify-self:end;color:white;background:#147769;padding:9px 15px;border-radius:15px 15px 3px 15px;font-size:16px}
+pre{font:inherit;font-size:16px;line-height:1.46;white-space:pre-wrap;overflow-wrap:anywhere;background:white;border-radius:14px 14px 14px 4px;padding:14px 17px;max-width:100%}
+#picture{display:block;width:100%;border-radius:12px;min-width:0}#picture[hidden],pre[hidden]{display:none}
+automaa-card{border:1px solid #d8e3e4;border-radius:20px;background:white;--card-background-color:white;--primary-text-color:#132f38;padding:17px}
+#hint{font-size:13px;margin:12px 4px;color:#526777}footer{padding-top:15px;margin-top:24px;border-top:1px solid #ccdcda}
+@media(max-width:820px){main{padding:22px 14px}.panels{grid-template-columns:minmax(0,1fr);gap:15px}nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:16px}nav button{padding:11px 4px;font-size:14px}
+h1{font-size:25px}.brand svg{width:36px}.chat{padding:12px}automaa-card{padding:12px}.line small{font-size:12px}.badge{font-size:12px;padding:5px 10px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">
+<svg viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" fill="#143746" rx="12"/><path d="M6 22h8l4-10 6 18 4-10h8" fill="none" stroke="#77efc9" stroke-width="2.8" stroke-linejoin="round"/></svg>
+<h1>MAA 报告</h1></div><span class="badge">离线模拟</span></header>
+<nav aria-label="选择运行记录">
+<button data-case="notice">完成后有提醒</button>
+<button data-case="completed">结算与掉落</button>
+<button data-case="review">作战待确认</button>
+<button data-case="gone">详情已过期</button>
+</nav>
+<p id="note" role="status"></p>
+<div class="panels">
+<section>
+<div class="line"><h2>QQ 好友私聊</h2><div class="tabs" role="group" aria-label="显示方式"><button id="text">文字</button><button id="image">图片</button></div></div>
+<div class="chat"><p id="cmd"></p><pre id="reply"></pre><img hidden id="picture" alt="本次运行的模拟报告图"></div>
+<p id="hint"></p>
+</section>
+<section>
+<div class="line"><h2>Home Assistant</h2><small>管理员视图 · 北京时间</small></div>
+<automaa-card id="ha"></automaa-card>
+</section>
+</div>
+<footer>页面使用内置的模拟记录和安装包生成的回复。可切换场景，点开或关闭方案报告。不会连接设备、发送 QQ 消息或执行任务。</footer>
+</main>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+/*BUNDLE*/
+</script>
+<script>
+(()=>{
+  const el=id=>document.getElementById(id);
+  const scenes=JSON.parse(el("data").textContent);
+  const notes={
+    notice:"运行已经完成，账号仍有连接提醒。黄色标记提示你检查 MaaTools。",
+    completed:"只看方案 1。结束理智与回满时间来自当次记录，查询时不会重新估算。",
+    review:"作战结算尚未确认，报告保留已处理步数。可在 Mac 上核对结果。",
+    gone:"详情接口返回 404，保留本次摘要。即使有更早的报告，也不会自动换成旧记录。"
+  };
+  const card=el("ha");
+  let current,preferImage=true;
+  function show(){
+    const image=preferImage && Boolean(current.png);
+    el("cmd").textContent="MAA 报告"+(image?"图":"")+current.suffix;
+    el("text").setAttribute("aria-pressed",String(!image));
+    el("image").setAttribute("aria-pressed",String(image));
+    el("image").disabled=!current.png;
+    el("reply").textContent=current.text;
+    el("reply").hidden=image;
+    el("picture").hidden=!image;
+    if(image)el("picture").src="data:image/png;base64,"+current.png;
+    else el("picture").removeAttribute("src");
+    el("hint").textContent=current.png?"指令末尾可加方案编号，如 MAA 报告图 1。":"无图片时显示本次文字说明。";
+  }
+  function choose(name){
+    const frame=current=scenes[name];
+    for(const button of document.querySelectorAll("[data-case]"))button.setAttribute("aria-pressed",String(button.dataset.case===name));
+    el("note").textContent=notes[name];
+    show();
+    card.setConfig({source:"remote"});
+    card.hass={entities:frame.entities,states:frame.states,devices:frame.devices,
+      themes:{darkMode:false},config:{time_zone:"Asia/Shanghai"},user:{id:"demo",is_admin:true},
+      callWS:async msg=>{
+        if(msg.type!=="call_service"||msg.domain!=="automaa"||msg.service!=="get_report")throw Error();
+        return {response:frame.answers[msg.service_data.entity_id]};
+      }};
+    card.toggleReport(frame.selected);
+  }
+  el("text").onclick=()=>{preferImage=false;show();};
+  el("image").onclick=()=>{preferImage=true;show();};
+  for(const button of document.querySelectorAll("[data-case]"))button.onclick=()=>choose(button.dataset.case);
+  choose("notice");
+})();
+</script>
+</body>
+</html>

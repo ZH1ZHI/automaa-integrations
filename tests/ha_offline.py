@@ -9,6 +9,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from homeassistant import bootstrap, config_entries, core, loader
@@ -89,6 +90,129 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
         result = self.hass.states.get(entity_id)
         self.assertIsNotNone(result, entity_id)
         return result
+
+    async def ask_report(self, entity_id, *, admin=True):
+        user = SimpleNamespace(is_admin=admin, is_active=True)
+        self.hass.auth = SimpleNamespace(async_get_user=AsyncMock(return_value=user))
+        return await self.hass.services.async_call(
+            "automaa",
+            "get_report",
+            {"entity_id": entity_id},
+            context=core.Context(user_id="synthetic"),
+            blocking=True,
+            return_response=True,
+        )
+
+    async def test_report_demo_and_file_only_on_admin_request(self):
+        from homeassistant.exceptions import ServiceValidationError, Unauthorized
+
+        demo = await self.select("demo")
+        hub = self.entity("state", mode="demo").entity_id
+        number = self.entity("number", A, mode="demo").entity_id
+        states = list(self.hass.states.async_all())
+        with self.assertRaises(Unauthorized):
+            await self.ask_report(hub, admin=False)
+        with self.assertRaises(Unauthorized):
+            await self.hass.services.async_call(
+                "automaa",
+                "get_report",
+                {"entity_id": hub},
+                blocking=True,
+                return_response=True,
+            )
+        with self.assertRaises(ServiceValidationError):
+            await self.ask_report("sensor.missing")
+        auto = await self.ask_report(hub)
+        self.assertEqual(auto["source"], "demo")
+        self.assertEqual(auto["number"], 2)
+        self.assertIn("作战待确认", str(auto["detail"]))
+        view = await self.ask_report(number)
+        self.assertEqual(view["number"], 1)
+        self.assertIn("固源岩", json.dumps(view, ensure_ascii=False))
+        self.assertNotIn(A, str(view).lower())
+        self.assertEqual(states, list(self.hass.states.async_all()))
+        self.assertTrue(await self.manager.async_unload(demo["result"].entry_id))
+        with self.assertRaises(ServiceValidationError):
+            await self.ask_report(number)
+        self.fixture["generatedAt"] = datetime.now(timezone.utc).isoformat()
+        self.path.write_text(json.dumps(self.fixture))
+        await self.select("file")
+        view = await self.ask_report(self.entity("state").entity_id)
+        self.assertEqual(view["source"], "file")
+        self.assertEqual(view["problem"], "file")
+        self.assertIsNone(view["detail"])
+        self.assertNotIn("固源岩", str(view))
+
+    async def test_read_report_uses_fresh_session_and_stable_plan(self):
+        from custom_components.automaa.automaa_status.remote import RemoteError, Response
+
+        calls = []
+        mode = "ok"
+        token = base64.b64encode(b"q" * 32).decode()
+        demo = json.loads((ROOT / "custom_components/automaa/demo_reports.json").read_bytes())
+
+        async def exchange(hass, method, url, headers, body):
+            route = url.split("/api/v1/")[1]
+            calls.append((method, route))
+            if route == "pair":
+                return Response(
+                    200,
+                    b"{}",
+                    (f"__Host-AutoMAA={token}; Path=/; Secure; HttpOnly; SameSite=Strict",),
+                )
+            self.assertEqual(method, "GET")
+            if route == "status":
+                if mode == "unexpected":
+                    raise RemoteError("private response")
+                age = timedelta(minutes=10) if mode == "stale" else timedelta(0)
+                doc = json.loads(json.dumps(self.fixture))
+                doc.update(generatedAt=(datetime.now(timezone.utc) - age).isoformat())
+                if mode == "reorder":
+                    doc["plans"][0]["number"], doc["plans"][1]["number"] = 2, 1
+                return Response(
+                    200,
+                    json.dumps(
+                        dict(status=doc, device=dict(canControl=mode == "control"))
+                    ).encode(),
+                )
+            self.assertEqual(route, "reports/" + self.fixture["history"][1]["id"].lower())
+            if mode == "gone":
+                return Response(404, b"private response")
+            if mode == "revoke":
+                self.hass.auth.async_get_user.return_value = SimpleNamespace(is_admin=False)
+            return Response(200, json.dumps(demo[route.split("/")[1]]).encode())
+
+        self.enterContext(patch("custom_components.automaa.transport.exchange", new=exchange))
+        form = await self.select("remote")
+        response = await self.manager.flow.async_configure(
+            form["flow_id"], {"origin": "https://example.invalid", "code": "012345678912"}
+        )
+        await self.hass.async_block_till_done()
+        number = self.entity("number", A, mode="remote").entity_id
+        coord = response["result"].runtime_data
+        await coord.async_refresh()
+        self.assertFalse(any("/" in path for method, path in calls))
+        for mode, word in (
+            ("ok", "固源岩"),
+            ("gone", "report_gone"),
+            ("reorder", "plan_changed"),
+            ("control", "control_granted"),
+            ("stale", "stale"),
+            ("unexpected", "unavailable"),
+        ):
+            calls.clear()
+            view = await self.ask_report(number)
+            self.assertIn(word, str(view))
+            self.assertEqual(len(calls), 2 if mode in ("ok", "gone") else 1)
+            self.assertEqual("固源岩" in str(view), mode == "ok")
+            for sensitive in (token, "private response", A, "https://", "plan_id"):
+                self.assertNotIn(sensitive, str(view))
+        from homeassistant.exceptions import Unauthorized
+
+        mode = "revoke"
+        with self.assertRaises(Unauthorized):
+            await self.ask_report(number)
+        self.assertNotIn("固源岩", str(self.hass.states.async_all()))
 
     async def test_reject_control_grant(self):
         from custom_components.automaa.automaa_status.remote import Response

@@ -144,7 +144,7 @@ AutoMAA 提醒 · 方案 2
 「计划」取自 `scheduled_at`，「启动」取自当前快照中匹配这一轮的最早有效 `startedAt`，「发现」取自 Watch 的事件时间 `time`。在同一分钟内启动和发现、秒数不同时，私聊会显示到秒。静默、网络重试和排队会延后收信，保留原有时间。静默摘要只列最近收到的两条，更多提醒仅计入分类统计。
 
 - 本地 `--text` 自动显示可用的启动时间，时区为 UTC。JSON 和 Webhook 默认沿用原格式。
-- 要让 QQ 显示「启动」，先把接收端更新到本分支的 AstrBot 插件 0.9.2，再给同版 Watch 的 `watch` 命令加上 `--schedule-grace-minutes 15 --include-started-at`。订阅好友可发 `MAA 订阅 计划`。单独使用这一条订阅命令会把本人的提醒范围改为仅计划。
+- 要让 QQ 显示「启动」，先把接收端更新到本分支的 AstrBot 插件 0.10.0，再给同版 Watch 的 `watch` 命令加上 `--schedule-grace-minutes 15 --include-started-at`。订阅好友可发 `MAA 订阅 计划`。单独使用这一条订阅命令会把本人的提醒范围改为仅计划。
 - 只有 `schedule.observed` 会增加 `data.started_at`，采用 ISO 8601 UTC。接收端校验 `scheduled_at ≤ started_at ≤ time`，不会接收额外的来源标签或运行 ID。旧消息缺少该字段时省略启动行。升级前已入队的文字保留旧格式。
 - 老接收端可能以 HTTP 400 拒收。先升级接收端，再使用原队列重试。关闭选项只影响新事件，无法改写已经入队的事件。要回退接收端，先关闭选项并确认旧队列已送完。
 

@@ -1,0 +1,68 @@
+{
+  "status": {
+    "busy": false,
+    "generatedAt": "2027-01-15T08:00:10Z",
+    "history": [
+      {
+        "completedSteps": 1,
+        "failedSteps": 0,
+        "hasReport": true,
+        "id": "E3C66C00-4F6B-4DAF-8B98-7D79BB8866A2",
+        "needsAttention": true,
+        "outcome": "completed",
+        "phase": "completed",
+        "planID": "5479A09E-9515-4742-944B-198B6387CC01",
+        "planNumber": 1,
+        "progress": 1,
+        "reason": "有待确认的提醒",
+        "stale": false,
+        "startedAt": "2027-01-15T08:00:05Z",
+        "stepSummary": "1/1 个步骤完成",
+        "stopping": false,
+        "totalSteps": 1,
+        "unconfirmedSteps": 0,
+        "unexecutedSteps": 0,
+        "updatedAt": "2027-01-15T08:00:05Z"
+      }
+    ],
+    "plans": [
+      {
+        "accountCount": 1,
+        "canStart": true,
+        "id": "5479A09E-9515-4742-944B-198B6387CC01",
+        "needsReview": false,
+        "number": 1,
+        "ready": true,
+        "sanity": [],
+        "tasks": [
+          "理智作战",
+          "公开招募",
+          "基建",
+          "信用与购物",
+          "领取奖励"
+        ]
+      }
+    ],
+    "schemaVersion": 1
+  },
+  "report": {
+    "accounts": [
+      {
+        "alerts": [
+          "连接异常，请检查网络和 MaaTools"
+        ],
+        "battles": [],
+        "drops": [],
+        "number": 1,
+        "resolved": 1,
+        "server": "简中服 · 官服",
+        "tasks": [
+          "理智作战"
+        ],
+        "total": 1
+      }
+    ],
+    "carried": 0,
+    "commonTasks": []
+  }
+}

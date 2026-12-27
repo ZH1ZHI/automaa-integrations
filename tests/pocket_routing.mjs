@@ -21,7 +21,7 @@ function check(type,d={},match=""){
 }
 for(let index=0;index<menu.length;index++)check("menu",{index});
 for(const key of Object.keys(menuItems))check("read",{key});
-for(const mode of ["方案","账号","单个账号","出门"]){
+for(const mode of ["方案","账号","单个账号","出门","报告","报告图"]){
   for(const plan of ["1","2"])check("plan",{plan,account:plan==="1"?"2":"1",mode},'【模拟】');
 }
 for(let m=1;m<=63;m++)check("filter",{selected:topics.filter((_,k)=>m&(1<<k))},"已订阅 AutoMAA 私聊提醒");

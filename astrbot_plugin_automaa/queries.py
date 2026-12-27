@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import pairing
+from . import pairing, run_report
 from .aliases import LOOKUP, Aliases
 from .automaa_status import InvalidStatus, Snapshot, read_snapshot
 from .automaa_status.ecosystem import SOURCES, Observation, read_observation
@@ -83,6 +83,7 @@ MENU_TEXT = (
     + "\n\n查方案　MAA 方案 2\n查账号　MAA 账号 1 2"
     + "\n\nMAA 上号\nMAA 出门\nMAA 出门图\n单查 MAA 出门 1"
     + "\n\nMAA 状态图\nMAA 理智图\nMAA 日报图\nMAA 提醒设置"
+    + "\n\nMAA 报告\nMAA 报告图\n按方案 MAA 报告 2"
 )
 MENU_HINT = f"120 秒内可选一次\n回复编号 1–{len(SHORTCUTS)}"
 
@@ -98,6 +99,12 @@ def card_caption(numbers: bool) -> str:
 ID = re.compile(r"[1-9][0-9]{0,19}")
 HELP = "只读查询\n发送 MAA 菜单 查看\n或试试 MAA 状态"
 EXTRA_HELP = "\nMAA 官方 状态\nMAA 方舟 状态"
+SNAPSHOT_ISSUES = {
+    "future": "快照时间异常\n请检查设备时钟",
+    "stale": "快照已过期",
+    "rewound": "快照时间倒退",
+    "stale_private": "快照已过期\n此项仅看 5 分钟内",
+}
 ERRORS = {
     "unpaired": "尚未配对\n请在主机做只读配对",
     "invalid_auth": "配对已失效\n请管理员重新配对",
@@ -310,6 +317,11 @@ class Queries:
             message = "MAA " + SHORTCUTS[choice]
         if REMINDER.fullmatch(message):
             return "提醒只支持已授权的好友私聊。" if group else NOTIFY_OFF
+        if request := run_report.COMMAND.fullmatch(message):
+            reply = await run_report.read(self, who, int(request[2]) if request[2] else None)
+            if isinstance(reply, run_report.Reply):
+                return reply.text() if await reply.allowed(self, who) else None
+            return reply
         if alias := LOOKUP.fullmatch(message):
             if group:
                 return "请在授权私聊中查询。"
@@ -371,17 +383,32 @@ class Queries:
                 return "invalid_file"
         return "disabled"
 
-    def snapshot_problem(self, status: Snapshot, now: datetime) -> str | None:
+    def snapshot_issue(
+        self,
+        status: Snapshot,
+        now: datetime,
+        *,
+        private_check: bool = False,
+        remember: bool = False,
+    ) -> str | None:
+        """Return stable codes. Only accepted queries advance the freshness check."""
         if self.source == "demo":
             return None
         age = (now - status.generated).total_seconds()
         if age < -60:
-            return "快照时间异常\n请检查设备时钟"
+            return "future"
         if age > self.max_age:
-            return "快照已过期"
+            return "stale"
         if self.latest and status.generated < self.latest:
-            return "快照时间倒退"
+            return "rewound"
+        if private_check and age > 300:
+            return "stale_private"
+        if remember:
+            self.latest = status.generated
         return None
+
+    def snapshot_problem(self, status: Snapshot, now: datetime) -> str | None:
+        return SNAPSHOT_ISSUES.get(self.snapshot_issue(status, now))
 
     def accept_snapshot(
         self, status: Snapshot, now: datetime, *, private_check: bool = False
@@ -391,13 +418,8 @@ class Queries:
         The timestamp is independent of the optional, explicitly historical
         status fallback. Short-lived hints must not inherit a long cache policy.
         """
-        if problem := self.snapshot_problem(status, now):
-            return problem
-        if self.source != "demo":
-            if private_check and (now - status.generated).total_seconds() > 300:
-                return "快照已过期\n此项仅看 5 分钟内"
-            self.latest = status.generated
-        return None
+        issue = self.snapshot_issue(status, now, private_check=private_check, remember=True)
+        return SNAPSHOT_ISSUES.get(issue)
 
     async def _native(self, who: Caller, query: str, group: bool) -> str | None:
         status = await self.native_snapshot()

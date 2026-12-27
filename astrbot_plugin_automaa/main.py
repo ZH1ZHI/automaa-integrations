@@ -12,9 +12,9 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.api.platform import MessageType
 from astrbot.api.star import Context, Star, StarTools
 
-from . import daily, quiet
+from . import daily, quiet, run_report
 from .brief import collect, digest
-from .cards import build_card, render
+from .cards import build_card, render, report_card
 from .diagnostics import inspect_connections
 from .notifications import COMMAND, MODES, cancel_saved
 from .queries import (
@@ -304,7 +304,35 @@ class AutoMAA(Star):
             if not self.queries.allowed(caller):
                 event.stop_event()
                 return
-            if special := SPECIAL.fullmatch(message):
+            if request := run_report.COMMAND.fullmatch(message):
+                if caller.kind != "private":
+                    text = "报告仅限授权好友私聊"
+                elif not plain_message(event, message):
+                    text = "请单独发送纯文字指令"
+                else:
+                    number = int(request[2]) if request[2] else None
+                    reply = await run_report.read(self.queries, caller, number)
+                    if isinstance(reply, run_report.Reply):
+                        picture = request[1] and reply.view.detail is not None
+                        png = None
+                        if picture:
+                            async with self.render_lock:
+                                if not await reply.allowed(self.queries, caller):
+                                    event.stop_event()
+                                    return
+                                png = await asyncio.to_thread(render, report_card(reply))
+                        if not await reply.allowed(self.queries, caller):
+                            event.stop_event()
+                            return
+                        if png:
+                            yield event.chain_result(
+                                [Image.fromBytes(png), Plain(reply.caption)]
+                            ).stop_event()
+                            return
+                        text = ("文字版\n" if picture else "") + reply.text()
+                    else:
+                        text = reply
+            elif special := SPECIAL.fullmatch(message):
                 if caller.kind != "private":
                     text = "仅限授权好友私聊"
                 elif special[1] == "提醒设置":

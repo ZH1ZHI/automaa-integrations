@@ -14,6 +14,7 @@ from .brief import Brief, earliest
 from .mobile import BEIJING, OUTCOMES, STATES, dot, local, short_time
 from .readiness import LOGIN_LABELS, MAX_NUMBER, PEAK_LABELS, ranked_readings
 from .reports import valid_runs
+from .run_report import Reply, facts, headline
 
 TITLES = {"状态图": "运行状态", "理智图": "理智看板", "日报图": "每日汇总", "出门图": "出门检查"}
 COLORS = {"🟢": "#087C64", "🟡": "#916100", "🟠": "#B45608", "🔴": "#BF3C44", "⚪": "#566D7F"}
@@ -299,6 +300,57 @@ def build_card(view: Brief, kind: str, aliases: Aliases) -> Card:
     )
 
 
+def report_card(reply: Reply) -> Card:
+    """Use the historical account numbers, even if today's plan has other aliases."""
+    view = reply.view
+    detail = view.detail
+    if detail is None:
+        raise ValueError("An unavailable report has only a text summary")
+    sign, result = headline(view)
+    flagged = sum(a.attention for a in detail.accounts)
+    counts = [f"{len(detail.accounts)} 个账号有新记录"]
+    if flagged:
+        counts.append(f"{flagged} 个需留意")
+    if detail.carried:
+        counts.append(f"沿用 {detail.carried} 个")
+    rows = []
+    more = len(detail.accounts) > 4
+    for account in detail.accounts[:4]:
+        lines = facts(account)
+        if account.sanity:
+            lines[-2:] = ["   ·   ".join(lines[-2:])]
+        if len(account.drops) > 1:
+            start = len(lines) - len(account.drops) - int(bool(account.sanity))
+            lines[start : start + len(account.drops)] = [
+                "   ·   ".join(lines[start : start + len(account.drops)])
+            ]
+        if detail.common_tasks:
+            lines.insert(len(account.alerts), "共同完成 " + "、".join(detail.common_tasks))
+        if len(lines) > 4:
+            more = True
+        rows.append(
+            Row(
+                f"账号 {account.number} · {account.server}",
+                f"已处理 {account.resolved}/{account.total} 步",
+                "\n".join(lines[:4]) or "本次没有其他记录",
+                "🟡" if account.attention else "🟢",
+            )
+        )
+    if not rows:
+        rows.append(Row("沿用之前的结果", f"{detail.carried} 个账号", "本次没有新的账号记录"))
+    return Card(
+        "MAA 报告",
+        local(view.updated_at),
+        reply.demo,
+        Row(reply.title + "   ·   最近一次运行结果", result, "   ·   ".join(counts), sign),
+        "账号明细" + ("   ·   提醒优先" if flagged else ""),
+        tuple(rows),
+        "仅显示部分记录   ·   更多请在 Mac 查看"
+        if more
+        else "账号按运行时编号   ·   已处理含跳过和人工处理",
+    )
+
+
 def render(card: Card) -> bytes | None:
     """A missing local graphics stack must never prevent text queries."""
     try:
@@ -337,7 +389,8 @@ def _draw(card, image, draw_module, fonts):
     jump = 158 if tall else 130
     rows = card.rows
     base = 558
-    end = base + jump * max(1, len(rows))
+    heights = [jump + 40 * row.note.count("\n") for row in rows]
+    end = base + (sum(heights) or jump)
     screen = image.new("RGB", (864, end + 116), "#EFF4F5")
     d = draw_module.Draw(screen)
     ink, quiet, mint = "#102D39", "#536E78", "#53E4B3"
@@ -401,15 +454,17 @@ def _draw(card, image, draw_module, fonts):
     if not rows:
         label(432, base + 62, "暂无可展示的记录", 32, quiet, align="m")
     for i, row in enumerate(rows):
-        y = base + jump * i
+        y = base + sum(heights[:i])
         if i > 0:
             d.line((75, y, 788, y), fill="#E4EBED", width=2)
         color = COLORS[row.sign]
         d.ellipse((79, y + 35, 101, y + 57), fill=color)
         label(121, y + 44, row.title, 36, ink, True, 390)
         label(786, y + 44, row.value, 36, color, True, 255, "r")
-        label(121, y + 92, row.note, 29, quiet, limit=666)
+        for line, text in enumerate(row.note.split("\n")):
+            label(121, y + 92 + 40 * line, text, 29, quiet, limit=666)
         if row.ratio is not None:
+            y += heights[i] - jump
             d.rounded_rectangle((121, y + 123, 786, y + 135), 6, fill="#E4ECEE")
             if row.ratio > 0:
                 d.rounded_rectangle(

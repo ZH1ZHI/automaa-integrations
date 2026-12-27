@@ -114,7 +114,7 @@ async def run(directory, chat, pipe=False, notify=False):
         z.extractall(directory / "data/plugins")
     folder = directory / "data/plugins" / PACKAGE
     metadata = PluginManager._load_plugin_metadata(str(folder))
-    assert metadata.name == PACKAGE and metadata.version == "v0.9.2"
+    assert metadata.name == PACKAGE and metadata.version == "v0.10.0"
     module = importlib.import_module(f"data.plugins.{PACKAGE}.main")
     schema = json.loads((folder / "_conf_schema.json").read_text())
     cfg = AstrBotConfig(str(directory / "data/test-config.json"), schema=schema)
@@ -160,6 +160,12 @@ async def run(directory, chat, pipe=False, notify=False):
     for stage in pipeline.stages:
         await stage.initialize(pipeline.ctx)
 
+    def is_picture(message):
+        query = module.run_report.COMMAND.fullmatch(message)
+        return message in ("MAA 状态图", "MAA 理智图", "MAA 日报图", "MAA 出门图") or bool(
+            query and query[1]
+        )
+
     images = []
 
     async def dispatch(raw):
@@ -184,12 +190,7 @@ async def run(directory, chat, pipe=False, notify=False):
 
                         from PIL import Image as PNG
 
-                        assert raw["raw_message"] in (
-                            "MAA 状态图",
-                            "MAA 理智图",
-                            "MAA 日报图",
-                            "MAA 出门图",
-                        )
+                        assert is_picture(raw["raw_message"])
                         assert len(value) <= 512_000 and value.startswith(b"\x89PNG")
                         with PNG.open(BytesIO(value)) as image:
                             assert image.width == 864 and 600 <= image.height <= 1800
@@ -215,11 +216,7 @@ async def run(directory, chat, pipe=False, notify=False):
         expected_image = (
             expected and raw["raw_message"] == "MAA 卡片" and raw["message_type"] == "private"
         )
-        if (
-            raw["raw_message"] in ("MAA 状态图", "MAA 理智图", "MAA 日报图", "MAA 出门图")
-            and expected
-            and raw["message_type"] == "private"
-        ):
+        if is_picture(raw["raw_message"]) and expected and raw["message_type"] == "private":
             assert len(images) == 1 or "文字版" in reply
         else:
             assert len(images) == int(bool(expected_image))
@@ -272,12 +269,7 @@ async def run(directory, chat, pipe=False, notify=False):
             answer = {"reply": result}
             if images and event.get("raw_message") == "MAA 卡片":
                 answer["card"] = True
-            elif images and event.get("raw_message") in (
-                "MAA 状态图",
-                "MAA 理智图",
-                "MAA 日报图",
-                "MAA 出门图",
-            ):
+            elif images and is_picture(event.get("raw_message")):
                 answer["png"] = base64.b64encode(images[0]).decode("ascii")
             print(json.dumps(answer, ensure_ascii=False), flush=True)
         await plugin.terminate()
@@ -381,6 +373,13 @@ async def run(directory, chat, pipe=False, notify=False):
         await check(payload("MAA " + cmd, group=10002), "私聊")
     await check(payload("MAA 订阅", member=10003))
     await check(payload("MAA 日报"), "快照内已结束")
+    await check(payload("MAA 报告"), "已处理 0/1 步")
+    await check(payload("/maa 报告 1"), "固源岩")
+    for cmd in ("MAA 报告图", "MAA 报告图 1"):
+        await check(payload(cmd), "MAA 报告")
+        await check(payload(cmd, member=10003))
+        await check(payload(cmd, group=10002), "私聊")
+    await check(payload("MAA 报告", group=10002), "私聊")
     for command, label in (
         ("状态图", "运行状态"),
         ("理智图", "理智看板"),

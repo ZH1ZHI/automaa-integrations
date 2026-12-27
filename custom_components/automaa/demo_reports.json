@@ -1,0 +1,46 @@
+{
+  "7294176c-ab7e-46d0-bded-1880f03bdbb2": {
+    "carried": 0,
+    "commonTasks": [],
+    "accounts": [
+      {
+        "number": 1,
+        "server": "简中服 · 官服",
+        "resolved": 0,
+        "total": 1,
+        "alerts": ["作战待确认，请核对结算记录"],
+        "tasks": [],
+        "battles": ["1-7 · 未确认结算"],
+        "drops": []
+      }
+    ]
+  },
+  "3738051c-b5dc-4ea8-9a6b-c32fc8918756": {
+    "carried": 0,
+    "commonTasks": ["理智作战"],
+    "accounts": [
+      {
+        "number": 1,
+        "server": "简中服 · 官服",
+        "resolved": 1,
+        "total": 1,
+        "alerts": [],
+        "tasks": [],
+        "battles": ["1-7 × 4"],
+        "drops": [{"name": "固源岩", "quantity": 5}, {"name": "龙门币", "quantity": 288}],
+        "sanity": {"current": 100, "maximum": 135, "fullAt": "2026-05-28T21:56:40Z"}
+      },
+      {
+        "number": 2,
+        "server": "简中服 · Bilibili",
+        "resolved": 1,
+        "total": 1,
+        "alerts": [],
+        "tasks": [],
+        "battles": ["CE-6 × 2"],
+        "drops": [{"name": "龙门币", "quantity": 20000}],
+        "sanity": {"current": 110, "maximum": 135, "fullAt": "2026-05-28T20:56:40Z"}
+      }
+    ]
+  }
+}

@@ -118,9 +118,14 @@ ecosystem-demo: astrbot reminders-demo
 
 ha-zip:
 	mkdir -p dist
-	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/demo.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
+	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/services.yaml $(COMPONENT)/demo.json $(COMPONENT)/demo_reports.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
 
 .PHONY: monitor-demo test-monitor-calendar test-monitor-cadence test-schedule-delivery
+.PHONY: report-demo
+report-demo: ha-zip astrbot
+	$(PYTHON) -I -B lab/report_preview.py
+	$(PYTHON) -I -B tests/report_preview_offline.py
+
 test-schedule-delivery: ha-zip astrbot watch
 	$(PYTHON) -I -B tests/schedule_delivery.py
 
@@ -134,7 +139,7 @@ monitor-demo: ha-zip astrbot
 	$(PYTHON) -I -B lab/monitor_preview.py
 	$(PYTHON) -I -B tests/monitor_preview_offline.py
 
-dist: lint test astrbot watch test-reminders test-command-card ha-zip monitor-demo
+dist: lint test astrbot watch test-reminders test-command-card ha-zip monitor-demo report-demo
 	$(PYTHON) -I -m pip --disable-pip-version-check --no-cache-dir wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .
 	$(PYTHON) -I -S -B tests/wheel_offline.py
 	$(PYTHON) -I tests/ha_offline.py --archive -v

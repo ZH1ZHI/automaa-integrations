@@ -17,6 +17,7 @@ from .coordinator import (
     ObservationCoordinator,
     monitor_store,
 )
+from .report_service import register_report
 
 PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR)
 AutoMAAEntry = ConfigEntry[AutoMAACoordinator | ObservationCoordinator]
@@ -24,6 +25,7 @@ AutoMAAEntry = ConfigEntry[AutoMAACoordinator | ObservationCoordinator]
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register once per HA process, including when several sources are configured."""
+    register_report(hass)
     if "frontend" not in hass.config.components:
         return True
     from homeassistant.components import frontend

@@ -1,0 +1,9 @@
+get_report:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: automaa
+              domain: sensor

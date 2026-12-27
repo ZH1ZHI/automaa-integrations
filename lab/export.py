@@ -70,6 +70,7 @@ SAFE_ATTRS = (
     "next_at",
     "quiet",
     "queued",
+    "needs_attention",
     "recent",
     "observed",
     "reasons",
