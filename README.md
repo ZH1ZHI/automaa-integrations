@@ -195,7 +195,7 @@ make dist
 
 ### 配对远程 Mac（实验性，可选）
 
-1. 在支持 [v1 接口的 AutoMAA](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/guide/remote-access.md) 中设置可从 HA 访问的 HTTPS 地址，确保证书受 HA 信任。使用可信网络。HTTP 本机试用模式不支持此接入。
+1. 在支持 [v1 接口的 AutoMAA](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/docs/guide/remote-access.md) 中设置可从 HA 访问的 HTTPS 地址，确保证书受 HA 信任。使用可信网络。HTTP 本机试用模式不支持此接入。
 2. 在 Mac 生成**只读**配对码，保持窗口打开。HA 添加 AutoMAA 集成时选「配对远程 Mac」，填写 HTTPS 地址和 12 位配对码。地址只含协议、主机名和可选端口，例如 `https://mac.example:62480`。不要粘贴含配对码的完整二维码链接。
 3. 只读验证通过后，HA 每 60 秒为所有远程实体共享一次状态查询。卡片数据来源选「远程 HTTPS」或设置 `source: remote`。本版限一台远程 Mac。
 
@@ -259,4 +259,6 @@ for plan in snapshot.plans.values():
 
 [beta.8 模拟快照](tests/fixtures/automaa-v1-beta8.json)由上游的 `RemoteStatus` 生成。用[离线测试](docs/verification.md#计划提醒如何跨轮次核对)即可核对现有 v1 数据，无需编译或运行 AutoMAA。
 
-使用 [AutoMAA v1 接口文档](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/development/remote-status.md) 和[维护者对计数语义的说明](https://github.com/Rememorio/AutoMAA/pull/12#issuecomment-8061186404)。实体共用 [Home Assistant 的 DataUpdateCoordinator](https://contributors.home-assistant.io/core/integrations/fetching-data/)。配对和授权逻辑见 [上游 RemoteServer.swift](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/Sources/AutoMAAKit/RemoteServer.swift)。
+维护者也可以[用本地 AutoMAA 提交生成新快照](docs/verification.md#对照本地-automaa-版本)，检查 HA 和 Watch 对新版本的判断。检查只用模拟配置和历史，不需要上游添加测试文件。
+
+使用 [AutoMAA v1 接口文档](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/docs/development/remote-status.md) 和[维护者对计数语义的说明](https://github.com/Rememorio/AutoMAA/pull/12#issuecomment-8061186404)。实体共用 [Home Assistant 的 DataUpdateCoordinator](https://contributors.home-assistant.io/core/integrations/fetching-data/)。配对和授权逻辑见 [上游 RemoteServer.swift](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/Sources/AutoMAAKit/RemoteServer.swift)。

@@ -11,9 +11,10 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "automaa"
-sys.path[:0] = [str(COMPONENT), str(ROOT)]
+sys.path[:0] = [str(COMPONENT), str(ROOT), str(ROOT / "tests")]
 from automaa_status import project  # noqa: E402
 from monitor import Monitor as HAMonitor  # noqa: E402
+from upstream_compat import CASES, replay, verify  # noqa: E402
 
 from automaa_watch.events import Policy  # noqa: E402
 from automaa_watch.outbox import StoreError, checkpoint, encode  # noqa: E402
@@ -32,12 +33,28 @@ def stamp(seconds):
 
 
 class UpstreamV1(unittest.TestCase):
+    def test_live_probe_rejects_silent_success_and_incomplete_output(self):
+        for samples in ({}, {"manual": []}, dict.fromkeys(CASES, [])):
+            with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, "incomplete"):
+                verify(samples)
+
+    def test_probe_detects_duplicate_frames_and_private_data(self):
+        before, idle, after = self.fixture()
+        frames = [before] + [idle] * 16 + [after]
+        samples = dict.fromkeys(sorted(CASES), frames)
+        with self.assertRaisesRegex(ValueError, "poll times"):
+            verify(samples)
+        frames[2] = dict(idle, extra="probe-private-account")
+        with self.assertRaisesRegex(ValueError, "private"):
+            verify(samples)
+
+    def fixture(self):
+        return json.loads((ROOT / "tests/fixtures/automaa-v1-beta8.json").read_bytes())
+
     def test_beta8_runner_and_read_only_envelope_match_without_trigger_or_step_counts(self):
         # Real RemoteStatus output from synthetic data. Only the intervening
         # idle poll times are interpolated to keep the monitor continuously online.
-        before, idle, after = json.loads(
-            (ROOT / "tests/fixtures/automaa-v1-beta8.json").read_bytes()
-        )
+        before, idle, after = self.fixture()
         timeline = [
             before,
             *(dict(idle, generatedAt=f"2026-05-29T00:{minute:02}:00Z") for minute in range(15)),
@@ -45,27 +62,15 @@ class UpstreamV1(unittest.TestCase):
             after,
         ]
         for mode in ("file", "remote"):
-            with self.subTest(mode=mode), checkpoint(None, "fixture", mode) as queue:
-                ha = HAMonitor(mode)
-                events = []
-                for item in timeline:
-                    payload = (
-                        item
-                        if mode == "file"
-                        else {"device": {"canControl": False}, "status": item}
-                    )
-                    snap = project(payload)
-                    events.extend(ha.observe(snap, snap.generated))
-                    queue.capture(
-                        snap, snap.generated, Policy(schedule_grace=900, include_started_at=True)
-                    )
+            with self.subTest(mode=mode):
+                events, pending = replay(timeline, mode)
                 expected = ["schedule.unobserved", "schedule.observed"]
                 self.assertEqual([e["type"] for e in events], expected)
-                self.assertEqual([e["type"] for e in queue.pending], expected)
+                self.assertEqual([e["type"] for e in pending], expected)
                 self.assertEqual(events[-1]["observed_at"], "2026-05-29T00:16:00+00:00")
-                self.assertEqual(queue.pending[-1]["time"], "2026-05-29T00:16:10+00:00")
+                self.assertEqual(pending[-1]["time"], "2026-05-29T00:16:10+00:00")
                 self.assertEqual(
-                    queue.pending[-1]["data"],
+                    pending[-1]["data"],
                     {
                         "plan": 1,
                         "scheduled_at": "2026-05-29T00:00:00+00:00",

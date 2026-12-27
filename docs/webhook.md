@@ -1,6 +1,6 @@
 # AutoMAA Watch
 
-AutoMAA Watch 在前台读取 [AutoMAA v1 状态](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/development/remote-status.md) 或[其他客户端的观测文件](ecosystem.md)。可输出中文、逐行 JSON 或向一个 HTTPS 地址投递事件。它独立于 Home Assistant 和 AstrBot，常规读取只用 Python 标准库。只有可选的 MXU 事件流需要 aiohttp。持久投递依赖 POSIX 文件锁，Windows 端只开放 `collect` 和 `demo`。
+AutoMAA Watch 在前台读取 [AutoMAA v1 状态](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/docs/development/remote-status.md) 或[其他客户端的观测文件](ecosystem.md)。可输出中文、逐行 JSON 或向一个 HTTPS 地址投递事件。它独立于 Home Assistant 和 AstrBot，常规读取只用 Python 标准库。只有可选的 MXU 事件流需要 aiohttp。持久投递依赖 POSIX 文件锁，Windows 端只开放 `collect` 和 `demo`。
 
 如果要发现家里 Mac 断电或休眠，**把监控进程放在另一台常在线设备上，用只读 HTTPS 配对**。同机运行时，整台 Mac 离线也会让监控一起停下。投递端自身无法上网时，消息会留在本机，恢复后才能送到。
 

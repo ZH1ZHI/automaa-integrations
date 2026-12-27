@@ -301,7 +301,7 @@ MAA Windows
 
 ### 配对远程 Mac
 
-1. 在 Mac 上启用 [AutoMAA v1 远程访问](https://github.com/Rememorio/AutoMAA/blob/a9e32421b9c29cdf9efa62e28fddc0a9d76429a7/docs/guide/remote-access.md)。从 AstrBot 所在网络确认 HTTPS 地址能访问、主机名匹配且 Python 信任证书。生成一个新的**只读**配对码，保持窗口打开。
+1. 在 Mac 上启用 [AutoMAA v1 远程访问](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/docs/guide/remote-access.md)。从 AstrBot 所在网络确认 HTTPS 地址能访问、主机名匹配且 Python 信任证书。生成一个新的**只读**配对码，保持窗口打开。
 2. 在 AstrBot 主机上使用与服务相同的系统用户和 Python 环境，进入包含 `data/` 的工作目录。容器部署时，在容器内运行，并持久化插件数据目录。将下方示例地址换成 Mac 的 HTTPS 地址，只填主机名和可选端口。按终端提示输入 12 位码。
 
    ```sh
