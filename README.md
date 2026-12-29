@@ -1,8 +1,17 @@
 # AutoMAA Integrations
 
-在 Home Assistant 和 AstrBot 中查看 [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) 与 [AutoMAA](https://github.com/Rememorio/AutoMAA) 的只读状态。MAA 支持 maa-cli 日志、MaaCore 回调和 Windows 通知。AutoMAA 支持方案、进度、理智估算和计划查询。可用 Watch 采集本机状态、订阅异常与恢复提醒，或直接在 Python 中使用共享解析库。离线演示使用虚构数据，默认不向外发送消息。
+面向 [AutoMAA](https://github.com/Rememorio/AutoMAA) 与 [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) 的社区集成，提供只读状态查询、运行报告和异常提醒，支持按需接入不同平台。
 
-**安装包**　从 [GitHub Releases](https://github.com/ZH1ZHI/automaa-integrations/releases) 选择对应版本。AstrBot 用户只需 `astrbot_plugin_automaa.zip`。还没有发布对应版本时，在仓库根目录执行 `make release`，即可用 Python 标准库构建三个独立安装包。[下载、校验与发布](docs/release.md)
+可以在 [Home Assistant](#在-home-assistant-中查看) 看仪表盘，在 [AstrBot](astrbot_plugin_automaa/README.md) 私聊查询，或用 [Watch](docs/webhook.md) 和 [Python 状态库](#python-状态库) 接入自己的应用。AutoMAA 提供方案、计划和运行记录。MAA 支持 [maa-cli 日志、MaaCore 回调和 Windows 通知](docs/ecosystem.md)。
+
+**先选版本**　[GitHub Releases](https://github.com/ZH1ZHI/automaa-integrations/releases) 的标签跟随 AstrBot 插件。Home Assistant 集成有自己的版本号。点击组件版本查看对应指南。
+
+| 获取方式 | AstrBot 插件 | Home Assistant 集成 | AutoMAA 运行报告 |
+| --- | --- | --- | --- |
+| [下载 v0.6.0 预发布包](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) | [0.6.0](https://github.com/ZH1ZHI/automaa-integrations/blob/v0.6.0/astrbot_plugin_automaa/README.md) | [0.4.2](https://github.com/ZH1ZHI/automaa-integrations/blob/v0.6.0/README.md#在-home-assistant-中查看) | 不支持 |
+| [从当前源码构建 v0.10.0](docs/release.md#本地构建) | [0.10.0](astrbot_plugin_automaa/README.md) | [0.6.0](#在-home-assistant-中查看) | [QQ 私聊或 HA 管理员卡片](#maa-报告) |
+
+要使用 `MAA 报告`，请选 **v0.10.0**。若发布页尚无此标签，在源码根目录运行 `make release`，从 `dist/release/v0.10.0/` 选取[对应安装包](docs/release.md#选择安装包)。只安装所需组件即可。离线演示使用虚构数据，默认不向外发送消息。
 
 **第一次体验**　想试试提醒和日报，只需 Python 3.11 或以上版本。在仓库根目录运行 `make reminders-demo`，打开 `dist/astrbot-reminders-demo.html`，按[离线试用步骤](#在本机体验-qq-主动提醒)模拟一次私聊，无需登录。
 
@@ -19,9 +28,9 @@
 
 **QQ 私聊**　已有 AstrBot 和 OneBot 连接时，先按[首次安装与验证](astrbot_plugin_automaa/README.md#收到第一条-qq-回复)试发 `MAA 1`。也可发送 `MAA 卡片` 查看[16 项指令图](astrbot_plugin_automaa/menu.png)，或发 `MAA 菜单` 查看文字版。收到菜单后默认可在 120 秒内直接回复一次编号。任何时候均可发完整指令。
 
-**AstrBot 0.10.0**　上课前可发 [`MAA 静默 45`](astrbot_plugin_automaa/README.md#上课时临时静默)，到期把本人匹配的 Watch 提醒合并为一份摘要。日报照常。没有订阅时，静默指令不会帮你订阅。
+**个人静默**　上课前可发 [`MAA 静默 45`](astrbot_plugin_automaa/README.md#上课时临时静默)，到期把本人匹配的 Watch 提醒合并为一份摘要。日报照常。没有订阅时，静默指令不会帮你订阅。
 
-**私聊查询**　使用[出门与上号检查](astrbot_plugin_automaa/README.md#出门与上号检查)。单次私聊可以同时查看占用情况、下一轮定时和近期理智。也可发送 [`MAA 状态图`、`MAA 理智图`、`MAA 日报图`](astrbot_plugin_automaa/README.md#图片查询) 查看手机图片。发送 `MAA 日报` 只查看一次文字汇总。图片和日报都仅限授权私聊。新功能需安装对应版本，旧版 [v0.6.0](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 仍可下载。
+**私聊查询**　使用[出门与上号检查](astrbot_plugin_automaa/README.md#出门与上号检查)。单次私聊可以同时查看占用情况、下一轮定时和近期理智。也可发送 [`MAA 状态图`、`MAA 理智图`、`MAA 日报图`](astrbot_plugin_automaa/README.md#图片查询) 查看手机图片。发送 `MAA 日报` 只查看一次文字汇总。图片和日报都仅限授权私聊。
 
 | 想知道什么 | 发送 |
 | --- | --- |
@@ -43,10 +52,10 @@
 
 **实验范围**　MaaEnd 经 MXU 读取状态的方案只核对了上游接口和模拟协议。未做真实客户端验证，默认预览和 QQ 测试不接入终末地。
 
-| 接入方式 | 数据来源 | 安装与使用 |
+| 接入方式 | 功能与数据来源 | 安装与使用 |
 | --- | --- | --- |
-| [Home Assistant 0.6.0](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) · [计划与连接监测](docs/ha-monitor.md) |
-| [AstrBot 0.10.0](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒、个人静默与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
+| [Home Assistant 集成](custom_components/automaa/) | 演示、本地文件、只读 HTTPS 配对、MAA 观测文件 | [安装集成和仪表盘卡片](#在-home-assistant-中查看) · [计划与连接监测](docs/ha-monitor.md) |
+| [AstrBot 插件](astrbot_plugin_automaa/) | 多来源图片与文字、只读 HTTPS 配对、分类提醒、个人静默与可选日报 | [查询、配对和私聊订阅](astrbot_plugin_automaa/README.md) |
 | [AutoMAA Watch](automaa_watch/) | Runner、文件、HTTPS、CLI 日志、回调、Windows 通知 | [中文预览、事件说明和 Webhook 投递](docs/webhook.md) |
 | [Python 状态库 0.8.0](custom_components/automaa/automaa_status/) | AutoMAA v1 快照及独立的客户端观测记录 | [读取快照](#python-状态库) |
 
@@ -193,7 +202,9 @@ make dist
 
 ## 在 Home Assistant 中查看
 
-1. 将 `dist/automaa-homeassistant.zip` 解压到 HA 配置目录，使 `custom_components/automaa/manifest.json` 位于配置目录下。也可以直接复制仓库内同名的组件目录。
+本节适用于集成 **0.6.0**，随 v0.10.0 打包。若下载了 v0.6.0，请使用对应的 [0.4.2 安装指南](https://github.com/ZH1ZHI/automaa-integrations/blob/v0.6.0/README.md#在-home-assistant-中查看)。升级前先[备份配置和数据](docs/release.md#升级前后怎么检查)。
+
+1. 从[发布附件或本地构建目录](docs/release.md#选择安装包)取出 `automaa-homeassistant.zip`，解压到 HA 配置目录，确认其中有 `custom_components/automaa/manifest.json`。也可以直接复制仓库内同名的组件目录。
 2. 重启 HA，在「设置 → 设备与服务 → 添加集成」中搜索 AutoMAA。HA 会提示这是自定义集成。
 3. 选择「使用内置演示」，无需准备账号或文件。示例包含两个方案，注册 6 个全局实体和每个方案 11 个实体。
 4. 如要回放本地快照，先把 [demo.json](custom_components/automaa/demo.json) 复制到 HA 配置目录的 `automaa/status.json`，再添加「读取本地 JSON 文件」。
@@ -205,7 +216,7 @@ make dist
 
 **对照两端**　运行 `make monitor-demo`，打开 `dist/ha-monitor-demo.html`。选「出门前看理智」的 08:05，切换「出门」和「理智」。账号 2 实测占比最高，账号 1 预计最早回满。手机宽度下点「模拟私聊」可看同一时刻的回复。
 
-**可选监测**　本分支的 HA 0.6.0 可在远程或本地文件条目中启用[计划与连接监测](docs/ha-monitor.md)。仍然每分钟读取一次，过期快照不再当作当前状态。新增数据源健康和每个方案的计划核对，卡片会提示顺延、未观察到启动、授权失效或主机可能离线。只产生 HA 本地事件，默认关闭。
+**可选监测**　可以在远程或本地文件条目中启用[计划与连接监测](docs/ha-monitor.md)。仍然每分钟读取一次，过期快照不再当作当前状态。新增数据源健康和每个方案的计划核对，卡片会提示顺延、未观察到启动、授权失效或主机可能离线。只产生 HA 本地事件，默认关闭。
 
 启用后还可分别勾选[待处理事项、实测理智和上号冲突提示](docs/ha-monitor.md#日常提示)。选用已有的课程日历时，待处理和高理智提醒可等到下课后再合并。已解决的事项不会重复提醒。
 

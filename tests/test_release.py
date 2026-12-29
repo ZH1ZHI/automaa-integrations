@@ -3,6 +3,8 @@
 import hashlib
 import io
 import json
+import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -135,6 +137,104 @@ class ReleaseTests(unittest.TestCase):
                     path,
                 )
 
+    def test_local_installer_links_work_outside_a_git_checkout(self):
+        with ZipFile(self.files[release.BOT]) as bot:
+            guide = bot.read("astrbot_plugin_automaa/README.md").decode()
+        self.assertNotIn("](../", guide)
+        self.assertIn(
+            "(https://github.com/ZH1ZHI/automaa-integrations/blob/main/docs/webhook.md#收到哪些事件)",
+            guide,
+        )
+        self.assertIn("](#分类提醒)", guide)
+        self.assertIn(
+            "](../docs/webhook.md)", (ROOT / "astrbot_plugin_automaa/README.md").read_text()
+        )
+
+    def test_ha_documentation_and_feedback_open_the_integration_project(self):
+        with ZipFile(self.files[release.HA]) as ha:
+            manifest = json.loads(ha.read("custom_components/automaa/manifest.json"))
+        self.assertEqual(
+            manifest["documentation"],
+            "https://github.com/ZH1ZHI/automaa-integrations#在-home-assistant-中查看",
+        )
+        self.assertEqual(
+            manifest.get("issue_tracker"), "https://github.com/ZH1ZHI/automaa-integrations/issues"
+        )
+
+    def test_current_install_guides_identify_the_components_in_the_archives(self):
+        with ZipFile(self.files[release.HA]) as ha, ZipFile(self.files[release.BOT]) as bot:
+            ha_version = json.loads(ha.read("custom_components/automaa/manifest.json"))["version"]
+            metadata = bot.read("astrbot_plugin_automaa/metadata.yaml").decode()
+            bot_version = release.plugin_tag(metadata).removeprefix("v")
+            bot_intro = bot.read("astrbot_plugin_automaa/README.md").decode().split("\n## ", 1)[0]
+        self.assertIn(bot_version, bot_intro)
+        overview = (ROOT / "README.md").read_text(encoding="utf-8")
+        current = [
+            row
+            for row in overview.splitlines()
+            if row.startswith("|") and "](docs/release.md#本地构建)" in row
+        ]
+        self.assertEqual(len(current), 1)
+        self.assertIn(f"[{bot_version}](astrbot_plugin_automaa/README.md)", current[0])
+        self.assertIn(f"[{ha_version}](#在-home-assistant-中查看)", current[0])
+        for guide in ("report.md", "ha-monitor.md"):
+            intro = (ROOT / "docs" / guide).read_text(encoding="utf-8").split("\n## ", 1)[0]
+            self.assertIn(ha_version, intro, guide)
+
+    def test_source_commit_is_only_accepted_for_a_build_with_a_full_revision(self):
+        for action, commit in (("build", SHA[:7]), ("build", "z" * 40), ("download", SHA)):
+            with (
+                self.subTest(action=action, commit=commit),
+                patch.object(sys, "argv", ["release.py", action, "--source-commit", commit]),
+                patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+                patch.object(release, "github") as api,
+                patch.object(release, "build") as build,
+            ):
+                with self.assertRaises(SystemExit) as failure:
+                    release.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn("--source-commit", errors.getvalue())
+                api.assert_not_called()
+                build.assert_not_called()
+
+    def test_archived_build_pins_cross_project_links_to_the_selected_source(self):
+        target = self.folder / "fork"
+        process = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                "-B",
+                str(ROOT / "tools/release.py"),
+                "build",
+                "--repo",
+                REPO,
+                "--source-commit",
+                SHA,
+                "--output",
+                str(target),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=self.folder,
+        )
+        self.assertEqual(process.returncode, 0, process.stderr)
+        prefix = f"https://github.com/owner/project/blob/{SHA}/"
+        with ZipFile(target / release.BOT) as bot:
+            installed = bot.read("astrbot_plugin_automaa/README.md").decode()
+        original = (ROOT / "astrbot_plugin_automaa/README.md").read_text()
+        links = re.findall(r"\]\(\.\./([^)]+)\)", original)
+        self.assertTrue(links)
+        for link in links:
+            self.assertTrue((ROOT / link.partition("#")[0]).is_file(), link)
+            self.assertIn(f"]({prefix}{link})", installed)
+        self.assertIn("](https://github.com/owner/project/releases)", installed)
+        self.assertNotIn("](../", installed)
+        with ZipFile(target / release.HA) as ha:
+            manifest = json.loads(ha.read("custom_components/automaa/manifest.json"))
+        self.assertEqual(manifest["documentation"], prefix + "README.md#在-home-assistant-中查看")
+        self.assertEqual(manifest["issue_tracker"], "https://github.com/owner/project/issues")
+
     def publish(self, revision=SHA):
         return release.publish(self.remote, REPO, "feat/sample", revision, self.files)
 
@@ -143,6 +243,33 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("/releases/tag/", self.publish())
         self.assertEqual(set(self.remote.uploads), set(self.files))
         self.assertEqual(self.remote.calls[-1][0], "PATCH")
+
+    def test_prerelease_labels_the_component_versions_in_the_built_archives(self):
+        self.files = release.build(self.folder, repo=REPO, source_commit=SHA)
+        self.publish()
+        with ZipFile(self.files[release.HA]) as ha:
+            manifest = json.loads(ha.read("custom_components/automaa/manifest.json"))
+        notes = self.remote.draft["body"]
+        self.assertIn(f"AstrBot 插件 {release.tag()}", notes)
+        self.assertIn("Home Assistant 集成 v" + manifest["version"], notes)
+        self.assertIn("(" + manifest["documentation"] + ")", notes)
+
+    def test_mislabeled_plugin_stops_before_contacting_the_release_service(self):
+        release.pack(
+            self.files[release.BOT],
+            {"astrbot_plugin_automaa/metadata.yaml": b"version: v987.65.4\n"},
+        )
+        with self.assertRaisesRegex(release.ReleaseError, "版本"):
+            self.publish()
+        self.assertEqual(self.remote.calls, [])
+
+    def test_unpublished_download_identifies_the_version_and_offers_a_local_build(self):
+        with patch.object(release, "github", return_value=lambda *_: None):
+            with self.assertRaises(release.ReleaseError) as missing:
+                release.download(REPO, release.BOT, "v9.8.7", self.folder / "download")
+        self.assertIn("v9.8.7", str(missing.exception))
+        self.assertIn("make release", str(missing.exception))
+        self.assertFalse((self.folder / "download").exists())
 
     def interrupted(self):
         def upload(*args):

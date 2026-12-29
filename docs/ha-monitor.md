@@ -1,6 +1,6 @@
 # Home Assistant 计划与连接监测
 
-适用于本分支的 Home Assistant 组件 0.5.2。默认关闭。适合让一台常开的 HA 设备查看家里 Mac 上 AutoMAA 的只读快照。也支持由外部程序更新的本地 JSON 文件。
+本页适用于 Home Assistant 集成 **0.6.0**。请先[核对安装包版本](release.md#选择安装包)。监测默认关闭。启用后，常开的 HA 设备可以定期读取 Mac 上的 AutoMAA 快照，也可以读取由外部程序更新的本地 JSON 文件。
 
 ## 先离线看一次
 
