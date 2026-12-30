@@ -1,5 +1,6 @@
 """Exercise the extracted Codex plugin over real pipes in a disposable home."""
 
+import asyncio
 import json
 import os
 import subprocess
@@ -306,6 +307,75 @@ class CodexPlugin(unittest.TestCase):
         status, plans = map(decoded, self.exchange(call("maa_status"), call("maa_schedule")))
         self.assertEqual(status["login"]["state"], "pending")
         self.assertTrue(all(plan["time_passed"] for plan in plans["plans"]))
+
+    def test_rollback_and_recovery_in_one_process(self):
+        self.install("files")
+
+        async def exercise():
+            server = await asyncio.create_subprocess_exec(
+                *self.command,
+                cwd=self.home,
+                env={"HOME": str(self.home), "PATH": os.defpath},
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+            async def send(packet):
+                server.stdin.write(json.dumps(packet).encode() + b"\n")
+                await server.stdin.drain()
+                if "id" in packet:
+                    return json.loads(await asyncio.wait_for(server.stdout.readline(), 4))
+
+            try:
+                await send(req("initialize", INIT, 1))
+                await send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+                for index, delta in enumerate((-40, -100, -10), 1):
+                    raw = self.write(age=-delta)
+                    obs = dict(
+                        format="maa-observation-v1",
+                        kind="maa-wpf",
+                        generated=raw["generatedAt"],
+                        state="polling",
+                    )
+                    (self.data / "maa-wpf.json").write_text(json.dumps(obs))
+                    status = decoded(
+                        await send(req("tools/call", {"name": "maa_status"}, 2 * index))
+                    )
+                    clients = decoded(
+                        await send(req("tools/call", {"name": "maa_clients"}, 2 * index + 1))
+                    )
+                    wpf = clients["clients"]["maa-wpf"]
+                    if delta == -100:
+                        self.assertEqual(status, {"error": "rollback", "source": "files"})
+                        self.assertEqual(wpf, {"error": "rollback"})
+                    else:
+                        self.assertEqual(status["state"], "running")
+                        self.assertEqual(wpf["state"], "polling")
+            finally:
+                server.stdin.close()
+                try:
+                    await asyncio.wait_for(server.wait(), 4)
+                except asyncio.TimeoutError:
+                    server.kill()
+                    await server.wait()
+                    raise
+                self.assertEqual(server.returncode, 0)
+                self.assertEqual(await server.stderr.read(), b"")
+
+        asyncio.run(exercise())
+
+    def test_legacy_protocol_only_gets_text(self):
+        self.install()
+        hello, result = self.exchange(
+            req("initialize", dict(INIT, protocolVersion="2024-11-05"), 1),
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            call("maa_status"),
+            initialize=False,
+        )
+        self.assertEqual(hello["result"]["protocolVersion"], "2024-11-05")
+        self.assertNotIn("structuredContent", result["result"])
+        self.assertEqual(json.loads(result["result"]["content"][0]["text"])["source"], "demo")
 
     def test_parent_link_and_untrusted_extra_properties(self):
         self.install("files")

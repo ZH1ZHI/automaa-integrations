@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>在 Codex 里问 MAA · AutoMAA Integrations</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:light;--bg:#f6f7f3;--paper:#fff;--ink:#152d2a;--muted:#536761;--edge:#dbe4df;--teal:#006853;--tint:#e1f4ea;--soft:#f3f6f3;--gold:#83430a;--warm:#fff3db;--accent:#008665}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1136px;margin:0 auto;padding:0 32px 42px}
+h1,h2,h3,p,dl,dd,pre{margin:0}
+h1{font-size:clamp(29px,4.4vw,43px);letter-spacing:-.04em;line-height:1.23}
+h2{font-size:clamp(23px,3vw,29px);letter-spacing:-.035em;line-height:1.38}
+small,.hint{font-size:13px;color:var(--muted)}
+button,summary{cursor:pointer}
+button{font:inherit;color:inherit;background:none;border:0}
+button:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid #e48821;outline-offset:2px}
+.top,.brand,.flag,.heading,nav,.row,.choice,.tool,.component{display:flex;align-items:center;gap:10px}
+.top,.heading,.row{justify-content:space-between}
+.top{padding:20px 0;border-bottom:1px solid var(--edge);font-size:14px}
+.brand{font-weight:700;letter-spacing:-.02em}
+.brand b{font-weight:500;letter-spacing:0;color:var(--muted);padding-left:12px;border-left:1px solid var(--edge)}
+.logo{background:#10473d;border-radius:10px;width:33px;height:33px;display:grid;place-items:center;flex:none}
+.flag{color:var(--teal);font-size:12px;font-weight:600;line-height:1.5;gap:7px}
+.flag::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.heading{margin:34px 0 26px;align-items:end}
+.heading p{font-size:14px;color:var(--muted);margin:9px 0 1px}
+nav{border:1px solid var(--edge);background:var(--soft);padding:4px;gap:3px;border-radius:13px}
+nav button{padding:8px 16px;border-radius:9px;white-space:nowrap;font-weight:600;font-size:14px;color:var(--muted)}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.layout{display:grid;grid-template-columns:minmax(275px,32%) minmax(0,1fr);align-items:start;gap:20px}
+.panel{background:var(--paper);min-width:0;border:1px solid var(--edge);border-radius:20px}
+aside{padding:20px 11px 12px}
+.lead{margin:0 12px 14px;color:var(--muted);font-weight:600;font-size:13px}
+#choices{display:grid;gap:3px}
+.choice{gap:12px;min-height:57px;text-align:left;width:100%;border:1px solid transparent;padding:10px 13px;border-radius:12px;line-height:1.55}
+.choice:hover,nav button:hover:not([aria-pressed=true]){background:var(--soft);color:var(--teal)}
+.choice[aria-pressed=true]{background:var(--tint);color:var(--teal);font-weight:650}
+.idx,code,pre,.n{font-family:ui-monospace,Menlo,monospace}
+.idx{font-size:12px;color:var(--muted)}
+.choice[aria-pressed=true] .idx{color:var(--teal)}
+.choice::after{margin-left:auto;content:"›";font-size:20px;color:var(--muted);opacity:.72}
+.choice[aria-pressed=true]::after{color:var(--teal);opacity:1}
+article{padding:26px 30px 21px;overflow-wrap:anywhere}
+.row{gap:8px;font-size:12px;flex-wrap:wrap}
+.tool{font-size:12px;padding:4px 10px;border-radius:7px;color:var(--teal);background:var(--tint);font-weight:600}
+#time{font-variant-numeric:tabular-nums;color:var(--muted)}
+#answer{margin:21px 0 16px}
+#answer>p{margin-top:8px;color:var(--muted);font-size:15px}
+#answer .meterbox{padding:18px 0 21px}
+#answer .row{font-size:14px;font-weight:600}
+.row strong{font-size:22px;line-height:1.4;letter-spacing:-.04em;color:var(--teal)}
+.meter{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin-top:9px}
+.meter i{display:block;background:var(--edge);height:13px;border-radius:3px}
+.meter .on{background:var(--accent)}
+dl{display:grid;background:var(--soft);border-radius:12px;padding:0 15px;margin:18px 0}
+.meterbox+dl{margin-top:0}
+.fact{display:flex;gap:14px;justify-content:space-between;padding:12px 0;align-items:baseline}
+.fact+.fact{border-top:1px solid var(--edge)}
+dt{color:var(--muted);font-size:14px}
+dd{text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.info{font-size:13px;line-height:1.7;color:var(--gold);background:var(--warm);padding:10px 14px;border-radius:10px}
+details{border-top:1px solid var(--edge);padding-top:11px;margin-top:21px}
+summary{display:block;color:var(--teal);padding:5px 0;font-size:13px;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋";float:right}
+details[open] summary::after{content:"−"}
+pre{font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-all;max-height:335px;overflow:auto;background:#112e2b;color:#d7f5ed;border-radius:11px;padding:14px;margin:8px 0}
+footer{display:flex;gap:9px;align-items:baseline;font-size:13px;color:var(--muted);padding:18px 3px}
+footer strong{color:var(--teal);white-space:nowrap}
+.chat{margin:20px 0 17px;padding:17px;background:var(--soft);border-radius:12px}
+.chat p{display:inline-block;background:var(--paper);padding:10px 16px;white-space:pre-line;border-radius:3px 14px 14px 14px;line-height:1.55;border:1px solid var(--edge)}
+.component{margin:0 0 8px;color:var(--muted);font-size:12px;font-weight:640}
+.compact{display:none}
+@media(max-width:840px){
+ main{padding:0 20px 24px}.heading{align-items:start;flex-direction:column;margin:23px 0 17px;gap:15px}
+ .layout{gap:13px;grid-template-columns:255px minmax(0,1fr)}.choice{font-size:14px;gap:8px;padding:9px}
+ article{padding:20px 19px 16px}nav button{padding:7px 16px}
+}
+@media(max-width:700px){
+ main{padding:0 16px 25px}.top{padding:14px 0}.brand{font-size:13px;gap:8px}.logo{width:29px;height:29px}
+ .brand b,.choice::after,.lead,.long{display:none}.compact{display:inline}
+ .heading{gap:12px;margin:20px 0 12px}.heading p{font-size:13px;margin-top:6px}
+ nav{display:grid;grid-template-columns:1fr 1fr;width:100%}.layout{display:block}
+ aside.panel{padding:0;background:none;border:none;margin-bottom:13px}
+ #choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#choices.notices{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .choice{background:var(--paper);justify-content:center;text-align:center;border-color:var(--edge);min-height:42px;padding:8px 5px;font-size:13px;gap:6px;border-radius:10px}
+ .choice[aria-pressed=true]{border-color:var(--teal)}.notices .idx{display:none}
+ .panel{border-radius:15px}article{padding:17px 16px 13px}#answer{margin:15px 0 13px}
+ #answer>p{font-size:14px}.fact{padding:10px 0;gap:7px}dt,dd{font-size:13px}
+ .meter{gap:3px}.meter i{height:10px}.row strong{font-size:19px}.tool,#time,.idx{font-size:11px}
+ footer{display:block;padding:14px 0;font-size:12px}footer strong{margin-right:6px}
+}
+@media(max-width:365px){main{padding:0 10px 18px}.idx{display:none}.brand{font-size:12px}.flag{font-size:11px}.fact{display:block}.fact dd{text-align:left}.choice{font-size:12px}h1{font-size:26px}}
+@media(prefers-color-scheme:dark){html{color-scheme:dark;--bg:#10221f;--paper:#192f2c;--ink:#eef7f2;--muted:#abc3b8;--edge:#37534b;--soft:#203a34;--teal:#88ecc6;--tint:#244a40;--accent:#64dbac;--gold:#f6d3a5;--warm:#413421}pre{background:#0b201d}}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3.5 17 9 6.8 14.4 17M11.9 12.4l3.1-5.6 5.5 10.2" fill="none" stroke="#87eac7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/><circle cx="9" cy="16.4" r="1.55" fill="#fff"/></svg></span>AutoMAA Integrations <b id="version"></b></div>
+  <span class="flag">模拟数据 · 离线</span>
+</div>
+<div class="heading">
+  <div><h1>在 Codex 里问 MAA</h1><p id="intro">选一个问题，看看只读工具能确认哪些信息。</p></div>
+  <nav aria-label="体验模式"><button id="queries" aria-pressed="true">只读查询</button><button id="notices" aria-pressed="false">回合提醒</button></nav>
+</div>
+<div class="layout">
+  <aside class="panel"><div id="lead" class="lead row"></div><div id="choices" role="group" aria-labelledby="lead"></div></aside>
+  <article class="panel" aria-live="polite" aria-atomic="true">
+    <div class="row"><code id="tool" class="tool"></code><span id="time"></span></div>
+    <div id="answer"></div>
+    <details id="details"><summary id="toggle">查看工具参数与返回值</summary><pre id="raw" tabindex="0"></pre></details>
+  </article>
+</div>
+<footer><strong id="footLabel"></strong><span id="footText"></span></footer>
+<noscript>请在支持本地脚本的浏览器中打开此文件。</noscript>
+</main>
+<script type="application/json" id="capture">__CAPTURE__</script>
+<script>
+__PREVIEW_JS__
+</script>
+</body>
+</html>

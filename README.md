@@ -9,7 +9,7 @@
 | QQ 私聊查状态、看报告图 | [AstrBot 插件](astrbot_plugin_automaa/README.md) | 已有 OneBot v11 时，用演示来源试发 `MAA 1` |
 | 看多个方案、计划和连接状态 | [Home Assistant 集成](docs/home-assistant.md) | 添加 AutoMAA，选择「使用内置演示」 |
 | 收到异常与恢复通知 | [AutoMAA Watch](docs/webhook.md) | 用 `make watch-demo` 看模拟事件 |
-| 在 Codex 里用自然语言查进度、理智和报告 | [Codex 插件](docs/codex.md) | `make codex` 构建独立的本地演示包 |
+| 在 Codex 里用自然语言查进度、理智和报告 | [Codex 插件](docs/codex.md) | `make codex-preview` 离线预览，`make codex` 构建插件 |
 | 接入自己的平台 | [Python 状态库](docs/development.md#python-状态库) | 读取随仓库提供的快照 |
 
 ## 快速体验

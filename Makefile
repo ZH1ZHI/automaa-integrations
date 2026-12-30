@@ -12,12 +12,15 @@ core:
 check: PYTHON = python3
 check: core test-card test-reminders test-command-card release
 
-.PHONY: codex codex-files test-codex-host
+.PHONY: codex codex-files test-codex-host codex-preview
 codex:
 	python3 -I -S -B tools/build_codex.py
 
 codex-files:
 	python3 -I -S -B tools/build_codex.py --source files
+
+codex-preview:
+	python3 -I -S -B lab/codex_preview.py
 
 test-codex-host:
 	python3 -I -S -B tests/codex_host.py

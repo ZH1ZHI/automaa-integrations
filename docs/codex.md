@@ -4,6 +4,10 @@
 
 这是一个面向本地 Codex 的社区插件。Skill `maa-status` 负责拆解问题，随包的 Python MCP 服务通过标准输入输出给出结构化结果。查询进程只读文件，不监听端口、不执行命令、不需要额外的 Python 包。工具没有配对、启动、停止、改计划或发消息的接口。
 
+## 免安装预览
+
+在源码根目录运行 `make codex-preview`，打开 `dist/automaa-codex-preview.html`。页面用新构建的演示包执行 6 次只读查询，再把工具结果和 3 种模拟提醒写入单个 HTML 文件。打开后可以离线切换问题、展开原始返回值，或查看模拟私聊和 HA 事件。示例措辞由页面编排。页面无需启动 Codex 或连接任何模型。
+
 ## 先试模拟版
 
 需要 macOS 或 Linux、能运行 `python3` 的 Python 3.10+，以及支持本地插件的 Codex 客户端。本机验证使用 Codex CLI 0.180.0-alpha.5.1。使用源码时先执行 `make codex`，产物是 `dist/automaa-codex-demo.zip`。拿到 ZIP 的用户可直接解压。
@@ -43,7 +47,7 @@ codex plugin list --marketplace automaa-integrations
 | `maa-core.json` | Watch 转换的 MaaCore 回调 | 同上 |
 | `maa-wpf.json` | Watch 转换的 Windows MAA 通知或回执 | 同上 |
 
-不强制同时配置四个来源。观测文件各自最多 65,536 字节。目录及文件使用普通本地路径，拒绝符号链接和特殊文件。建议由导出端原子替换文件，目录仅自己可读写。文件版不含内置演示数据，来源不可读时会明确报错。
+不强制同时配置四个来源。只有 `maa-cli.json` 时，可以单独问「最近看到的 maa-cli 状态如何」。没有 `status.json` 时，AutoMAA 的四个工具会报告来源不可用。观测文件各自最多 65,536 字节。目录及文件使用普通本地路径，拒绝符号链接和特殊文件。建议由导出端原子替换文件，目录仅自己可读写。使用 [Watch 采集](ecosystem.md#使用模拟输入验证采集)时，把该来源的 `--directory` 明确设为 `"$HOME/.automaa-codex"`。Watch 要求目录权限为 `0700`。它可以生成三个 MAA 观测文件，AutoMAA 的 `status.json` 仍需单独提供。文件版不含内置演示数据，来源不可读时会明确报错。
 
 - `stale` 表示距生成超过 5 分钟。`future` 表示快于本机超过 60 秒。`rollback` 表示生成时间早于本次服务进程之前接受的快照。
 - `unavailable` 表示未提供、格式不兼容或文件类型不安全。不会在答复中包含路径、异常原文或原始 JSON。
@@ -67,7 +71,7 @@ make check
 make test-codex-host
 ```
 
-宿主测试分别安装两种包，使用临时 HOME、CODEX_HOME 和模拟文件，调用 Codex App Server 读取 Skill、发现 5 个 MCP 工具，并对每个包发起 6 次工具调用。使用临时只读线程，不提交模型对话，不需要登录，结束时卸载测试插件并清理测试市场。该测试覆盖工具链，未验证模型措辞、桌面点击安装或用户实际快照。
+宿主测试分别安装两种包，使用临时 HOME、CODEX_HOME 和模拟文件，调用 Codex App Server 读取 Skill、发现 5 个 MCP 工具，并对每个包发起 6 次工具调用。文件版还用打包后的 Watch 转换合成的 CLI 和 MaaCore 输入。使用临时只读线程，不提交模型对话，不需要登录，结束时卸载测试插件并清理测试市场。该测试覆盖工具链，未验证模型措辞、桌面点击安装或用户实际快照。
 
 可选运行 `make test-codex-turns`。测试会在临时 Codex 环境中安装演示包，以 127.0.0.1 上的模拟模型发起一轮连续查询，再生成失败和中断各一轮。第一轮按脚本依次调用 `maa_status` 和 `maa_report`，校验两份结果都回到同一轮对话。该步骤不连接外部模型，也不会启动 HA 或 AstrBot。需要验证通知路径时再看[回合提醒实验](codex-notices.md)。
 

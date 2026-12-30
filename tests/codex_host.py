@@ -15,6 +15,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from build_codex import build  # noqa: E402
+from build_watch import build as build_watch  # noqa: E402
 
 MARKET = "automaa-integrations"
 ID = f"automaa@{MARKET}"
@@ -102,6 +103,8 @@ async def check_thread(server, workspace, mode):
     else:
         assert report["detail"] is None and report["problem"] == "file"
         assert clients["maa-cli"]["completed"] == 1
+        assert clients["maa-core"]["failed"] == 1
+        assert clients["maa-wpf"]["state"] == "polling"
     print(f"{mode}: skill discovered, 5 tools, 6 calls, no model turn")
 
 
@@ -141,21 +144,42 @@ async def check_mode(binary, root, env, mode):
     with installed(binary, root, env, mode):
         if mode == "files":
             data = home / ".automaa-codex"
-            data.mkdir()
+            data.mkdir(mode=0o700)
             raw = json.loads((ROOT / "custom_components/automaa/demo.json").read_bytes())
             stamp = datetime.now(timezone.utc).isoformat()
             raw["generatedAt"] = stamp
             (data / "status.json").write_text(json.dumps(raw))
-            obs = dict(
-                kind="maa-cli",
-                generated=stamp,
-                state="idle",
-                outcome="completed",
-                completed=1,
-                failed=0,
-                format="maa-observation-v1",
-            )
-            (data / "maa-cli.json").write_text(json.dumps(obs))
+            watcher = str(build_watch(root / "watch.pyz"))
+            for source, events in [
+                ("maa-cli", b"Fight Start\nFight Completed\nAllTasksCompleted\n"),
+                ("maa-core", b'{"msg":10001}\n{"msg":10000}\n{"msg":3}\n'),
+            ]:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-I",
+                        "-S",
+                        "-B",
+                        watcher,
+                        "collect",
+                        source,
+                        "--directory",
+                        str(data),
+                    ],
+                    cwd=workspace,
+                    env=env,
+                    input=events,
+                    timeout=10,
+                    check=True,
+                    capture_output=True,
+                )
+            poll = {
+                "format": "maa-observation-v1",
+                "kind": "maa-wpf",
+                "generated": stamp,
+                "state": "polling",
+            }
+            (data / "maa-wpf.json").write_text(json.dumps(poll))
         proc = await asyncio.create_subprocess_exec(
             binary,
             "app-server",
