@@ -226,6 +226,49 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             ):
                 self.assertNotIn(private, text)
 
+    async def test_beta8_reports_in_installed_private_query_client(self):
+        sys.path.insert(0, str(self.plugin.parent))
+        self.addCleanup(sys.path.remove, str(self.plugin.parent))
+        from astrbot_plugin_automaa.queries import Caller, Queries
+
+        who = Caller("aiocqhttp", "10000", "10001", "private")
+        stranger = Caller("aiocqhttp", "10000", "10003", "private")
+        config = {"source": "https", "bot_id": who.bot, "users": [who.user]}
+        bot = Queries(config, self.home / "status.json")
+        self.addAsyncCleanup(bot.close)
+        self.enterContext(patch.dict(os.environ, SSL_CERT_FILE=str(self.ca)))
+        samples = json.loads((ROOT / "tests/fixtures/automaa-v1-reports-beta8.json").read_bytes())
+        self.status = samples["complete"]["envelope"]["status"]
+        await self.invoke(*self.pair)
+        expected = {
+            "complete": "固源岩 × 4",
+            "partial": "作战待确认",
+            "warning": "已完成，有提醒",
+            "carried": "沿用上次 1 个账号",
+            "missing": "本次没有报告详情",
+            "evicted": "本次报告已不可用",
+            "revoked": "失效",
+        }
+        self.assertEqual(samples.keys(), expected.keys())
+        for case, marker in expected.items():
+            with self.subTest(case=case):
+                self.calls.clear()
+                sample = samples[case]
+                self.status = sample["envelope"]["status"]
+                self.report = sample.get("report")
+                self.mode = {401: "report-revoked", 404: "report-gone"}.get(sample["code"], "ok")
+                self.assertIsNone(await bot.answer(stranger, "MAA 报告 1"))
+                self.assertFalse(self.calls)
+                text = await bot.answer(who, "MAA 报告 1")
+                row = self.status["history"][0]
+                reads = [("GET", "/api/v1/status")]
+                if row["hasReport"]:
+                    reads.append(("GET", "/api/v1/reports/" + row["id"].lower()))
+                self.assertEqual(self.calls, reads)
+                self.assertIn(marker, text)
+                for field in ("未知活动票", TOKEN, self.origin, row["id"], row["planID"]):
+                    self.assertNotIn(field.lower(), text.lower())
+
     async def test_private_advice_one_read_no_stale_advice_after_disconnect(self):
         sys.path.insert(0, str(self.plugin.parent))
         self.addCleanup(sys.path.remove, str(self.plugin.parent))

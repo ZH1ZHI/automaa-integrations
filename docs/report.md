@@ -60,4 +60,4 @@ HA 在同一来源的两次轮询之间也会核对最近一次有效的快照�
 
 报告详情不参与常规轮询、定时日报或 Watch 推送。集成不会把详情写入 HA 实体或提醒队列。消息平台、接收设备和自行保存的动作响应仍可能保留内容。分享截图前请检查账号编号、时间和掉落信息。
 
-[返回首页](../README.md#maa-报告) · [离线验证方法](verification.md#maa-报告) · [模拟 v1 样本](../tests/fixtures/automaa-v1-report.json)
+[返回首页](../README.md#maa-报告) · [离线验证方法](verification.md#maa-报告) · [模拟 v1 样本](../tests/fixtures/automaa-v1-report.json) · [上游七种报告场景](verification.md#报告接口)
