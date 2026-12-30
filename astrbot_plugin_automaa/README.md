@@ -1,12 +1,14 @@
 # MAA 与 AutoMAA 查询与提醒
 
+本页适用于 **AstrBot 插件 0.10.0**。从 v0.6.0 发布页下载的插件请参阅 [0.6.0 版指南](https://github.com/ZH1ZHI/automaa-integrations/blob/v0.6.0/astrbot_plugin_automaa/README.md)。该版支持状态查询和基础提醒，尚无报告、分类订阅和个人静默。
+
 通过 AstrBot 的 aiocqhttp 适配器使用 OneBot v11，在 QQ 查询 MAA 状态、接收每日汇总或订阅 [AutoMAA Watch](../docs/webhook.md) 分类提醒。插件用固定规则处理命令，不调用模型，不执行游戏任务。**默认没有授权用户，主动提醒和日报关闭。** 升级保留原有 Watch 订阅，不会自动开通日报。
 
 ## 收到第一条 QQ 回复
 
 已有 AstrBot 和可用的 aiocqhttp（OneBot v11）连接时，按下面三步试用。只想在本机看效果，可以直接跳到[离线体验](#先用模拟数据体验)。
 
-1. 从 [GitHub Releases](https://github.com/ZH1ZHI/automaa-integrations/releases) 下载对应版本的 `astrbot_plugin_automaa.zip`，在 AstrBot 插件管理页上传。需要从源码构建时，在仓库根目录运行 `python3 -I -S -B tools/build_astrbot.py`，上传 `dist/` 下生成的 ZIP。仓库源码包和插件子目录都不能直接安装。
+1. 在 [GitHub Releases](https://github.com/ZH1ZHI/automaa-integrations/releases) 选择 v0.10.0 的 `astrbot_plugin_automaa.zip`。若尚未发布，在当前源码根目录运行 `python3 -I -S -B tools/build_astrbot.py`，取出 `dist/` 下生成的同名 ZIP。在 AstrBot 插件管理页上传该 ZIP。仓库源码包和插件子目录都不能直接安装。
 2. 打开插件设置。将「机器人 QQ 号」填为**接收指令的号**，在「允许查询的 QQ 号」中加入**发送指令的好友号**。两者不同。先保留 `source=demo`、`groups=[]`、`notify_mode=off`，保存并重载插件。
 3. 用刚加入的好友号私聊机器人，发送 `MAA 1`。收到带「【模拟】」的 AutoMAA 方案 1 和 40% 进度就说明查询链路可用。再发 `MAA 卡片`，收到后在 120 秒内回复 `11`，应能看到运行时长。
 
@@ -366,7 +368,7 @@ python3 -I -B data/plugins/astrbot_plugin_automaa/pairing.py logout
 
 ### 计划提醒的三个时间
 
-本分支的 0.10.0 插件同时接受原格式和带启动时间的计划提醒。先升级插件，再在同版 Watch 的 `watch` 命令中使用 `--schedule-grace-minutes 15 --include-started-at`。上游 AutoMAA 只需提供现有 v1 状态。旧接收端请保留默认参数。
+插件 0.10.0 同时接受原格式和带启动时间的计划提醒。先升级插件，再在同版 Watch 的 `watch` 命令中使用 `--schedule-grace-minutes 15 --include-started-at`。上游 AutoMAA 只需提供现有 v1 状态。旧接收端请保留默认参数。
 
 - 「计划」是监测时提前看到的预计时间，「启动」是同方案在这一轮的启动记录，「发现」是 Watch 读到证据的时间。均为北京时间。旧消息缺少「启动」时不推算。
 - 同方案手动补跑也会出现启动记录。橙色提示仅确认见到记录，无法证明定时功能恢复或任务成功。可用 `MAA 上次` 看运行结果。

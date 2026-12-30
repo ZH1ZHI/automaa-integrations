@@ -16,14 +16,15 @@ from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import build_astrbot  # noqa: E402
 import build_watch  # noqa: E402
+from install_archive import pack  # noqa: E402
 
-REPO = "ZH1ZHI/automaa-integrations"
+REPO = build_astrbot.REPO
 BOT = "astrbot_plugin_automaa.zip"
 HA = "automaa-homeassistant.zip"
 WATCH = "automaa-watch.pyz"
@@ -34,6 +35,8 @@ HA_FILES = (
     "__init__.py",
     "advice.py",
     "binary_sensor.py",
+    "brand/icon.png",
+    "brand/icon@2x.png",
     "config_flow.py",
     "coordinator.py",
     "entity.py",
@@ -55,42 +58,43 @@ class ReleaseError(Exception):
     pass
 
 
-def tag() -> str:
-    raw = (ROOT / "astrbot_plugin_automaa/metadata.yaml").read_text(encoding="utf-8")
+def plugin_tag(raw: str) -> str:
     match = re.search(r"^version: (v[0-9]+\.[0-9]+\.[0-9]+)$", raw, re.M)
     if not match:
         raise ReleaseError("无法从插件 metadata.yaml 确定版本。")
     return match[1]
 
 
-def pack(path: Path, entries: dict[str, bytes]):
-    # Stable ordering, member timestamps and permissions across clean checkouts.
-    with ZipFile(path, "w") as z:
-        for name, data in sorted(entries.items()):
-            info = ZipInfo(name)
-            info.create_system = 3
-            info.external_attr = 0o100644 << 16
-            z.writestr(info, data, compress_type=ZIP_DEFLATED)
-    with ZipFile(path) as z:
-        if z.testzip() is not None or set(z.namelist()) != entries.keys():
-            raise ReleaseError("压缩包验证失败。")
+def tag() -> str:
+    return plugin_tag((build_astrbot.PLUGIN / "metadata.yaml").read_text(encoding="utf-8"))
 
 
-def build(directory: Path) -> dict[str, Path]:
+def build_ha(directory: Path, *, repo: str = REPO, source_commit: str | None = None) -> Path:
+    """Use one allowlist for the developer ZIP and the published HA installer."""
+    files = {n: (build_astrbot.COMPONENT / n).read_bytes() for n in HA_FILES}
+    if source_commit or repo != REPO:
+        manifest = json.loads(files["manifest.json"])
+        root = f"https://github.com/{repo}"
+        guide = f"{root}/blob/{source_commit}/README.md" if source_commit else root
+        manifest["documentation"] = guide + "#" + urlsplit(manifest["documentation"]).fragment
+        manifest["issue_tracker"] = root + "/issues"
+        files["manifest.json"] = (
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+        ).encode()
+    return pack(
+        directory / HA, {"custom_components/automaa/" + n: data for n, data in files.items()}
+    )
+
+
+def build(
+    directory: Path, *, repo: str = REPO, source_commit: str | None = None
+) -> dict[str, Path]:
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory) as tmp:
         work = Path(tmp)
-        for name, builder in ((BOT, build_astrbot.build), (WATCH, build_watch.build)):
-            with ZipFile(builder(work / "input.zip")) as z:
-                entries = {n: z.read(n) for n in z.namelist()}
-            pack(work / name, entries)
-        pack(
-            work / HA,
-            {
-                "custom_components/automaa/" + n: (build_astrbot.COMPONENT / n).read_bytes()
-                for n in HA_FILES
-            },
-        )
+        build_astrbot.build(work / BOT, repo=repo, ref=source_commit or "main")
+        build_watch.build(work / WATCH)
+        build_ha(work, repo=repo, source_commit=source_commit)
         (work / SUMS).write_bytes(
             "".join(
                 f"{hashlib.sha256((work / n).read_bytes()).hexdigest()}  {n}\n"
@@ -192,15 +196,20 @@ def check_draft(draft: dict, expected: dict, identifier: int, files: dict[str, P
 def publish(
     api, repo: str, branch: str, commit: str, files: dict[str, Path], *, resume: int | None = None
 ) -> str:
-    version = tag()
+    with ZipFile(files[BOT]) as archive:
+        version = plugin_tag(archive.read("astrbot_plugin_automaa/metadata.yaml").decode("utf-8"))
+    if version != tag():
+        raise ReleaseError("安装包与当前源码的插件版本不一致，请重新构建。")
+    with ZipFile(files[HA]) as archive:
+        manifest = json.loads(archive.read("custom_components/automaa/manifest.json"))
     check_refs(api, branch, commit, version)
     source = f"https://github.com/{repo}/blob/{commit}"
     notes = (
-        f"AstrBot {version} · 预发布测试版。\n\n"
-        f"- QQ 私聊可查 MAA 报告和报告图，支持个人静默、分类提醒与可选日报。上传 \x60{BOT}\x60。[安装指南]({source}/astrbot_plugin_automaa/README.md)\n"
-        f"- Home Assistant 管理员可在卡片上查看报告，另有计划与连接监测、课程静默与实测理智提示。下载 \x60{HA}\x60。[配置指南]({source}/README.md)\n"
-        f"- 独立状态监控工具 \x60{WATCH}\x60。[Watch 说明]({source}/docs/webhook.md)\n\n"
-        "按需下载附件，校验值见 \x60SHA256SUMS\x60。默认使用模拟数据。GitHub 自动生成的源码压缩包用于开发。"
+        "各组件独立安装，按需选择。\n\n"
+        f"- AstrBot 插件 {version}。上传 `{BOT}`，在私聊查看 MAA 报告、设置静默和分类提醒。[安装指南]({source}/astrbot_plugin_automaa/README.md)\n"
+        f"- Home Assistant 集成 v{manifest['version']}。下载 `{HA}`，查看运行报告、计划和连接状态。[配置指南]({manifest['documentation']})\n"
+        f"- 独立状态监控工具 `{WATCH}`。[Watch 说明]({source}/docs/webhook.md)\n\n"
+        "校验值见 `SHA256SUMS`。默认使用模拟数据。GitHub 自动生成的源码压缩包用于开发。"
     )
     spec = {
         "tag_name": version,
@@ -276,7 +285,9 @@ def download(repo: str, name: str, version: str, target: Path) -> Path:
         raise ReleaseError("版本或文件名无效。")
     meta = github(repo)("GET", f"/releases/tags/{version}")
     if not meta or meta["draft"] or meta["tag_name"] != version:
-        raise ReleaseError("未找到可下载的版本。")
+        raise ReleaseError(
+            f"未找到可下载的版本 {version}。请用 --tag 指定已发布版本，或用 make release 构建当前源码。"
+        )
     assets = [a for a in meta.get("assets", []) if a.get("name") == name]
     if (
         len(assets) != 1
@@ -303,15 +314,22 @@ def git(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "prerelease", "download"))
+    parser.add_argument("action", choices=("build", "build-ha", "prerelease", "download"))
     parser.add_argument("--repo", default=REPO)
     parser.add_argument("--asset", choices=ASSETS, default=BOT)
     parser.add_argument("--tag", default=tag())
     parser.add_argument("--output", type=Path)
     parser.add_argument(
+        "--source-commit", help="Pin installer docs to this full Git commit (build only)."
+    )
+    parser.add_argument(
         "--resume-draft", type=int, metavar="ID", help="Resume this exact matching prerelease draft"
     )
     args = parser.parse_args()
+    if args.source_commit is not None and (
+        args.action != "build" or not re.fullmatch(r"[0-9a-f]{40}", args.source_commit)
+    ):
+        parser.error("--source-commit 仅用于 build，需指定 40 位小写十六进制提交号。")
     if args.resume_draft is not None and (args.action != "prerelease" or args.resume_draft <= 0):
         parser.error("--resume-draft 仅用于指定有效的预发布草稿编号。")
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*", args.repo):
@@ -321,8 +339,16 @@ def main():
         return
     if args.tag != tag():
         raise ReleaseError("请使用插件中声明的版本。")
+    if args.action == "build-ha":
+        print(build_ha(args.output or ROOT / "dist", repo=args.repo))
+        return
     if args.action == "build":
-        for file in build(args.output or ROOT / "dist/release" / tag()).values():
+        files = build(
+            args.output or ROOT / "dist/release" / tag(),
+            repo=args.repo,
+            source_commit=args.source_commit,
+        )
+        for file in files.values():
             print(file)
         return
     # Keep release credentials out of git and the isolated build subprocess.
@@ -350,6 +376,10 @@ def main():
                 "-B",
                 "tools/release.py",
                 "build",
+                "--repo",
+                args.repo,
+                "--source-commit",
+                commit,
                 "--output",
                 str(folder / "assets"),
             ],

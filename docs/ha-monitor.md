@@ -1,10 +1,10 @@
 # Home Assistant 计划与连接监测
 
-适用于本分支的 Home Assistant 组件 0.5.2。默认关闭。适合让一台常开的 HA 设备查看家里 Mac 上 AutoMAA 的只读快照。也支持由外部程序更新的本地 JSON 文件。
+本页适用于 Home Assistant 集成 **0.6.0**。请先[核对安装包版本](release.md#选择安装包)。监测默认关闭。启用后，常开的 HA 设备可以定期读取 Mac 上的 AutoMAA 快照，也可以读取由外部程序更新的本地 JSON 文件。
 
 ## 先离线看一次
 
-在[安装开发依赖](../README.md#在本机试用)后运行 `make monitor-demo`，直接打开 `dist/ha-monitor-demo.html`。页面使用 HA Core 加载组件 ZIP 后采集的模拟实体，卡片代码与安装包相同。无需网络、QQ、MAA、游戏或真实配对码。
+在[安装开发依赖](development.md#准备开发环境)后运行 `make monitor-demo`，直接打开 `dist/ha-monitor-demo.html`。页面使用 HA Core 加载组件 ZIP 后采集的模拟实体，卡片代码与安装包相同。无需网络、QQ、MAA、游戏或真实配对码。
 
 1. 选择「未见启动」，依次点击 08:14、08:15 和 08:16。方案 01 在 08:00 到点，宽限期结束才提醒，下一次轮询保持原提示。
 2. 点击 08:18。读到同方案 08:17 的启动记录，新增一条 `schedule.observed` 事件。手动补跑和定时迟到看起来相同。
@@ -35,7 +35,7 @@ make astrbot watch ha-zip
 
 ## 在自己的 HA 中启用
 
-1. [安装组件和卡片](../README.md#在-home-assistant-中查看)。已有旧版时替换整个 `custom_components/automaa`、重启 HA 并重新加载仪表盘。确认 `manifest.json` 的版本。
+1. [安装组件和卡片](home-assistant.md#安装和首次验证)。已有旧版时替换整个 `custom_components/automaa`、重启 HA 并重新加载仪表盘。确认 `manifest.json` 的版本。
 2. 添加「读取本地 JSON 文件」或「配对远程 Mac」。先确认「快照时间」在更新。静态演示、MAA CLI、MaaCore、Windows MAA 和 MXU 条目没有这组选项。
 3. 在「设置 → 设备与服务 → AutoMAA」打开对应条目的配置，开启「启用只读监测」。建议先用 15 分钟的宽限期和 3 次连续异常。
 4. 可选择 HA 已有的维护开关或日历。远程来源还可选择已有的 Mac 可达性二进制传感器。没有相应实体时留空。

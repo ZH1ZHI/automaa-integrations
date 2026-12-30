@@ -1,9 +1,13 @@
 """Build the standalone standard-library watcher from an explicit file list."""
 
+import sys
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+from install_archive import pack  # noqa: E402
+
 COMPONENT = ROOT / "custom_components" / "automaa"
 WATCH_FILES = (
     "__init__.py",
@@ -20,24 +24,22 @@ WATCH_FILES = (
 
 
 def build(output: Path) -> Path:
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
-        archive.writestr(
-            "__main__.py", "from automaa_watch.cli import main\nraise SystemExit(main())\n"
-        )
-        for file in WATCH_FILES:
-            archive.write(ROOT / "automaa_watch" / file, f"automaa_watch/{file}")
-        for file in (
-            "__init__.py",
-            "remote.py",
-            "report.py",
-            "drop_names.py",
-            "ecosystem.py",
-            "mxu.py",
-        ):
-            archive.write(COMPONENT / "automaa_status" / file, f"automaa_status/{file}")
-        archive.write(COMPONENT / "demo.json", "automaa_watch/demo.json")
-    return output
+    entries = {
+        "__main__.py": b"from automaa_watch.cli import main\nraise SystemExit(main())\n",
+        "automaa_watch/demo.json": (COMPONENT / "demo.json").read_bytes(),
+    }
+    for file in WATCH_FILES:
+        entries[f"automaa_watch/{file}"] = (ROOT / "automaa_watch" / file).read_bytes()
+    for file in (
+        "__init__.py",
+        "remote.py",
+        "report.py",
+        "drop_names.py",
+        "ecosystem.py",
+        "mxu.py",
+    ):
+        entries[f"automaa_status/{file}"] = (COMPONENT / "automaa_status" / file).read_bytes()
+    return pack(output, entries)
 
 
 if __name__ == "__main__":

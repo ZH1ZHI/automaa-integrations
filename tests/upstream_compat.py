@@ -1,6 +1,7 @@
 """Optional macOS check against a trusted local AutoMAA commit, using synthetic data only."""
 
 import argparse
+import asyncio
 import json
 import os
 import shutil
@@ -14,9 +15,10 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path[:0] = [str(ROOT / "custom_components/automaa"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "custom_components/automaa"), str(ROOT), str(HERE)]
 from automaa_status import project  # noqa: E402
 from monitor import Monitor as HAMonitor  # noqa: E402
+from upstream_reports import verify_reports  # noqa: E402
 
 from automaa_watch.events import Policy  # noqa: E402
 from automaa_watch.outbox import checkpoint  # noqa: E402
@@ -85,6 +87,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path, help="trusted local AutoMAA Git repository")
     parser.add_argument("ref", help="local Git reference or commit, for example upstream/main")
+    parser.add_argument(
+        "--dump-reports", action="store_true", help="Print validated synthetic report fixtures only"
+    )
     args = parser.parse_args()
     git = ["git", "-C", str(args.repo)]
     env = dict(os.environ, GIT_NO_LAZY_FETCH="1")
@@ -122,8 +127,17 @@ def main():
                 TZ="Asia/Shanghai",
             ),
         )
-        verify(json.loads(raw))
-    print(f"AutoMAA {commit}: 5 scenarios × 18 snapshots × 2 v1 formats passed for HA and Watch.")
+        data = json.loads(raw)
+        verify(data["schedules"])
+        asyncio.run(verify_reports(data["reports"]))
+    if args.dump_reports:
+        for sample in data["reports"].values():
+            # The server generates a fresh control revision. Read-only clients do not use it.
+            sample["envelope"].pop("revision", None)
+        print(json.dumps(data["reports"], sort_keys=True, ensure_ascii=False, indent=2))
+        return
+    print(f"AutoMAA {commit}: 5 schedules × 18 snapshots × 2 v1 formats passed for HA and Watch.")
+    print("7 in-process report scenarios passed for the HA client and packaged AstrBot.")
 
 
 if __name__ == "__main__":

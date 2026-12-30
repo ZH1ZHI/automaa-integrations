@@ -1,13 +1,16 @@
 PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
-COMPONENT := custom_components/automaa
 ASTRBOT_PYTHON ?= .lab/venv/bin/python
 LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa automaa_watch
 
-.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook notify-demo
+.PHONY: check test core test-card demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook notify-demo
 
 core:
 	$(PYTHON) -I -S -B -m unittest discover -s tests -v
+
+# A clean checkout only needs Python and Node. Keep HA and AstrBot tests opt-in.
+check: PYTHON = python3
+check: core test-card test-reminders test-command-card release
 
 .PHONY: release prerelease download
 release:
@@ -19,8 +22,10 @@ prerelease:
 download:
 	python3 -I -S -B tools/release.py download
 
-test: core
+test-card:
 	node --test tests/card.test.mjs
+
+test: core test-card
 	$(PYTHON) -I tests/ha_offline.py -v
 
 test-https: astrbot
@@ -58,7 +63,7 @@ test-astrbot-delivery: astrbot watch
 test-astrbot-dashboard: astrbot
 	$(ASTRBOT_PYTHON) -I -B tests/astrbot_dashboard.py
 
-.PHONY: test-stack test-insights ha-zip
+.PHONY: test-stack test-insights ha-zip test-hacs
 test-insights: astrbot watch ha-zip
 	$(ASTRBOT_PYTHON) -I -B tests/insights_loopback.py "$(PYTHON)"
 
@@ -117,8 +122,10 @@ ecosystem-demo: astrbot reminders-demo
 	$(PYTHON) -I -B tests/preview_offline.py
 
 ha-zip:
-	mkdir -p dist
-	zip -q -X -FS dist/automaa-homeassistant.zip $(COMPONENT)/*.py $(COMPONENT)/automaa_status/*.py $(COMPONENT)/manifest.json $(COMPONENT)/services.yaml $(COMPONENT)/demo.json $(COMPONENT)/demo_reports.json $(COMPONENT)/translations/*.json $(COMPONENT)/www/*.js
+	python3 -I -S -B tools/release.py build-ha
+
+test-hacs: ha-zip
+	$(PYTHON) -I -B tests/hacs_offline.py "$(HACS_ZIP)"
 
 .PHONY: monitor-demo test-monitor-calendar test-monitor-cadence test-schedule-delivery
 .PHONY: report-demo

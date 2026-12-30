@@ -11,9 +11,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant import bootstrap, config_entries, core, loader
+from homeassistant.components.brands import BrandsIntegrationView
+from homeassistant.components.http import KEY_AUTHENTICATED
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import translation
 
@@ -103,6 +105,25 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
             blocking=True,
             return_response=True,
         )
+
+    async def test_ha_serves_local_brand_for_both_themes_and_pixel_densities(self):
+        integration = (await loader.async_get_custom_components(self.hass))["automaa"]
+        self.assertTrue(integration.has_branding)
+        view = BrandsIntegrationView(self.hass)
+        request = MagicMock(query={})
+        request.__getitem__.side_effect = {KEY_AUTHENTICATED: True}.__getitem__
+        brand = self.dir / "custom_components/automaa/brand"
+        with patch.dict(self.hass.data, {"brands": []}):
+            for scale in ("", "@2x"):
+                for kind in ("icon", "logo", "dark_icon", "dark_logo"):
+                    image = f"{kind}{scale}.png"
+                    # HA 2026.12 resolves missing wide logos to icon.png even at 2x.
+                    icon = f"icon{scale}.png" if kind.endswith("icon") else "icon.png"
+                    with self.subTest(image=image):
+                        response = await view.get(request, "automaa", image)
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(response.content_type, "image/png")
+                        self.assertEqual(response.body, (brand / icon).read_bytes())
 
     async def test_report_demo_and_file_only_on_admin_request(self):
         from homeassistant.exceptions import ServiceValidationError, Unauthorized
@@ -235,8 +256,8 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
                 data = dict(status=self.fixture, device=dict(canControl=False))
             else:
                 self.assertTrue(route.startswith("reports/"))
-                if on_detail:
-                    await on_detail()
+                if on_detail and (response := await on_detail()) is not None:
+                    return response
                 data = demo[route.split("/")[1]]
             return Response(200, json.dumps(data).encode())
 
@@ -246,8 +267,59 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
             form["flow_id"], {"origin": "https://example.invalid", "code": "012345678912"}
         )
         await self.hass.async_block_till_done()
+        self.assertFalse(any(path.startswith("reports/") for path in routes))
         routes.clear()
         return result["result"].runtime_data, routes, start
+
+    async def test_beta8_reports_reach_only_the_admin_response(self):
+        from homeassistant.exceptions import Unauthorized
+
+        from custom_components.automaa.automaa_status.remote import Response
+
+        samples = json.loads((ROOT / "tests/fixtures/automaa-v1-reports-beta8.json").read_bytes())
+        sample = samples["complete"]
+        self.fixture = sample["envelope"]["status"]
+
+        async def detail():
+            return Response(sample["code"], json.dumps(sample.get("report", {})).encode())
+
+        _, routes, start = await self._pair_for_report(detail)
+        hub = self.entity("state", mode="remote").entity_id
+        states = list(self.hass.states.async_all())
+        with self.assertRaises(Unauthorized):
+            await self.ask_report(hub, admin=False)
+        self.assertFalse(routes)
+        expected = {
+            "complete": "固源岩",
+            "partial": "作战待确认",
+            "warning": "MaaTools",
+            "carried": None,
+            "missing": "no_report",
+            "evicted": "report_gone",
+            "revoked": "invalid_auth",
+        }
+        self.assertEqual(samples.keys(), expected.keys())
+        for tick, (case, marker) in enumerate(expected.items(), 1):
+            with self.subTest(case=case):
+                routes.clear()
+                sample = samples[case]
+                self.fixture = sample["envelope"]["status"]
+                self.fixture["generatedAt"] = (start + timedelta(seconds=tick)).isoformat()
+                result = await self.ask_report(hub)
+                row = self.fixture["history"][0]
+                reads = ["status"] + (["reports/" + row["id"].lower()] if row["hasReport"] else [])
+                self.assertEqual(routes, reads)
+                if case == "carried":
+                    self.assertEqual(result["detail"]["carried"], 1)
+                    self.assertFalse(result["detail"]["accounts"])
+                elif sample["code"] == 200:
+                    self.assertIn(marker, str(result["detail"]))
+                else:
+                    self.assertEqual(result["problem"], marker)
+                    self.assertIsNone(result["detail"])
+                for field in ("未知活动票", "Offline probe", row["id"], row["planID"]):
+                    self.assertNotIn(field.lower(), str(result).lower())
+                self.assertEqual(states, list(self.hass.states.async_all()))
 
     async def test_report_refuses_reverse_time_between_and_across_polls(self):
         coord, routes, start = await self._pair_for_report()

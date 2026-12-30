@@ -1,5 +1,41 @@
 # MAA 只读联调记录
 
+## HACS 自定义仓库
+
+已用 HACS 2.0.5 的安装代码做离线检查。[测试脚本](../tests/hacs_offline.py)在临时目录加载原版安装包，模拟 GitHub 的仓库信息、文件树和下载响应，全程禁用网络。实际环境只需[按安装指南操作](home-assistant.md#通过-hacs-自定义仓库安装)。
+
+1. 准备 [HA 开发环境](development.md#准备开发环境)，另行下载 [HACS 2.0.5](https://github.com/hacs/integration/releases/tag/2.0.5) 的 `hacs.zip`，保存在仓库外，无需安装到 HA。
+2. 在仓库根目录运行 `make test-hacs HACS_ZIP="/path/to/hacs.zip"`。脚本先核对原始 ZIP 的 SHA-256，再加载安装代码。换版本需要重新核对测试依赖和校验值。
+
+| 模拟场景 | 检查结果 |
+| --- | --- |
+| 仅有旧预发布版，未启用测试版 | 选择 `main`，读取两份清单，安装目录与手动包一致 |
+| 存在稳定标签 | 选择合成的 `v1.0.0`，从标签源码中提取组件。该标签只用于测试 |
+| 分支源码 ZIP 不可用 | 回退到逐文件下载，组件文件内容一致。还检查了 HACS 生成的两份 JavaScript 压缩副本 |
+
+`make check` 会比较源码和手动 ZIP 的文件、版本和图标尺寸，无需下载 HACS。`make dist` 还会使用 HA Core 的品牌图接口检查浅色、深色和高清资源。真实 HACS 界面、GitHub 授权、商店审核和卸载流程未覆盖。
+
+## 安装包升级验证
+
+目标版本为 AstrBot 插件 0.10.0 和 Home Assistant 集成 0.6.0。旧包从本地 Git 归档重建。提交 `22f9e0b` 生成的三个安装包及 `SHA256SUMS` 均与 [v0.6.0 预发布附件](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 的 SHA-256 一致。其余起点为开发提交，版本号相同的构建也可能有差异。
+
+每条路径从空目录开始。先用旧包写入合成数据，每次换包或重启都使用新的 Python 进程，保留这一条路径的配置和数据。共验证 21 条路径、85 次进程启动。
+
+| 入口 | 路径与起点 | 核对结果 |
+| --- | --- | --- |
+| AstrBot 插件 | 10 条。分别从 `22f9e0b`、`3a17579`、`088e588`、`d806b08`、`fbd0f16`、`58b147c` 直升，另测逐版升级和三种 0.9.x 静默期间升级 | 保留订阅类别和日报时间。撤权好友被清理，剩余好友的待发事件到期后只重试一次。静默到期时两条合为一份，当天日报未重复，次日收到一份模拟日报 |
+| Home Assistant Core | 8 条。分别从 `22f9e0b`、`3a17579`、`16ddecf`、`bf7a57e`、`088e588`、`fbd0f16`、`58b147c` 直升，另测逐版升级 | 本地文件条目的实体 ID、自定义名称和选项保留。仅开基础监测的 31 个实体重启后保持不变。全部提示开启时为 36 个，持续待核对的状态重启后不重复产生事件 |
+| Watch | 3 条。从 `22f9e0b` 的待重试队列升级，分别覆盖直接重启、旧版先重启和再次发送失败 | 保留原事件 ID 和重试时刻。两轮连续计划各有独立事件，模拟恢复后按顺序送达，再次启动队列为空 |
+
+另做了 5 组完整应用升级检查，每组依次启动旧版、新版，再重启一次新版。
+
+- AstrBot Core 4.29.4 分别加载插件 0.6.0、0.9.0 和 0.9.2，再替换为 0.10.0。授权、别名和订阅保留，日报仍关闭。模拟 OneBot 共收到 64 条私聊回复，其中 6 条含报告图。15 次未授权查询均无回复。
+- Home Assistant Core 2026.12.3 分别加载集成 0.4.2 和 0.5.3，再替换为 0.6.0。演示和文件两个条目原有的 56 个实体都保留。管理员可查演示详情，文件来源只有摘要，过期时不返回详情。普通用户、停用用户和缺少用户身份的请求共 24 次，全部被拒绝。报告查询前后的实体状态一致。
+
+测试使用临时配置目录，直接替换组件文件。未测试平台管理器的卸载行为、真实账号、游戏、远程配对或真实消息送达。实际更新请先看[备份与回退步骤](release.md#升级前后怎么检查)。
+
+可在 Python 3.11 及以上版本执行 `python3 -I -S -B -m unittest discover -s tests -p test_release.py`，检查当前包内链接、版本、校验清单、模拟上传和下载。该命令无需令牌，不执行跨版本冷启动，也不会创建 GitHub 发布记录。
+
 ## MAA 报告
 
 - `make report-demo` 从两个安装包读取演示数据，经过插件的查询入口与 HA 的管理员动作，生成 `dist/maa-report.html`。离线校验包括完成后有提醒、正常掉落、待确认结算、详情已失效四种场景。详见[操作指南](report.md)。
@@ -15,12 +51,26 @@
 
 [脱敏样例](../tests/fixtures/automaa-v1-beta8.json) 来自 [AutoMAA beta.8 的 RemoteStatus](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/Sources/AutoMAAKit/RemoteStatus.swift#L65-L134)。用虚构方案和运行记录在临时目录中生成，保留三份原始状态的字段。测试在空闲时补入分钟轮询，先读到 08:00 定时，08:15 仍未见启动，08:16:10 读到 08:16:00 的记录。Runner JSON 和只读响应外层分别验证一次。两者都不含启动来源。执行下方单元测试无需启动 AutoMAA 或编译 Swift。
 
-在[本机试用](../README.md#在本机试用)的开发环境中执行 `make test-schedule-delivery`。此测试加载 HA、Watch 和 AstrBot 插件三个安装包，使用临时数据目录。网络连接被禁用，配对、HTTPS 响应、签名请求的传输和好友回执都在进程里模拟。不需要 AstrBot 服务或 QQ 账号。
+在[本机试用](development.md#准备开发环境)的开发环境中执行 `make test-schedule-delivery`。此测试加载 HA、Watch 和 AstrBot 插件三个安装包，使用临时数据目录。网络连接被禁用，配对、HTTPS 响应、签名请求的传输和好友回执都在进程里模拟。不需要 AstrBot 服务或 QQ 账号。
 
 - 加速模式从模拟的闰日跨到次日。31 次读取分别核对计划时间、HA 实体、HA 本地事件、Watch 事件和订阅者队列。宽限期设为 2 分钟。两次连续未见启动后，第二次迟到的运行只解除第二条提醒。另查串行顺延、单次断线、下一轮准时启动、历史截断和改期。
 - 预期有 4 次未见启动和 3 次观察到同方案启动。前两次补发分别来自历史记录和当前运行，核对 Watch 的 `started_at` 和 HA 的 `observed_at`。最后一次模拟旧格式，QQ 不补写启动行。第一条签名请求已入库，模拟丢失响应，重投后按事件 ID 去重。每次读取都会重新打开两端的队列。一位好友即时收到 7 份，另一位前 3 条合为一份，摘要明确拒收一次后重试，再收到 4 份单条，共确认 12 份。这里的确认均来自模拟回执。
 - 先完成上述构建，再运行 `.venv/bin/python -I -B tests/schedule_delivery.py --wall`，HA 以真实一分钟间隔轮询，约半小时。每次 HA 读取后给打包的 Watch 和插件传入同一时点的模拟数据。命令不创建实际订阅，不运行常驻服务。
 - 单独运行 `python3 -I -S -B -m unittest discover -s tests -p test_schedule_alignment.py`，不需要 HA 环境。这组测试还核对重启、方案序号变化、旧队列读取、状态损坏和回退兼容性。见[连续计划说明](webhook.md#连续计划如何判断)。
+
+## maa-cli 任务和 MaaCore 回调
+
+[任务链对照](../tests/test_ecosystem.py)覆盖 [maa-cli 0.7.9](ecosystem.md#接入-maa-cli-日志) 的 20 个任务名称。逐项对照普通文本和带本地时间前缀的日志，各自回放完成、失败与手动停止三种结果，共 120 组。每组将开始、结果和整轮结束与对应的 [MaaCore 消息](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.5/src/MaaCore/Common/AsstMsg.h#L13-L25)比较。相似的未知名称仍然忽略。
+
+用 `make check` 验证这些场景。[Watch 测试](../tests/test_watch.py)把普通作战成功、卫戍协议失败的模拟日志送进实际打包的采集程序，检查失败只提醒一次，开始下一轮不会提前清除失败，直到观察到新的完成结果。状态文件和事件不携带任务名。采集示例使用模拟输入，没有运行游戏或调用实际任务。
+
+更新 maa-cli 时，可先用[本地任务名检查](../tests/maa_cli_compat.py)读取 [`task_type.rs`](https://github.com/MaaAssistantArknights/maa-cli/blob/v0.7.9/crates/maa-types/src/task_type.rs)。将下面的路径和标签替换为本地已有版本。脚本只读文本，不执行 Rust 代码，也可以直接传入文件路径。
+
+```sh
+git -C ../maa-cli show v0.7.9:crates/maa-types/src/task_type.rs | python3 -I -S -B tests/maa_cli_compat.py -
+```
+
+本次 v0.7.8 识别 19 个名称，v0.7.9 识别 20 个。任务新增、映射缺失或源码结构变化时，先检查真实日志里的拼写，再更新允许列表和回归用例。该脚本只检查任务名，日志格式和回调编号仍需单独核对。`make test-stack` 会用模拟的卫戍协议失败和完成日志生成共享状态，对照 HA、AstrBot 及 Watch 三端。
 
 ## 对照本地 AutoMAA 版本
 
@@ -30,15 +80,33 @@
 python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 ```
 
-脚本解析并打印完整提交号，不拉取远端，不切换分支。它在临时目录里用自己的 Swift 包编译 `AutoMAAKit` 和 `KeychainInteraction`，调用 `RemoteStatus.read` 生成模拟快照。整个过程不需要配对、真实账号、游戏或已安装的 AutoMAA。仅传入自己信任的提交，因为会执行其中的库代码。
+脚本解析并打印完整提交号，不拉取远端，不切换分支。它在临时目录里用自己的 Swift 包编译 `AutoMAAKit` 和 `KeychainInteraction`，调用 `RemoteStatus.read` 生成模拟快照。报告检查在同一临时目录内创建一次性模拟配对，直接调用上游路由，无需监听端口、真实账号、游戏或已安装的 AutoMAA。仅传入自己信任的提交，因为会执行其中的库代码。
 
 每个版本检查 5 个场景，每个场景 18 次读取，依次验证裸快照和只读响应外层。无记录、其他方案、计划前的旧记录均不应产生后续启动提醒。最后两组只改变模拟日志的文字，表示手动补跑或定时迟到，均应显示为同方案启动。这里没有运行实际调度器，无法据此区分触发方式。
 
 缺少场景、帧数不足、轮询时间重复、模拟名称泄露到快照、关联错误或时间不符都会让检查失败。若仅编译失败，先看库目标及构造函数是否改变，再判断 v1 数据格式是否变动。已在本地核对 v0.20.0-beta.7（`a9e3242`）和 v0.20.0-beta.8（`253c518`）。
 
+### 报告接口
+
+[Swift 测试](../tests/upstream/Probe/Reports.swift)在进程里读取模拟历史，调用上游的 `RemoteRouter` 请求状态和报告。[Python 回放](../tests/upstream_reports.py)将同一批响应交给 HA 使用的客户端和实际打包的 AstrBot 插件，检查只读请求路径、运行归属、字段和私聊内容。v0.20.0-beta.7 与 beta.8 各验证以下七个场景。
+
+| 上游记录 | 两端预期 |
+| --- | --- |
+| 已完成，含多个账号 | 显示共同任务、1-7 作战次数、固源岩与结束理智。未知道具名隐藏 |
+| 已完成，仍有连接提醒 | 保留「已完成，有提醒」，不显示为全部正常 |
+| 部分完成，结算未确认 | 优先显示待核对的账号，并保留次数下限 |
+| 仅沿用此前结果 | 显示沿用账号数，不能推断本次新获得了掉落 |
+| 最新记录无报告，旧记录有报告 | 客户端只读状态，保留最新摘要 |
+| 查状态后新增 20 条记录 | 详情返回 404，保留同一次运行的摘要 |
+| 查状态后撤销临时配对 | 拒绝详情，不返回此前数据 |
+
+`make check` 可直接回放[七组模拟响应](../tests/fixtures/automaa-v1-reports-beta8.json)，无需 Swift。运行 `make dist` 还会验证 HA 管理员动作与普通用户权限。`make test-https` 通过本机 HTTPS 模拟端检查打包插件的授权私聊和未授权请求。只有测试用的快照生成时间会对齐测试时钟，账号数据均为虚构。
+
+如需核对快照，给上面的脚本加 `--dump-reports`，将输出保存到临时文件再与样本比较。输出不含请求头、配对凭据或每次随机生成的 `revision`。本次两个版本生成的七组样本一致。发现差异时请先检查含义，再决定是否更新样本。
+
 ## 2026-12-27 手机指令卡
 
-[组合私聊指令](../README.md#在手机上组合私聊指令)。页面读取源码中的只读菜单定义和共享的复制逻辑，打包后只需一份 HTML。没有账号配置、服务地址或外部资源。测试中的消息进入临时模拟环境，未登录 QQ、连接游戏或读取现有会话。
+[组合私聊指令](quickstart.md#在手机上组合私聊指令)。页面读取源码中的只读菜单定义和共享的复制逻辑，打包后只需一份 HTML。没有账号配置、服务地址或外部资源。测试中的消息进入临时模拟环境，未登录 QQ、连接游戏或读取现有会话。
 
 - `make test-command-card` 核对 16 项编号和官方键盘示例的文字、顺序与指令。9 项测试还覆盖纯文字清单、图片查询、方案和账号序号、180 种静默时长、63 种非空类别组合、1,440 个日报时间以及无效输入和延迟复制。
 - `make test-command-routing` 让生成的指令经打包插件的离线消息处理流程执行，实际核对 1,732 次输入，共 1,728 条不同指令。测试主动切换分类、静默和日报，再检查取消 Watch 后仍保留日报，取消日报后不再定时推送。需要 AstrBot 开发依赖，不需要额外的机器人或消息服务。
@@ -50,7 +118,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 
 ### 上课前可以先试什么
 
-在[本地提醒页](../README.md#在本机体验-qq-主动提醒)依次模拟 `MAA 订阅 异常 恢复` 和 `MAA 静默 45`。各触发一次异常和恢复，再发送 `MAA 静默预览`。预览应列出两条，最新一条在前。提前结束或模拟到期应得到同一份摘要，随后到来的新消息按原订阅投递。只有第一步能创建订阅，日报和其他好友不受影响。参见[个人静默](../astrbot_plugin_automaa/README.md#上课时临时静默)。
+在[本地提醒页](quickstart.md#在本机体验-qq-主动提醒)依次模拟 `MAA 订阅 异常 恢复` 和 `MAA 静默 45`。各触发一次异常和恢复，再发送 `MAA 静默预览`。预览应列出两条，最新一条在前。提前结束或模拟到期应得到同一份摘要，随后到来的新消息按原订阅投递。只有第一步能创建订阅，日报和其他好友不受影响。参见[个人静默](../astrbot_plugin_automaa/README.md#上课时临时静默)。
 
 ### 检查结果
 
@@ -81,7 +149,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 | 版本升级 | 从本地历史提交构建旧包，用临时数据按[升级说明](release.md#升级前后怎么检查)测试。HA 的四条路径保留实体 ID 和自定义名称。AstrBot 的三条路径保留已有订阅、重试时间及同日去重，移除授权的好友没有继续收到待发消息 |
 | 回归与限流 | 252 个 Python 单元测试，HA 源码和 ZIP 各 11 项，卡片与提醒页各 8 项。191 条合成 OneBot 事件。单独用真实 Core 收到 30 条私聊回复，含 6 张 PNG，另有 13 条输入被忽略。会话限流时实测最长等待约 52 秒。具体取决于部署设置 |
 
-**本地复测**　按[本机试用](../README.md#在本机试用)配置依赖，运行 `make dist test-insights test-astrbot-menu test-stack`。定时和跨日可分别运行 `make test-astrbot-delivery test-monitor-calendar`。[实时时钟模式](ha-monitor.md#对照两端回复)另需约 30 分钟一轮。WebKit 与历史版本冷启动属于额外的本机验证。以上结果不代表 QQ 平台或真实 Mac 的送达和刷新时延。
+**本地复测**　按[本机试用](development.md#准备开发环境)配置依赖，运行 `make dist test-insights test-astrbot-menu test-stack`。定时和跨日可分别运行 `make test-astrbot-delivery test-monitor-calendar`。[实时时钟模式](ha-monitor.md#对照两端回复)另需约 30 分钟一轮。WebKit 与历史版本冷启动属于额外的本机验证。以上结果不代表 QQ 平台或真实 Mac 的送达和刷新时延。
 
 ## 2026-12-27 计划与连接监测 · Home Assistant 0.5.0
 
@@ -108,7 +176,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 | 四人私聊 | 不同订阅互不影响。签名事件重复到达时被忽略。一次拒收在重连后重试。4 人预约日报，1 人提前取消，其他 3 人分别模拟确认、空回执和拒收。只有拒收的一人收到重试 |
 | 加速日报 | 32 个模拟好友跨过一个闰年。8 天错过补发窗口，51 次重开数据库。11,456 份应发日报中 11,269 份确认，187 份结果不明且未重发。1,011 次明确拒收经重试成功，未观察到重复确认 |
 
-**本地复测**　先按[离线试用](../README.md#在本机体验-qq-主动提醒)查看效果。分类、时刻和加速投递可运行 `make test-reminders test-daily`。装好[两套开发依赖](../README.md#在本机试用)后执行 `make test-stack test-astrbot-delivery`。测试主动写入无效的 CLI 和 AutoMAA 模拟文件，正常情况下各出现一次读取错误，随后恢复。模拟回执只能验证插件的处理逻辑，不能确认真实平台最终送达。
+**本地复测**　先按[离线试用](quickstart.md#在本机体验-qq-主动提醒)查看效果。分类、时刻和加速投递可运行 `make test-reminders test-daily`。装好[两套开发依赖](development.md#准备开发环境)后执行 `make test-stack test-astrbot-delivery`。测试主动写入无效的 CLI 和 AutoMAA 模拟文件，正常情况下各出现一次读取错误，随后恢复。模拟回执只能验证插件的处理逻辑，不能确认真实平台最终送达。
 
 ## 2026-12-26 图片、分类提醒和每日汇总 · AstrBot 0.7.0
 
@@ -156,7 +224,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 | 离线网页 | 320 / 390 / 960 / 1440 px 视口验证进度条切换、16 项选择和回车查询。两种回复均由安装包生成。没有进度条的回复隐藏切换按钮。页面没有发起外部请求 |
 | AstrBot | 143 条模拟 OneBot 事件覆盖默认值与五格开关。临时 AstrBot Core 通过回环 WebSocket 返回 16 条私聊回复，含两张图片，另有 7 条输入被忽略 |
 
-**复测方法**　在已准备好[开发环境](../README.md#在本机试用)和 [AstrBot 依赖](../astrbot_plugin_automaa/README.md#本地开发)的仓库根目录运行 `make core ecosystem-demo test-astrbot test-astrbot-menu`。打开 `dist/maa-ecosystem-demo.html`，选「运行中」，输入 `MAA 11`，切换两种格数。上述命令不需要登录 QQ，最后一项会使用临时回环端口。
+**复测方法**　在已准备好[开发环境](development.md#准备开发环境)和 [AstrBot 依赖](../astrbot_plugin_automaa/README.md#本地开发)的仓库根目录运行 `make core ecosystem-demo test-astrbot test-astrbot-menu`。打开 `dist/maa-ecosystem-demo.html`，选「运行中」，输入 `MAA 11`，切换两种格数。上述命令不需要登录 QQ，最后一项会使用临时回环端口。
 
 ## 2026-12-26 手机私聊排版 · AstrBot 0.5.1
 

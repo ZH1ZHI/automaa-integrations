@@ -37,4 +37,5 @@ for scenario in ["manual", "scheduled", "absent", "other", "earlier"] {
     frames.append(try snapshot(970))
     samples[scenario] = frames
 }
-FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: samples))
+let result: [String: Any] = ["schedules": samples, "reports": try await reportSamples()]
+FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: result))

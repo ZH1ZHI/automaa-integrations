@@ -31,7 +31,11 @@ assert reading.peak == plan.readings[0]
 assert callable(read_mxu)
 obs = from_mxu({"instances": {}}, snapshot.generated)
 assert Observation.decode(obs.encode(), "mxu").state == "no_instance"
-assert TaskObserver("maa-cli").log("Fight Start", snapshot.generated).state == "running"
+observer = TaskObserver("maa-cli")
+assert observer.log("Fight Start", snapshot.generated).state == "running"
+for line in ("Fight Completed", "StrongholdProtocol Start", "StrongholdProtocol Error"):
+    assert observer.log(line, snapshot.generated) is not None
+assert observer.log("AllTasksCompleted", snapshot.generated).outcome == "failed"
 assert str(WHEEL) in automaa_status.__file__
 assert not {"homeassistant", "astrbot", "aiohttp"}.intersection(sys.modules)
 print("Standalone Python wheel and chat preview OK")

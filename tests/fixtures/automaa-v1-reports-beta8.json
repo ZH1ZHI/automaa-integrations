@@ -1,0 +1,547 @@
+{
+  "carried": {
+    "code": 200,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 1,
+            "failedSteps": 0,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": false,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "1/1 个步骤完成",
+            "stopping": false,
+            "totalSteps": 1,
+            "unconfirmedSteps": 0,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    },
+    "report": {
+      "accounts": [],
+      "carried": 1,
+      "commonTasks": []
+    }
+  },
+  "complete": {
+    "code": 200,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 4,
+            "failedSteps": 0,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": false,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "4/4 个步骤完成",
+            "stopping": false,
+            "totalSteps": 4,
+            "unconfirmedSteps": 0,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    },
+    "report": {
+      "accounts": [
+        {
+          "alerts": [],
+          "battles": [
+            "1-7 × 2（理智不足）"
+          ],
+          "drops": [
+            {
+              "name": "固源岩",
+              "quantity": 4
+            },
+            {
+              "name": "未知活动票",
+              "quantity": 1
+            }
+          ],
+          "number": 1,
+          "resolved": 2,
+          "sanity": {
+            "current": 19,
+            "fullAt": "2026-05-29T08:02:40Z",
+            "maximum": 135
+          },
+          "server": "简中服 · 官服",
+          "tasks": [
+            "理智作战"
+          ],
+          "total": 2
+        },
+        {
+          "alerts": [],
+          "battles": [],
+          "drops": [],
+          "number": 2,
+          "resolved": 1,
+          "server": "简中服 · Bilibili",
+          "tasks": [],
+          "total": 1
+        }
+      ],
+      "carried": 1,
+      "commonTasks": [
+        "基建"
+      ]
+    }
+  },
+  "evicted": {
+    "code": 404,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 4,
+            "failedSteps": 0,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": false,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "4/4 个步骤完成",
+            "stopping": false,
+            "totalSteps": 4,
+            "unconfirmedSteps": 0,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    }
+  },
+  "missing": {
+    "code": 404,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 4,
+            "failedSteps": 0,
+            "hasReport": false,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": false,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "4/4 个步骤完成",
+            "stopping": false,
+            "totalSteps": 4,
+            "unconfirmedSteps": 0,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          },
+          {
+            "completedSteps": 0,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000B",
+            "needsAttention": false,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "stale": false,
+            "startedAt": "2026-05-28T20:25:40Z",
+            "stopping": false,
+            "updatedAt": "2026-05-28T20:25:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    }
+  },
+  "partial": {
+    "code": 200,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 4,
+            "failedSteps": 1,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": true,
+            "outcome": "partial",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "reason": "信用与购物失败",
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "4/6 个步骤完成，1 个失败，1 个结果未确认",
+            "stopping": false,
+            "totalSteps": 6,
+            "unconfirmedSteps": 1,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    },
+    "report": {
+      "accounts": [
+        {
+          "alerts": [
+            "信用与购物失败",
+            "作战待确认，请核对结算记录"
+          ],
+          "battles": [
+            "OF-F4 至少 2 次（结算掉落未识别）"
+          ],
+          "drops": [],
+          "number": 2,
+          "resolved": 1,
+          "server": "简中服 · Bilibili",
+          "tasks": [],
+          "total": 3
+        },
+        {
+          "alerts": [],
+          "battles": [
+            "1-7 × 2（理智不足）"
+          ],
+          "drops": [
+            {
+              "name": "固源岩",
+              "quantity": 4
+            },
+            {
+              "name": "未知活动票",
+              "quantity": 1
+            }
+          ],
+          "number": 1,
+          "resolved": 2,
+          "sanity": {
+            "current": 19,
+            "fullAt": "2026-05-29T08:02:40Z",
+            "maximum": 135
+          },
+          "server": "简中服 · 官服",
+          "tasks": [
+            "理智作战"
+          ],
+          "total": 2
+        }
+      ],
+      "carried": 1,
+      "commonTasks": [
+        "基建"
+      ]
+    }
+  },
+  "revoked": {
+    "code": 401,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 4,
+            "failedSteps": 0,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": false,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "4/4 个步骤完成",
+            "stopping": false,
+            "totalSteps": 4,
+            "unconfirmedSteps": 0,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    }
+  },
+  "warning": {
+    "code": 200,
+    "envelope": {
+      "device": {
+        "canControl": false,
+        "name": "Offline probe"
+      },
+      "status": {
+        "busy": false,
+        "generatedAt": "2026-05-28T20:26:41Z",
+        "history": [
+          {
+            "completedSteps": 4,
+            "failedSteps": 0,
+            "hasReport": true,
+            "id": "20000000-0000-4000-8000-00000000000A",
+            "needsAttention": true,
+            "outcome": "completed",
+            "phase": "completed",
+            "planID": "10000000-0000-4000-8000-000000000001",
+            "planNumber": 1,
+            "progress": 1,
+            "reason": "有待确认的提醒",
+            "stale": false,
+            "startedAt": "2026-05-28T20:26:40Z",
+            "stepSummary": "4/4 个步骤完成",
+            "stopping": false,
+            "totalSteps": 4,
+            "unconfirmedSteps": 0,
+            "unexecutedSteps": 0,
+            "updatedAt": "2026-05-28T20:26:40Z"
+          }
+        ],
+        "plans": [
+          {
+            "accountCount": 3,
+            "canStart": false,
+            "id": "10000000-0000-4000-8000-000000000001",
+            "needsReview": false,
+            "number": 1,
+            "ready": false,
+            "sanity": [],
+            "tasks": [
+              "理智作战",
+              "公开招募",
+              "基建",
+              "信用与购物",
+              "领取奖励"
+            ]
+          }
+        ],
+        "schemaVersion": 1
+      }
+    },
+    "report": {
+      "accounts": [
+        {
+          "alerts": [
+            "连接异常，请检查网络和 MaaTools"
+          ],
+          "battles": [
+            "1-7 × 2（理智不足）"
+          ],
+          "drops": [
+            {
+              "name": "固源岩",
+              "quantity": 4
+            },
+            {
+              "name": "未知活动票",
+              "quantity": 1
+            }
+          ],
+          "number": 1,
+          "resolved": 2,
+          "sanity": {
+            "current": 19,
+            "fullAt": "2026-05-29T08:02:40Z",
+            "maximum": 135
+          },
+          "server": "简中服 · 官服",
+          "tasks": [
+            "理智作战"
+          ],
+          "total": 2
+        },
+        {
+          "alerts": [],
+          "battles": [],
+          "drops": [],
+          "number": 2,
+          "resolved": 1,
+          "server": "简中服 · Bilibili",
+          "tasks": [],
+          "total": 1
+        }
+      ],
+      "carried": 1,
+      "commonTasks": [
+        "基建"
+      ]
+    }
+  }
+}
