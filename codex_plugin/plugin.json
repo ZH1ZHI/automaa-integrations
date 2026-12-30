@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "automaa",
+  "version": "0.1.0",
+  "description": "Read-only AutoMAA and MAA status, measured sanity, schedules and recent run reports.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "AutoMAA · 模拟",
+        "shortDescription": "用模拟数据查看 MAA 进度、理智、定时与报告。",
+        "longDescription": "本机只读查询。默认使用内置示例，不登录游戏，不收集账号，不启动任何任务。",
+        "developerName": "AutoMAA Integrations",
+        "category": "Productivity",
+        "capabilities": [
+          "Read"
+        ],
+        "websiteURL": "https://github.com/ZH1ZHI/automaa-integrations",
+        "defaultPrompt": [
+          "用 AutoMAA 看看现在是否有任务在跑。",
+          "哪个方案的理智预计最早回满？实测是什么时候？",
+          "查看最近的 MAA 报告，哪些步骤还需要确认？"
+        ],
+        "brandColor": "#0C6D64",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}
