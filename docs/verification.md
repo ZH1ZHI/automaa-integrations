@@ -36,7 +36,7 @@
 
 [脱敏样例](../tests/fixtures/automaa-v1-beta8.json) 来自 [AutoMAA beta.8 的 RemoteStatus](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/Sources/AutoMAAKit/RemoteStatus.swift#L65-L134)。用虚构方案和运行记录在临时目录中生成，保留三份原始状态的字段。测试在空闲时补入分钟轮询，先读到 08:00 定时，08:15 仍未见启动，08:16:10 读到 08:16:00 的记录。Runner JSON 和只读响应外层分别验证一次。两者都不含启动来源。执行下方单元测试无需启动 AutoMAA 或编译 Swift。
 
-在[本机试用](../README.md#在本机试用)的开发环境中执行 `make test-schedule-delivery`。此测试加载 HA、Watch 和 AstrBot 插件三个安装包，使用临时数据目录。网络连接被禁用，配对、HTTPS 响应、签名请求的传输和好友回执都在进程里模拟。不需要 AstrBot 服务或 QQ 账号。
+在[本机试用](development.md#准备开发环境)的开发环境中执行 `make test-schedule-delivery`。此测试加载 HA、Watch 和 AstrBot 插件三个安装包，使用临时数据目录。网络连接被禁用，配对、HTTPS 响应、签名请求的传输和好友回执都在进程里模拟。不需要 AstrBot 服务或 QQ 账号。
 
 - 加速模式从模拟的闰日跨到次日。31 次读取分别核对计划时间、HA 实体、HA 本地事件、Watch 事件和订阅者队列。宽限期设为 2 分钟。两次连续未见启动后，第二次迟到的运行只解除第二条提醒。另查串行顺延、单次断线、下一轮准时启动、历史截断和改期。
 - 预期有 4 次未见启动和 3 次观察到同方案启动。前两次补发分别来自历史记录和当前运行，核对 Watch 的 `started_at` 和 HA 的 `observed_at`。最后一次模拟旧格式，QQ 不补写启动行。第一条签名请求已入库，模拟丢失响应，重投后按事件 ID 去重。每次读取都会重新打开两端的队列。一位好友即时收到 7 份，另一位前 3 条合为一份，摘要明确拒收一次后重试，再收到 4 份单条，共确认 12 份。这里的确认均来自模拟回执。
@@ -59,7 +59,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 
 ## 2026-12-27 手机指令卡
 
-[组合私聊指令](../README.md#在手机上组合私聊指令)。页面读取源码中的只读菜单定义和共享的复制逻辑，打包后只需一份 HTML。没有账号配置、服务地址或外部资源。测试中的消息进入临时模拟环境，未登录 QQ、连接游戏或读取现有会话。
+[组合私聊指令](quickstart.md#在手机上组合私聊指令)。页面读取源码中的只读菜单定义和共享的复制逻辑，打包后只需一份 HTML。没有账号配置、服务地址或外部资源。测试中的消息进入临时模拟环境，未登录 QQ、连接游戏或读取现有会话。
 
 - `make test-command-card` 核对 16 项编号和官方键盘示例的文字、顺序与指令。9 项测试还覆盖纯文字清单、图片查询、方案和账号序号、180 种静默时长、63 种非空类别组合、1,440 个日报时间以及无效输入和延迟复制。
 - `make test-command-routing` 让生成的指令经打包插件的离线消息处理流程执行，实际核对 1,732 次输入，共 1,728 条不同指令。测试主动切换分类、静默和日报，再检查取消 Watch 后仍保留日报，取消日报后不再定时推送。需要 AstrBot 开发依赖，不需要额外的机器人或消息服务。
@@ -71,7 +71,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 
 ### 上课前可以先试什么
 
-在[本地提醒页](../README.md#在本机体验-qq-主动提醒)依次模拟 `MAA 订阅 异常 恢复` 和 `MAA 静默 45`。各触发一次异常和恢复，再发送 `MAA 静默预览`。预览应列出两条，最新一条在前。提前结束或模拟到期应得到同一份摘要，随后到来的新消息按原订阅投递。只有第一步能创建订阅，日报和其他好友不受影响。参见[个人静默](../astrbot_plugin_automaa/README.md#上课时临时静默)。
+在[本地提醒页](quickstart.md#在本机体验-qq-主动提醒)依次模拟 `MAA 订阅 异常 恢复` 和 `MAA 静默 45`。各触发一次异常和恢复，再发送 `MAA 静默预览`。预览应列出两条，最新一条在前。提前结束或模拟到期应得到同一份摘要，随后到来的新消息按原订阅投递。只有第一步能创建订阅，日报和其他好友不受影响。参见[个人静默](../astrbot_plugin_automaa/README.md#上课时临时静默)。
 
 ### 检查结果
 
@@ -102,7 +102,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 | 版本升级 | 从本地历史提交构建旧包，用临时数据按[升级说明](release.md#升级前后怎么检查)测试。HA 的四条路径保留实体 ID 和自定义名称。AstrBot 的三条路径保留已有订阅、重试时间及同日去重，移除授权的好友没有继续收到待发消息 |
 | 回归与限流 | 252 个 Python 单元测试，HA 源码和 ZIP 各 11 项，卡片与提醒页各 8 项。191 条合成 OneBot 事件。单独用真实 Core 收到 30 条私聊回复，含 6 张 PNG，另有 13 条输入被忽略。会话限流时实测最长等待约 52 秒。具体取决于部署设置 |
 
-**本地复测**　按[本机试用](../README.md#在本机试用)配置依赖，运行 `make dist test-insights test-astrbot-menu test-stack`。定时和跨日可分别运行 `make test-astrbot-delivery test-monitor-calendar`。[实时时钟模式](ha-monitor.md#对照两端回复)另需约 30 分钟一轮。WebKit 与历史版本冷启动属于额外的本机验证。以上结果不代表 QQ 平台或真实 Mac 的送达和刷新时延。
+**本地复测**　按[本机试用](development.md#准备开发环境)配置依赖，运行 `make dist test-insights test-astrbot-menu test-stack`。定时和跨日可分别运行 `make test-astrbot-delivery test-monitor-calendar`。[实时时钟模式](ha-monitor.md#对照两端回复)另需约 30 分钟一轮。WebKit 与历史版本冷启动属于额外的本机验证。以上结果不代表 QQ 平台或真实 Mac 的送达和刷新时延。
 
 ## 2026-12-27 计划与连接监测 · Home Assistant 0.5.0
 
@@ -129,7 +129,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 | 四人私聊 | 不同订阅互不影响。签名事件重复到达时被忽略。一次拒收在重连后重试。4 人预约日报，1 人提前取消，其他 3 人分别模拟确认、空回执和拒收。只有拒收的一人收到重试 |
 | 加速日报 | 32 个模拟好友跨过一个闰年。8 天错过补发窗口，51 次重开数据库。11,456 份应发日报中 11,269 份确认，187 份结果不明且未重发。1,011 次明确拒收经重试成功，未观察到重复确认 |
 
-**本地复测**　先按[离线试用](../README.md#在本机体验-qq-主动提醒)查看效果。分类、时刻和加速投递可运行 `make test-reminders test-daily`。装好[两套开发依赖](../README.md#在本机试用)后执行 `make test-stack test-astrbot-delivery`。测试主动写入无效的 CLI 和 AutoMAA 模拟文件，正常情况下各出现一次读取错误，随后恢复。模拟回执只能验证插件的处理逻辑，不能确认真实平台最终送达。
+**本地复测**　先按[离线试用](quickstart.md#在本机体验-qq-主动提醒)查看效果。分类、时刻和加速投递可运行 `make test-reminders test-daily`。装好[两套开发依赖](development.md#准备开发环境)后执行 `make test-stack test-astrbot-delivery`。测试主动写入无效的 CLI 和 AutoMAA 模拟文件，正常情况下各出现一次读取错误，随后恢复。模拟回执只能验证插件的处理逻辑，不能确认真实平台最终送达。
 
 ## 2026-12-26 图片、分类提醒和每日汇总 · AstrBot 0.7.0
 
@@ -177,7 +177,7 @@ python3 -I -S -B tests/upstream_compat.py ../AutoMAA 253c518
 | 离线网页 | 320 / 390 / 960 / 1440 px 视口验证进度条切换、16 项选择和回车查询。两种回复均由安装包生成。没有进度条的回复隐藏切换按钮。页面没有发起外部请求 |
 | AstrBot | 143 条模拟 OneBot 事件覆盖默认值与五格开关。临时 AstrBot Core 通过回环 WebSocket 返回 16 条私聊回复，含两张图片，另有 7 条输入被忽略 |
 
-**复测方法**　在已准备好[开发环境](../README.md#在本机试用)和 [AstrBot 依赖](../astrbot_plugin_automaa/README.md#本地开发)的仓库根目录运行 `make core ecosystem-demo test-astrbot test-astrbot-menu`。打开 `dist/maa-ecosystem-demo.html`，选「运行中」，输入 `MAA 11`，切换两种格数。上述命令不需要登录 QQ，最后一项会使用临时回环端口。
+**复测方法**　在已准备好[开发环境](development.md#准备开发环境)和 [AstrBot 依赖](../astrbot_plugin_automaa/README.md#本地开发)的仓库根目录运行 `make core ecosystem-demo test-astrbot test-astrbot-menu`。打开 `dist/maa-ecosystem-demo.html`，选「运行中」，输入 `MAA 11`，切换两种格数。上述命令不需要登录 QQ，最后一项会使用临时回环端口。
 
 ## 2026-12-26 手机私聊排版 · AstrBot 0.5.1
 

@@ -9,17 +9,17 @@
 | 使用场景 | 文件 | 安装或验证 |
 | --- | --- | --- |
 | QQ 私聊 | `astrbot_plugin_automaa.zip` | 整包上传到 AstrBot。先用内置演示，配置机器人和好友白名单后打开[连接自检](../astrbot_plugin_automaa/README.md#后台连接自检) |
-| Home Assistant | `automaa-homeassistant.zip` | [解压到 HA 配置目录](../README.md#在-home-assistant-中查看)，保留 `custom_components/automaa/` 目录，重启 HA |
+| Home Assistant | `automaa-homeassistant.zip` | [解压到 HA 配置目录](home-assistant.md#安装和首次验证)，保留 `custom_components/automaa/` 目录，重启 HA |
 | 独立采集与通知 | `automaa-watch.pyz` | 先执行 `python3 -I -S -B automaa-watch.pyz demo`。需要时再设置 [Watch 投递](webhook.md) |
 | 完整性检查 | `SHA256SUMS` | 记录以上三个附件的 SHA-256。若已下载全部文件，在同一目录执行 `shasum -a 256 -c SHA256SUMS` |
 
 **先核对组件版本。** 发布标签取自 [AstrBot 插件版本](../astrbot_plugin_automaa/metadata.yaml)。[v0.6.0 预发布包](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 中的插件为 0.6.0，HA 集成为 0.4.2。要使用 [MAA 报告](report.md)，请选 v0.10.0 中的插件 0.10.0 或 HA 集成 0.6.0。两者可独立使用。安装后可在 AstrBot 的插件详情或 HA 组件目录的 `manifest.json` 中核对版本。
 
-[Python 状态库](../README.md#python-状态库)也有自己的版本号。v0.6.0 源码中的库版本为 0.6.1，当前源码为 0.8.0。三个安装包都自带所需的解析代码。只有在自己的 Python 项目里调用时，才需要单独构建 wheel。
+[Python 状态库](development.md#python-状态库)也有自己的版本号。v0.6.0 源码中的库版本为 0.6.1，当前源码为 0.8.0。三个安装包都自带所需的解析代码。只有在自己的 Python 项目里调用时，才需要单独构建 wheel。
 
 ## 升级前后怎么检查
 
-只更新需要的组件。若只想看看效果，可先[用模拟数据预览](../README.md#快速体验)。下表中的旧版本包含从历史提交构建的安装包，具体提交和测试范围见[升级验证记录](verification.md#安装包升级验证)。
+只更新需要的组件。若只想看看效果，可先[用模拟数据预览](quickstart.md)。下表中的旧版本包含从历史提交构建的安装包，具体提交和测试范围见[升级验证记录](verification.md#安装包升级验证)。
 
 | 组件 | 已验证的升级路径 | 升级后检查 |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ python3 -I -S -B tools/release.py build --repo owner/repository \
 
 **仅在决定公开版本时执行。** 普通 Git 推送和 `make release` 都不会创建标签或发布页面。
 
-1. 更新插件版本，核对[验证记录](verification.md)，运行 `make dist test-astrbot test-astrbot-menu test-astrbot-dashboard test-retry test-daily test-https test-webhook test-ecosystem test-stack test-insights test-monitor-calendar test-monitor-cadence test-quiet-state test-quiet-restart release`。完整测试需要本仓库的 [HA 开发环境](../README.md#在本机试用) 和 [AstrBot 环境](../astrbot_plugin_automaa/README.md#本地开发)。`make dist` 会生成[离线预览页](../README.md#快速体验)和一张[手机指令卡](../README.md#在手机上组合私聊指令)。指令卡可以单独复制到手机，未加入三个安装包。更新指令后可用 `make test-command-routing` 对照插件。调整定时或投递逻辑后，还可执行 `make test-astrbot-delivery test-astrbot-quiet`，它会等待真实时钟到点。
+1. 更新插件版本，核对[验证记录](verification.md)，运行 `make dist test-astrbot test-astrbot-menu test-astrbot-dashboard test-retry test-daily test-https test-webhook test-ecosystem test-stack test-insights test-monitor-calendar test-monitor-cadence test-quiet-state test-quiet-restart release`。完整测试需要本仓库的 [HA 开发环境](development.md#准备开发环境) 和 [AstrBot 环境](../astrbot_plugin_automaa/README.md#本地开发)。`make dist` 会生成[离线预览页](quickstart.md)和一张[手机指令卡](quickstart.md#在手机上组合私聊指令)。指令卡可以单独复制到手机，未加入三个安装包。更新指令后可用 `make test-command-routing` 对照插件。调整定时或投递逻辑后，还可执行 `make test-astrbot-delivery test-astrbot-quiet`，它会等待真实时钟到点。
 2. 提交并推送目标分支，确认工作区干净。通过安全的环境变量注入方式提供仅有目标仓库 Contents 读写权限的 `GH_TOKEN` 或 `GITHUB_TOKEN`。请勿把令牌写进命令参数、配置文件、问题报告或提交。
 3. 在目标分支执行 `make prerelease`。默认仓库为 `ZH1ZHI/automaa-integrations`。从自己的 fork 发布时，改用 `python3 -I -S -B tools/release.py prerelease --repo owner/repository`。
 4. 核对命令返回的页面、标签指向和四个附件。可用 `make download` 再做一次公开下载验证。其他仓库请为下载命令也指定对应的 `--repo`。

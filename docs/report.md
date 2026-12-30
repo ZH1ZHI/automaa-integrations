@@ -6,7 +6,7 @@
 
 ## 先用模拟数据试一次
 
-[准备本机依赖](../README.md#在本机试用)后，在仓库根目录执行 `make report-demo`。生成的 `dist/maa-report.html` 是单文件离线预览，可对照 QQ 文字、图片和 HA 卡片。它只展示模拟数据，不需要启动浏览器服务、登录 QQ 或运行游戏。
+[准备本机依赖](development.md#准备开发环境)后，在仓库根目录执行 `make report-demo`。生成的 `dist/maa-report.html` 是单文件离线预览，可对照 QQ 文字、图片和 HA 卡片。它只展示模拟数据，不需要启动浏览器服务、登录 QQ 或运行游戏。
 
 | 想查看的内容 | AstrBot 授权好友私聊 | Home Assistant 管理员 |
 | --- | --- | --- |
@@ -18,8 +18,8 @@
 ## 在自己的设备上查询
 
 - **QQ**　按 [AstrBot 安装说明](../astrbot_plugin_automaa/README.md#收到第一条-qq-回复)设置允许的机器人与好友。用一条纯文字私聊发指令。先发 `MAA 方案` 确认当前编号，再用正整数指定方案。原菜单的 1 至 16 号保持不变。群聊不会读取报告。
-- **HA**　[添加 AutoMAA 卡片](../README.md#添加-automaa-卡片)后，使用管理员账号点开报告，再点一次收起。普通用户看不到按钮。切换用户或数据来源后需重新查询。
-- **远程详情**　分别为需要查询的 [AstrBot](../astrbot_plugin_automaa/README.md#配对远程-mac) 和 [HA](../README.md#配对远程-mac实验性可选) 配置只读 HTTPS 配对。两个客户端可以独立使用。无需 Watch、Webhook 或消息订阅。只读本地快照时可查摘要。MAA CLI、MaaCore 和 Windows 推送没有这份 AutoMAA 报告。
+- **HA**　[添加 AutoMAA 卡片](home-assistant.md#添加-automaa-卡片)后，使用管理员账号点开报告，再点一次收起。普通用户看不到按钮。切换用户或数据来源后需重新查询。
+- **远程详情**　分别为需要查询的 [AstrBot](../astrbot_plugin_automaa/README.md#配对远程-mac) 和 [HA](home-assistant.md#配对远程-mac实验性可选) 配置只读 HTTPS 配对。两个客户端可以独立使用。无需 Watch、Webhook 或消息订阅。只读本地快照时可查摘要。MAA CLI、MaaCore 和 Windows 推送没有这份 AutoMAA 报告。
 
 ## 怎样看结果
 

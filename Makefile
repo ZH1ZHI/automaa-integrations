@@ -4,10 +4,14 @@ COMPONENT := custom_components/automaa
 ASTRBOT_PYTHON ?= .lab/venv/bin/python
 LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa automaa_watch
 
-.PHONY: test core demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook notify-demo
+.PHONY: check test core test-card demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook notify-demo
 
 core:
 	$(PYTHON) -I -S -B -m unittest discover -s tests -v
+
+# A clean checkout only needs Python and Node. Keep HA and AstrBot tests opt-in.
+check: PYTHON = python3
+check: core test-card test-reminders test-command-card release
 
 .PHONY: release prerelease download
 release:
@@ -19,8 +23,10 @@ prerelease:
 download:
 	python3 -I -S -B tools/release.py download
 
-test: core
+test-card:
 	node --test tests/card.test.mjs
+
+test: core test-card
 	$(PYTHON) -I tests/ha_offline.py -v
 
 test-https: astrbot
