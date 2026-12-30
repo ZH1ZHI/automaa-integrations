@@ -42,6 +42,7 @@ python3 -I -S -B examples/astrbot_preview.py
 
 将 `automaa-homeassistant.zip` 解压到 HA 配置目录，确认存在 `custom_components/automaa/manifest.json`。重启后，在「设置 → 设备与服务」添加 AutoMAA。集成会注册卡片，已有仪表盘布局保持不变。
 
+- [通过 HACS 自定义仓库安装](docs/home-assistant.md#通过-hacs-自定义仓库安装)
 - <a name="添加-automaa-卡片"></a>[添加 AutoMAA 卡片](docs/home-assistant.md#添加-automaa-卡片)
 - <a name="配对远程-mac实验性可选"></a>[配对远程 Mac](docs/home-assistant.md#配对远程-mac实验性可选)
 - <a name="实体与提醒"></a>[实体与提醒](docs/home-assistant.md#实体与提醒) · [计划与连接监测](docs/ha-monitor.md)

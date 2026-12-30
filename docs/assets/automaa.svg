@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" role="img" aria-label="AutoMAA">
+  <rect width="128" height="128" rx="30" fill="#0c3953"/>
+  <circle cx="93" cy="33" r="10" fill="#ffbf59"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="11">
+    <path d="M20 89 43 36 66 89" stroke="#f7fcff"/>
+    <path d="M47 89 66 89 83 56 99 89 108 89" stroke="#48e6c4"/>
+  </g>
+</svg>

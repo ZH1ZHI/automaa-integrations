@@ -54,6 +54,17 @@ class GuideTests(unittest.TestCase):
                 self.assertIn(page, targets)
                 self.assertTrue((ROOT / page).is_file())
 
+    def test_ha_install_guide_identifies_the_repository_and_both_versions(self):
+        overview = (ROOT / "README.md").read_text(encoding="utf-8")
+        route = "docs/home-assistant.md#通过-hacs-自定义仓库安装"
+        self.assertIn(route, {url for _, url in links(overview)})
+        guide = (ROOT / "docs/home-assistant.md").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "custom_components/automaa/manifest.json").read_bytes())
+        self.assertIn(manifest["issue_tracker"].removesuffix("/issues"), guide)
+        self.assertIn(manifest["version"], guide.split("\n## ", 1)[0])
+        self.assertIn("custom_components/automaa/manifest.json", guide)
+        self.assertIn("make test-hacs", (ROOT / "docs/verification.md").read_text(encoding="utf-8"))
+
     def test_finds_wrong_case_missing_targets_and_bad_fragments(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

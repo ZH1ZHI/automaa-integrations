@@ -6,11 +6,22 @@
 
 ## 安装和首次验证
 
-1. 从[发布附件或本地构建目录](release.md#选择安装包)取出 `automaa-homeassistant.zip`，解压到 HA 配置目录，确认其中有 `custom_components/automaa/manifest.json`。也可以直接复制仓库内同名的组件目录。
+1. 用 [HACS 自定义仓库](#通过-hacs-自定义仓库安装)安装，或从[发布附件或本地构建目录](release.md#选择安装包)取出 `automaa-homeassistant.zip`，解压到 HA 配置目录，确认其中有 `custom_components/automaa/manifest.json`。也可以直接复制仓库内同名的组件目录。
 2. 重启 HA，在「设置 → 设备与服务 → 添加集成」中搜索 AutoMAA。HA 会提示这是自定义集成。
 3. 选择「使用内置演示」，无需准备账号或文件。示例包含两个方案，注册 6 个全局实体和每个方案 11 个实体。
 
 打开仪表盘，[添加 AutoMAA 卡片](#添加-automaa-卡片)。内置演示使用固定数据，无需配对。管理员可以点击「查看最近一次 MAA 报告」，查看模拟结算。已安装集成的用户可保留原条目，仅更新组件文件。[报告权限与数据范围](report.md)
+
+## 通过 HACS 自定义仓库安装
+
+这条路径适合已经安装 HACS 的用户。项目按[自定义仓库](https://www.hacs.xyz/docs/faq/custom_repositories/)接入，尚未加入默认商店。**先确认要下载的分支或标签里有根目录的 `hacs.json` 和组件的 `manifest.json`。** 如果这次改动还没合入远端，请先用上面的手动 ZIP。
+
+1. 在 HACS 的右上角菜单中选择「自定义仓库」，填入 `https://github.com/ZH1ZHI/automaa-integrations`。类型选「集成」（Integration），点「添加」。
+2. 在 HACS 搜索 AutoMAA，下载包含所需功能的版本。如果当前只提供旧预发布版，可以在版本选择中找 `main`。没有合适的版本时，使用手动安装。
+3. 重启 HA，检查 `custom_components/automaa/manifest.json` 中的 `version`。当前指南对应 **0.6.0**。仓库标签跟随 AstrBot 插件，旧标签 `v0.6.0` 只含 HA **0.4.2**。需要报告时，按[组件版本表](../README.md#选择版本)核对。
+4. 初次安装时，回到[首次验证](#安装和首次验证)的第 2 步，添加内置演示。更新时保留已有配置条目，重新加载仪表盘即可。
+
+HACS 从源码中提取 `custom_components/automaa/`，不会同时安装 AstrBot 或 Watch。手动 ZIP 已经带这层目录，应解压到 HA 配置根目录。请只用一种方式管理同一份组件。切换方式前[先备份](release.md#升级前后怎么检查)，并核对目录没有重复嵌套。[离线安装验证](verification.md#hacs-自定义仓库)
 
 ## 选择自己的数据来源
 

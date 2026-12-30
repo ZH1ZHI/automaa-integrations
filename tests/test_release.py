@@ -127,6 +127,62 @@ class ReleaseTests(unittest.TestCase):
                     schema = json.loads(z.read("astrbot_plugin_automaa/_conf_schema.json"))
                     self.assertEqual(schema["account_aliases"]["default"], [])
 
+    def test_custom_repository_and_manual_ha_installs_have_the_same_files(self):
+        repo = json.loads((ROOT / "hacs.json").read_bytes())
+        self.assertEqual(repo["name"], "AutoMAA")
+        self.assertFalse(repo.get("content_in_root"))
+        self.assertFalse(repo.get("zip_release"))
+        self.assertFalse(repo.get("filename"))
+        self.assertFalse(repo.get("hide_default_branch"))
+        components = ROOT / "custom_components"
+        self.assertEqual(
+            [
+                p.name
+                for p in components.iterdir()
+                if p.is_dir() and not p.name.startswith((".", "_"))
+            ],
+            ["automaa"],
+        )
+        source = {
+            p.relative_to(ROOT).as_posix(): p
+            for p in (components / "automaa").rglob("*")
+            if p.is_file()
+            and not any(
+                part.startswith(".") or part.endswith(".egg-info") or part == "__pycache__"
+                for part in p.relative_to(components).parts
+            )
+        }
+        with ZipFile(self.files[release.HA]) as ha:
+            self.assertEqual(set(ha.namelist()), set(source))
+            for name, path in source.items():
+                self.assertFalse(path.is_symlink(), name)
+                self.assertEqual(ha.read(name), path.read_bytes(), name)
+            manifest = json.loads(ha.read("custom_components/automaa/manifest.json"))
+            self.assertEqual(manifest["domain"], "automaa")
+            self.assertEqual(manifest["name"], repo["name"])
+            self.assertTrue(manifest["config_flow"])
+            self.assertIn("@ZH1ZHI", manifest["codeowners"])
+            for image, size in (("icon.png", 256), ("icon@2x.png", 512)):
+                data = ha.read("custom_components/automaa/brand/" + image)
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(data[12:16], b"IHDR")
+                self.assertEqual(data[16:24], size.to_bytes(4, "big") * 2)
+
+    def test_ha_only_build_matches_release_and_does_not_publish(self):
+        folder = self.folder / "ha-only"
+        args = ["release.py", "build-ha", "--output", str(folder)]
+        with (
+            patch.object(sys, "argv", args),
+            patch.object(sys, "stdout", new_callable=io.StringIO),
+            patch.object(release, "github") as github,
+            patch.object(release, "publish") as publish,
+        ):
+            release.main()
+        github.assert_not_called()
+        publish.assert_not_called()
+        self.assertEqual(list(folder.iterdir()), [folder / release.HA])
+        self.assertEqual((folder / release.HA).read_bytes(), self.files[release.HA].read_bytes())
+
     def test_both_installed_integrations_share_the_pure_status_layer(self):
         with ZipFile(self.files[release.BOT]) as bot, ZipFile(self.files[release.HA]) as ha:
             for filename in ("__init__.py", "insights.py", "remote.py", "ecosystem.py", "mxu.py"):

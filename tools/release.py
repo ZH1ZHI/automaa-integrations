@@ -34,6 +34,8 @@ HA_FILES = (
     "__init__.py",
     "advice.py",
     "binary_sensor.py",
+    "brand/icon.png",
+    "brand/icon@2x.png",
     "config_flow.py",
     "coordinator.py",
     "entity.py",
@@ -79,6 +81,25 @@ def pack(path: Path, entries: dict[str, bytes]):
             raise ReleaseError("压缩包验证失败。")
 
 
+def build_ha(directory: Path, *, repo: str = REPO, source_commit: str | None = None) -> Path:
+    """Use one allowlist for the developer ZIP and the published HA installer."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=directory) as tmp:
+        work = Path(tmp)
+        files = {n: (build_astrbot.COMPONENT / n).read_bytes() for n in HA_FILES}
+        if source_commit or repo != REPO:
+            manifest = json.loads(files["manifest.json"])
+            root = f"https://github.com/{repo}"
+            guide = f"{root}/blob/{source_commit}/README.md" if source_commit else root
+            manifest["documentation"] = guide + "#" + urlsplit(manifest["documentation"]).fragment
+            manifest["issue_tracker"] = root + "/issues"
+            files["manifest.json"] = (
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+            ).encode()
+        pack(work / HA, {"custom_components/automaa/" + n: data for n, data in files.items()})
+        return (work / HA).replace(directory / HA)
+
+
 def build(
     directory: Path, *, repo: str = REPO, source_commit: str | None = None
 ) -> dict[str, Path]:
@@ -91,17 +112,7 @@ def build(
             with ZipFile(source) as z:
                 entries = {n: z.read(n) for n in z.namelist()}
             pack(work / name, entries)
-        files = {n: (build_astrbot.COMPONENT / n).read_bytes() for n in HA_FILES}
-        if source_commit or repo != REPO:
-            manifest = json.loads(files["manifest.json"])
-            root = f"https://github.com/{repo}"
-            guide = f"{root}/blob/{source_commit}/README.md" if source_commit else root
-            manifest["documentation"] = guide + "#" + urlsplit(manifest["documentation"]).fragment
-            manifest["issue_tracker"] = root + "/issues"
-            files["manifest.json"] = (
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-            ).encode()
-        pack(work / HA, {"custom_components/automaa/" + n: data for n, data in files.items()})
+        build_ha(work, repo=repo, source_commit=source_commit)
         (work / SUMS).write_bytes(
             "".join(
                 f"{hashlib.sha256((work / n).read_bytes()).hexdigest()}  {n}\n"
@@ -321,7 +332,7 @@ def git(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "prerelease", "download"))
+    parser.add_argument("action", choices=("build", "build-ha", "prerelease", "download"))
     parser.add_argument("--repo", default=REPO)
     parser.add_argument("--asset", choices=ASSETS, default=BOT)
     parser.add_argument("--tag", default=tag())
@@ -346,6 +357,9 @@ def main():
         return
     if args.tag != tag():
         raise ReleaseError("请使用插件中声明的版本。")
+    if args.action == "build-ha":
+        print(build_ha(args.output or ROOT / "dist", repo=args.repo))
+        return
     if args.action == "build":
         files = build(
             args.output or ROOT / "dist/release" / tag(),

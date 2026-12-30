@@ -1,5 +1,20 @@
 # MAA 只读联调记录
 
+## HACS 自定义仓库
+
+已用 HACS 2.0.5 的安装代码做离线检查。[测试脚本](../tests/hacs_offline.py)在临时目录加载原版安装包，模拟 GitHub 的仓库信息、文件树和下载响应，全程禁用网络。实际环境只需[按安装指南操作](home-assistant.md#通过-hacs-自定义仓库安装)。
+
+1. 准备 [HA 开发环境](development.md#准备开发环境)，另行下载 [HACS 2.0.5](https://github.com/hacs/integration/releases/tag/2.0.5) 的 `hacs.zip`，保存在仓库外，无需安装到 HA。
+2. 在仓库根目录运行 `make test-hacs HACS_ZIP="/path/to/hacs.zip"`。脚本先核对原始 ZIP 的 SHA-256，再加载安装代码。换版本需要重新核对测试依赖和校验值。
+
+| 模拟场景 | 检查结果 |
+| --- | --- |
+| 仅有旧预发布版，未启用测试版 | 选择 `main`，读取两份清单，安装目录与手动包一致 |
+| 存在稳定标签 | 选择合成的 `v1.0.0`，从标签源码中提取组件。该标签只用于测试 |
+| 分支源码 ZIP 不可用 | 回退到逐文件下载，组件文件内容一致。还检查了 HACS 生成的两份 JavaScript 压缩副本 |
+
+`make check` 会比较源码和手动 ZIP 的文件、版本和图标尺寸，无需下载 HACS。`make dist` 还会使用 HA Core 的品牌图接口检查浅色、深色和高清资源。真实 HACS 界面、GitHub 授权、商店审核和卸载流程未覆盖。
+
 ## 安装包升级验证
 
 目标版本为 AstrBot 插件 0.10.0 和 Home Assistant 集成 0.6.0。旧包从本地 Git 归档重建。提交 `22f9e0b` 生成的三个安装包及 `SHA256SUMS` 均与 [v0.6.0 预发布附件](https://github.com/ZH1ZHI/automaa-integrations/releases/tag/v0.6.0) 的 SHA-256 一致。其余起点为开发提交，版本号相同的构建也可能有差异。

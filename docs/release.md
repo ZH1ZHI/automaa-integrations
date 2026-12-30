@@ -9,7 +9,7 @@
 | 使用场景 | 文件 | 安装或验证 |
 | --- | --- | --- |
 | QQ 私聊 | `astrbot_plugin_automaa.zip` | 整包上传到 AstrBot。先用内置演示，配置机器人和好友白名单后打开[连接自检](../astrbot_plugin_automaa/README.md#后台连接自检) |
-| Home Assistant | `automaa-homeassistant.zip` | [解压到 HA 配置目录](home-assistant.md#安装和首次验证)，保留 `custom_components/automaa/` 目录，重启 HA |
+| Home Assistant | `automaa-homeassistant.zip` | [解压到 HA 配置目录](home-assistant.md#安装和首次验证)，保留 `custom_components/automaa/` 目录，重启 HA。已有 HACS 也可[从源码安装](home-assistant.md#通过-hacs-自定义仓库安装) |
 | 独立采集与通知 | `automaa-watch.pyz` | 先执行 `python3 -I -S -B automaa-watch.pyz demo`。需要时再设置 [Watch 投递](webhook.md) |
 | 完整性检查 | `SHA256SUMS` | 记录以上三个附件的 SHA-256。若已下载全部文件，在同一目录执行 `shasum -a 256 -c SHA256SUMS` |
 
@@ -55,7 +55,7 @@ make release
 python3 -I -S -B tools/release.py build
 ```
 
-当前源码会在 `dist/release/v0.10.0/` 生成三个安装包和 `SHA256SUMS`。核对时请使用同一目录的校验清单。开发用的 `make dist` 还会运行测试、生成网页预览和 Python wheel。两个命令的产物目录不同，ZIP 时间戳也可能不同。
+当前源码会在 `dist/release/v0.10.0/` 生成三个安装包和 `SHA256SUMS`。核对时请使用同一目录的校验清单。只需要 HA 时可用 `make ha-zip` 或 `python3 -I -S -B tools/release.py build-ha`，得到 `dist/automaa-homeassistant.zip`。它和同一份源码执行 `make release` 的本地 HA 包使用同一份清单和打包逻辑。开发用的 `make dist` 还会运行测试、生成网页预览和 Python wheel。
 
 本地构建时，插件内跨目录的说明链接指向 `main`，HA 的文档入口指向仓库首页的安装小节。预发布时，这两处都指向发布所用的提交。即便版本号相同，链接不同也会改变校验值。
 

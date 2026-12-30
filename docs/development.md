@@ -20,9 +20,15 @@ python3.14 -m venv .venv
 make dist
 ```
 
-`make dist` 需要 make、zip 和 Node.js 22.12+（仅开发和测试需要 Node.js）。它会运行静态检查、测试和离线打包，并验证 HA 压缩包、AstrBot 插件文件、Watch 独立程序与 Python wheel。构建产物放在 `dist/`，不纳入 Git。
+`make dist` 需要 make 和 Node.js 22.12+（仅开发和测试需要 Node.js）。它会运行静态检查、测试和离线打包，并验证 HA 压缩包、AstrBot 插件文件、Watch 独立程序与 Python wheel。构建产物放在 `dist/`，不纳入 Git。
 
 若要运行完整的消息收发测试，请另外准备 [AstrBot 开发环境](../astrbot_plugin_automaa/README.md#本地开发)。两个环境分开安装。已有独立环境时，可以在运行 make 时指定 `PYTHON`、`RUFF` 和 `ASTRBOT_PYTHON`。
+
+## 验证 Home Assistant 安装
+
+用 `make ha-zip` 单独构建手动安装包。HACS 会读取根目录的 [hacs.json](../hacs.json)，从 `custom_components/automaa/` 提取文件。新增组件文件后请更新 `tools/release.py` 的 `HA_FILES`，再运行 `make check` 和[可选的 HACS 离线测试](verification.md#hacs-自定义仓库)。不要将嵌套目录的手动安装包配置为 HACS 的 `zip_release`。
+
+[组件图标源文件](assets/automaa.svg)使用方形画布。修改时按照 [HA 品牌图说明](https://contributors.home-assistant.io/core/integrations/brands/)导出 256 和 512 像素的 PNG 到 `custom_components/automaa/brand/`。自定义仓库安装与[默认商店审核](https://www.hacs.xyz/docs/publish/action/)是两条流程。
 
 ## 构建和只读预览
 

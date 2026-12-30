@@ -11,9 +11,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant import bootstrap, config_entries, core, loader
+from homeassistant.components.brands import BrandsIntegrationView
+from homeassistant.components.http import KEY_AUTHENTICATED
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import translation
 
@@ -103,6 +105,25 @@ class CoreTest(unittest.IsolatedAsyncioTestCase):
             blocking=True,
             return_response=True,
         )
+
+    async def test_ha_serves_local_brand_for_both_themes_and_pixel_densities(self):
+        integration = (await loader.async_get_custom_components(self.hass))["automaa"]
+        self.assertTrue(integration.has_branding)
+        view = BrandsIntegrationView(self.hass)
+        request = MagicMock(query={})
+        request.__getitem__.side_effect = {KEY_AUTHENTICATED: True}.__getitem__
+        brand = self.dir / "custom_components/automaa/brand"
+        with patch.dict(self.hass.data, {"brands": []}):
+            for scale in ("", "@2x"):
+                for kind in ("icon", "logo", "dark_icon", "dark_logo"):
+                    image = f"{kind}{scale}.png"
+                    # HA 2026.12 resolves missing wide logos to icon.png even at 2x.
+                    icon = f"icon{scale}.png" if kind.endswith("icon") else "icon.png"
+                    with self.subTest(image=image):
+                        response = await view.get(request, "automaa", image)
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(response.content_type, "image/png")
+                        self.assertEqual(response.body, (brand / icon).read_bytes())
 
     async def test_report_demo_and_file_only_on_admin_request(self):
         from homeassistant.exceptions import ServiceValidationError, Unauthorized
