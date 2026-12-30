@@ -1,7 +1,7 @@
 PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 ASTRBOT_PYTHON ?= .lab/venv/bin/python
-LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa automaa_watch
+LINT_PATHS := custom_components examples tests lab tools astrbot_plugin_automaa automaa_watch codex_plugin
 
 .PHONY: check test core test-card demo lint dist preview preview-stop test-https astrbot test-astrbot watch watch-demo test-webhook notify-demo
 
@@ -11,6 +11,29 @@ core:
 # A clean checkout only needs Python and Node. Keep HA and AstrBot tests opt-in.
 check: PYTHON = python3
 check: core test-card test-reminders test-command-card release
+
+.PHONY: codex codex-files test-codex-host codex-preview
+codex:
+	python3 -I -S -B tools/build_codex.py
+
+codex-files:
+	python3 -I -S -B tools/build_codex.py --source files
+
+codex-preview:
+	python3 -I -S -B lab/codex_preview.py
+
+test-codex-host:
+	python3 -I -S -B tests/codex_host.py
+
+.PHONY: codex-notices-demo test-codex-turns test-codex-notices
+codex-notices-demo:
+	python3 -I -S -B lab/codex_notices.py
+
+test-codex-turns:
+	python3 -I -S -B tests/codex_turns.py
+
+test-codex-notices: astrbot watch
+	$(ASTRBOT_PYTHON) -I -B tests/codex_delivery.py "$(PYTHON)"
 
 .PHONY: release prerelease download
 release:

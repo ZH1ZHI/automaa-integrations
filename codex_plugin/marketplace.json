@@ -1,0 +1,20 @@
+{
+  "name": "automaa-integrations",
+  "interface": {
+    "displayName": "AutoMAA Integrations"
+  },
+  "plugins": [
+    {
+      "name": "automaa",
+      "source": {
+        "source": "local",
+        "path": "./plugins/automaa"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
