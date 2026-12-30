@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -104,7 +105,8 @@ async def check_thread(server, workspace, mode):
     print(f"{mode}: skill discovered, 5 tools, 6 calls, no model turn")
 
 
-async def check_mode(binary, root, env, mode):
+@contextmanager
+def installed(binary, root, env, mode):
     def plugin(*args):
         result = subprocess.run(
             [binary, "plugin", *args, "--json"],
@@ -116,17 +118,27 @@ async def check_mode(binary, root, env, mode):
         )
         return json.loads(result.stdout)
 
-    home = Path(env["HOME"])
-    workspace = root / "workspace"
     with ZipFile(build(root / f"{mode}.zip", source=mode)) as package:
         package.extractall(root / mode)
     market = root / mode / "automaa-codex"
     plugin("marketplace", "add", str(market))
-    installed = plugin("add", ID)
-    target = Path(installed["installedPath"])
+    registration = plugin("add", ID)
+    target = Path(registration["installedPath"])
     assert target.resolve().is_relative_to(root.resolve())
     try:
         assert (target / "server" / "demo.json").exists() == (mode == "demo")
+        yield
+    finally:
+        plugin("remove", ID)
+        plugin("marketplace", "remove", MARKET)
+    assert not (target / "plugin.json").exists()
+    assert not (Path(env["CODEX_HOME"]) / "auth.json").exists()
+
+
+async def check_mode(binary, root, env, mode):
+    home = Path(env["HOME"])
+    workspace = root / "workspace"
+    with installed(binary, root, env, mode):
         if mode == "files":
             data = home / ".automaa-codex"
             data.mkdir()
@@ -164,11 +176,6 @@ async def check_mode(binary, root, env, mode):
             except asyncio.TimeoutError:
                 proc.kill()
                 await proc.wait()
-    finally:
-        plugin("remove", ID)
-        plugin("marketplace", "remove", MARKET)
-    assert not (target / "plugin.json").exists()
-    assert not (Path(env["CODEX_HOME"]) / "auth.json").exists()
 
 
 async def main():

@@ -191,13 +191,15 @@ async def exercise(root, settings, process):
     print(f"Core session: {friend_inputs} simulated inputs, longest reply wait {longest_wait:.2f}s")
 
 
-def run_core(exercise, **options):
+def run_core(exercise, *, setup=None, **options):
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     os.umask(0o077)
     with TemporaryDirectory(prefix="automaa-menu-") as directory:
         root = Path(directory).resolve() / "AutoMAA-Local-Lab"
         settings = prepare(root, **options)
+        if setup is not None:
+            setup(root)
         env = {
             "HOME": str(root / "home"),
             "LANG": "en_US.UTF-8",

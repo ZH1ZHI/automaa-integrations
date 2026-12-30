@@ -1,6 +1,6 @@
 # 在 Codex 里查 MAA
 
-[返回首页](../README.md) · [MAA 报告](report.md) · [MAA 采集](ecosystem.md)
+[返回首页](../README.md) · [MAA 报告](report.md) · [MAA 采集](ecosystem.md) · [独立的回合提醒实验](codex-notices.md)
 
 这是一个面向本地 Codex 的社区插件。Skill `maa-status` 负责拆解问题，随包的 Python MCP 服务通过标准输入输出给出结构化结果。查询进程只读文件，不监听端口、不执行命令、不需要额外的 Python 包。工具没有配对、启动、停止、改计划或发消息的接口。
 
@@ -68,5 +68,7 @@ make test-codex-host
 ```
 
 宿主测试分别安装两种包，使用临时 HOME、CODEX_HOME 和模拟文件，调用 Codex App Server 读取 Skill、发现 5 个 MCP 工具，并对每个包发起 6 次工具调用。使用临时只读线程，不提交模型对话，不需要登录，结束时卸载测试插件并清理测试市场。该测试覆盖工具链，未验证模型措辞、桌面点击安装或用户实际快照。
+
+可选运行 `make test-codex-turns`。测试会在临时 Codex 环境中安装演示包，以 127.0.0.1 上的模拟模型发起一轮连续查询，再生成失败和中断各一轮。第一轮按脚本依次调用 `maa_status` 和 `maa_report`，校验两份结果都回到同一轮对话。该步骤不连接外部模型，也不会启动 HA 或 AstrBot。需要验证通知路径时再看[回合提醒实验](codex-notices.md)。
 
 参考 [OpenAI 插件结构与本地市场](https://developers.openai.com/plugins/build/plugins)、[本地 stdio 服务](https://developers.openai.com/plugins/deploy/desktop-only) 和 [MCP 生命周期](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)。

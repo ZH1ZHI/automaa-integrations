@@ -22,6 +22,16 @@ codex-files:
 test-codex-host:
 	python3 -I -S -B tests/codex_host.py
 
+.PHONY: codex-notices-demo test-codex-turns test-codex-notices
+codex-notices-demo:
+	python3 -I -S -B lab/codex_notices.py
+
+test-codex-turns:
+	python3 -I -S -B tests/codex_turns.py
+
+test-codex-notices: astrbot watch
+	$(ASTRBOT_PYTHON) -I -B tests/codex_delivery.py "$(PYTHON)"
+
 .PHONY: release prerelease download
 release:
 	python3 -I -S -B tools/release.py build
