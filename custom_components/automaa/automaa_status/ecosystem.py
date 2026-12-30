@@ -233,12 +233,12 @@ def from_mxu(payload: dict, now: datetime) -> Observation:
         raise InvalidStatus("Invalid MXU state") from None
 
 
-# maa-cli 0.7.x uses these exact callback messages. Unexpected lines are ignored.
+# The task names are explicit through maa-cli 0.7.9. Ignore unrelated log messages.
 _LOG = re.compile(
     r"(?:\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (?:INFO |WARN |ERROR)\] )?"
     r"(?:AllTasksCompleted|(?:StartUp|CloseDown|Fight|Recruit|Infrast|Mall|Award|Roguelike|"
     r"Copilot|SSSCopilot|ParadoxCopilot|Depot|OperBox|Reclamation|Custom|SingleStep|"
-    r"VideoRecognition|SwitchTheme|OperProgress) (Start|Completed|Error|Stopped))"
+    r"VideoRecognition|SwitchTheme|OperProgress|StrongholdProtocol) (Start|Completed|Error|Stopped))"
 )
 
 

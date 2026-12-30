@@ -183,15 +183,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(list(folder.iterdir()), [folder / release.HA])
         self.assertEqual((folder / release.HA).read_bytes(), self.files[release.HA].read_bytes())
 
-    def test_both_installed_integrations_share_the_pure_status_layer(self):
-        with ZipFile(self.files[release.BOT]) as bot, ZipFile(self.files[release.HA]) as ha:
-            for filename in ("__init__.py", "insights.py", "remote.py", "ecosystem.py", "mxu.py"):
-                path = "automaa_status/" + filename
-                self.assertEqual(
-                    bot.read("astrbot_plugin_automaa/" + path),
-                    ha.read("custom_components/automaa/" + path),
-                    path,
-                )
+    def test_installed_clients_use_the_same_status_parsers(self):
+        with (
+            ZipFile(self.files[release.BOT]) as bot,
+            ZipFile(self.files[release.HA]) as ha,
+            ZipFile(self.files[release.WATCH]) as watch,
+        ):
+            for path in release.build_astrbot.SHARED_FILES:
+                source = ha.read("custom_components/automaa/" + path)
+                self.assertEqual(bot.read("astrbot_plugin_automaa/" + path), source, path)
+                # Watch needs neither the interactive insights nor the report demo data.
+                if path.startswith("automaa_status/") and not path.endswith("/insights.py"):
+                    self.assertEqual(watch.read(path), source, path)
 
     def test_local_installer_links_work_outside_a_git_checkout(self):
         with ZipFile(self.files[release.BOT]) as bot:

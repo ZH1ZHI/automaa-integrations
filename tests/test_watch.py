@@ -92,6 +92,36 @@ class WatchTests(unittest.TestCase):
             code=2,
         )
 
+    def test_cli_mixed_task_failure_alert_and_recovery(self):
+        directory = self.home / "sources"
+        path = directory / "maa-cli.json"
+        collect = ("collect", "maa-cli", "--directory", directory)
+        watch = ("watch", "--observation", path, "--once", "--state-dir", self.home / "state")
+        self.invoke(*collect, stdin="Fight Start\n")
+        self.assertFalse(self.invoke(*watch).stdout)
+        self.invoke(
+            *collect,
+            stdin=(
+                "Fight Start\nFight Completed\nnever-echo\nStrongholdProtocol Start\n"
+                "StrongholdProtocol Error\nAllTasksCompleted\n"
+            ),
+        )
+        value = json.loads(path.read_bytes())
+        self.assertEqual((value["outcome"], value["completed"], value["failed"]), ("failed", 1, 1))
+        failed = self.invoke(*watch).stdout
+        self.assertEqual(json.loads(failed)["type"], "integration.failed")
+        self.assertEqual(json.loads(failed)["data"], {"source": "maa-cli"})
+        for marker in ("StrongholdProtocol", "never-echo"):
+            self.assertNotIn(marker, path.read_text() + failed)
+        self.assertFalse(self.invoke(*watch).stdout)
+        self.invoke(*collect, stdin="StrongholdProtocol Start\n")
+        self.assertFalse(self.invoke(*watch).stdout)
+        self.invoke(
+            *collect,
+            stdin="StrongholdProtocol Start\nStrongholdProtocol Completed\nAllTasksCompleted\n",
+        )
+        self.assertEqual(json.loads(self.invoke(*watch).stdout)["type"], "integration.recovered")
+
     def test_cli_collector_ignores_non_events_and_untrusted_input(self):
         d = self.home / "sources"
         collect = ("collect", "maa-cli", "--directory", d)

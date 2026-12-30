@@ -37,6 +37,16 @@ python3 -m json.tool "$work/sources/maa-core.json"
 
 真实接入时，向标准输入持续写入一个实例的事件。MaaCore 每行只需要 `{"msg":10001}` 一类 JSON，不要附加回调详情、用户数据或截图。支持 `10001` 开始、`10002` 完成、`10000` 出错、`10004` 停止和 `3` 结束。可以在使用共享库的进程中直接创建 `TaskObserver("maa-core")` 并调用 `callback(msg, utc_datetime)`。日志或回调到达的间隔超过有效期后，当前状态就无法确认。
 
+## 接入 maa-cli 日志
+
+[maa-cli 0.7.9](https://github.com/MaaAssistantArknights/maa-cli/releases/tag/v0.7.9) 新增卫戍协议（`StrongholdProtocol`）。如果普通作战已完成、卫戍协议失败，采集结果应为完成 1 项、失败 1 项，整轮 `failed`。更新采集端的 Watch 即可识别这个任务名，既有状态文件格式不变。
+
+在启动 maa-cli 的环境中将 `MAA_LOG` 设为 `info`，或在默认日志级别下加一次 `-v`。默认的 `warn` 看不到任务开始、完成和整轮结束。日志通常写入标准错误流，使用 `--log-file=路径` 后改写到文件。[日志选项与格式](https://github.com/MaaAssistantArknights/maa-cli/blob/v0.7.9/crates/maa-cli/src/log.rs#L8-L85)
+
+- 把一个实例的实时日志接到 `collect maa-cli` 的标准输入。若同时接入多台设备，请为每台设备使用单独目录和进程。
+- 日志文件的时间按采集端本地时区解析。建议在运行 maa-cli 的设备上采集，只把生成的 `maa-cli.json` 交给其他平台。不要上传原始日志。
+- 如果只有错误提示、没有成功进度，先核对日志级别和实际输出流。若快照过期，请确认输入仍有新事件。采集器不会定期重写旧状态。
+
 ## Windows MAA
 
 在 Windows MAA 所在电脑上运行接收端。使用仅当前用户可写的目录和私有环境变量。对外仅使用固定的事件类型，原始凭据、通知标题、正文、命令 ID 和 `payload` 不写入文件。
@@ -86,7 +96,7 @@ python3 -I -S -B dist/automaa-watch.pyz collect mxu --port 12701 --directory ./s
 ## 实现依据与适用范围
 
 - [MXU 2.13.1 的 Web 路由](https://github.com/MaaXYZ/MXU/blob/v2.13.1/src-tauri/src/web_server.rs)、[实例状态](https://github.com/MaaXYZ/MXU/blob/v2.13.1/src-tauri/src/commands/types.rs#L602-L640)、[事件封装](https://github.com/MaaXYZ/MXU/blob/v2.13.1/src-tauri/src/ws_broadcast.rs)和 [MaaEnd 的打包流程](https://github.com/MaaEnd/MaaEnd/blob/v3.7.0/.github/workflows/install.yml)。具体可用性取决于所用前端和版本。
-- [maa-cli 0.7.8 的回调日志](https://github.com/MaaAssistantArknights/maa-cli/blob/v0.7.8/crates/maa-cli/src/run/callback/mod.rs#L154-L181)与 [MaaCore 回调协议](https://docs.maa.plus/zh-cn/protocol/callback-schema.html)。
+- [maa-cli 0.7.9 的任务类型](https://github.com/MaaAssistantArknights/maa-cli/blob/v0.7.9/crates/maa-types/src/task_type.rs#L5-L25)、[回调日志](https://github.com/MaaAssistantArknights/maa-cli/blob/v0.7.9/crates/maa-cli/src/run/callback/mod.rs#L154-L181)与 [MaaCore 回调协议](https://docs.maa.plus/zh-cn/protocol/callback-schema.html)。
 - [Windows MAA 远控协议](https://docs.maa.plus/zh-cn/protocol/remote-control-schema.html)和 [6.23.5 自定义 Webhook](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.5/src/MaaWpfGui/Services/ExternalNotification/CustomWebhookNotificationProvider.cs)。
 
 本轮 MXU 与 Windows 测试使用本机协议模拟器。没有实机游戏运行、真实账号、跨设备或 Windows 系统测试。详见[验证记录](verification.md)。

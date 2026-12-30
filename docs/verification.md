@@ -58,6 +58,20 @@
 - 先完成上述构建，再运行 `.venv/bin/python -I -B tests/schedule_delivery.py --wall`，HA 以真实一分钟间隔轮询，约半小时。每次 HA 读取后给打包的 Watch 和插件传入同一时点的模拟数据。命令不创建实际订阅，不运行常驻服务。
 - 单独运行 `python3 -I -S -B -m unittest discover -s tests -p test_schedule_alignment.py`，不需要 HA 环境。这组测试还核对重启、方案序号变化、旧队列读取、状态损坏和回退兼容性。见[连续计划说明](webhook.md#连续计划如何判断)。
 
+## maa-cli 任务和 MaaCore 回调
+
+[任务链对照](../tests/test_ecosystem.py)覆盖 [maa-cli 0.7.9](ecosystem.md#接入-maa-cli-日志) 的 20 个任务名称。逐项对照普通文本和带本地时间前缀的日志，各自回放完成、失败与手动停止三种结果，共 120 组。每组将开始、结果和整轮结束与对应的 [MaaCore 消息](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.5/src/MaaCore/Common/AsstMsg.h#L13-L25)比较。相似的未知名称仍然忽略。
+
+用 `make check` 验证这些场景。[Watch 测试](../tests/test_watch.py)把普通作战成功、卫戍协议失败的模拟日志送进实际打包的采集程序，检查失败只提醒一次，开始下一轮不会提前清除失败，直到观察到新的完成结果。状态文件和事件不携带任务名。采集示例使用模拟输入，没有运行游戏或调用实际任务。
+
+更新 maa-cli 时，可先用[本地任务名检查](../tests/maa_cli_compat.py)读取 [`task_type.rs`](https://github.com/MaaAssistantArknights/maa-cli/blob/v0.7.9/crates/maa-types/src/task_type.rs)。将下面的路径和标签替换为本地已有版本。脚本只读文本，不执行 Rust 代码，也可以直接传入文件路径。
+
+```sh
+git -C ../maa-cli show v0.7.9:crates/maa-types/src/task_type.rs | python3 -I -S -B tests/maa_cli_compat.py -
+```
+
+本次 v0.7.8 识别 19 个名称，v0.7.9 识别 20 个。任务新增、映射缺失或源码结构变化时，先检查真实日志里的拼写，再更新允许列表和回归用例。该脚本只检查任务名，日志格式和回调编号仍需单独核对。`make test-stack` 会用模拟的卫戍协议失败和完成日志生成共享状态，对照 HA、AstrBot 及 Watch 三端。
+
 ## 对照本地 AutoMAA 版本
 
 日常回归用 `make core` 即可。升级上游时，在 macOS 14+、Swift 6.2+ 和 Python 3.10+ 的开发机上，可选用本地可信的 AutoMAA Git 仓库再测一次。以下命令从集成仓库根目录执行，最后两个参数是仓库路径和本机已有的 Git 引用或提交号。

@@ -125,6 +125,6 @@ for plan in snapshot.plans.values():
 
 [beta.8 模拟快照](../tests/fixtures/automaa-v1-beta8.json)由上游的 `RemoteStatus` 生成。用[离线测试](verification.md#计划提醒如何跨轮次核对)即可核对现有 v1 数据，无需编译或运行 AutoMAA。
 
-维护者也可以[用本地 AutoMAA 提交生成新快照](verification.md#对照本地-automaa-版本)，检查 HA 和 Watch 的定时判断，以及 [HA 与 AstrBot 的报告兼容性](verification.md#报告接口)。测试仅使用临时配置和模拟历史，所有检查都在集成仓库内维护。
+升级 maa-cli 时可[从源码核对任务名称](verification.md#maa-cli-任务和-maacore-回调)。维护者也可以[用本地 AutoMAA 提交生成新快照](verification.md#对照本地-automaa-版本)，检查 HA 和 Watch 的定时判断，以及 [HA 与 AstrBot 的报告兼容性](verification.md#报告接口)。测试仅使用临时配置和模拟历史，所有检查都在集成仓库内维护。
 
 使用 [AutoMAA v1 接口文档](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/docs/development/remote-status.md) 和[维护者对计数语义的说明](https://github.com/Rememorio/AutoMAA/pull/12#issuecomment-8061186404)。实体共用 [Home Assistant 的 DataUpdateCoordinator](https://contributors.home-assistant.io/core/integrations/fetching-data/)。配对和授权逻辑见 [上游 RemoteServer.swift](https://github.com/Rememorio/AutoMAA/blob/253c518f249425174bd863345cc5224a65db1854/Sources/AutoMAAKit/RemoteServer.swift)。

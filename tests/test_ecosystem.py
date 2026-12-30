@@ -131,6 +131,84 @@ class Projection(unittest.TestCase):
 
 
 class Tasks(unittest.TestCase):
+    def test_upstream_cli_check_rejects_unknown_tasks_and_incomplete_mappings(self):
+        from maa_cli_compat import verify
+
+        sample = (
+            "pub enum TaskType { Fight, StrongholdProtocol, }\n"
+            "impl_enum_utils!(TaskType, 2, Self::Fight);\n"
+            'Self::Fight => "Fight",\nSelf::StrongholdProtocol => "StrongholdProtocol",'
+        )
+        self.assertEqual(verify(sample), 2)
+        with self.assertRaisesRegex(ValueError, "FutureTask"):
+            verify(sample.replace("StrongholdProtocol", "FutureTask"))
+        for broken in (
+            "",
+            sample.split("Self::StrongholdProtocol =>")[0],
+            sample.replace("2,", "3,"),
+            sample.replace("Self::StrongholdProtocol", "Self::Fight"),
+        ):
+            with self.subTest(source=broken), self.assertRaises(ValueError):
+                verify(broken)
+
+    def test_cli_079_error_cannot_be_hidden_by_an_earlier_success(self):
+        observer = TaskObserver("maa-cli")
+        for text in (
+            "Fight Start",
+            "Fight Completed",
+            "StrongholdProtocol Start",
+            "StrongholdProtocol Error",
+        ):
+            observer.log(text, NOW)
+        result = observer.log("AllTasksCompleted", NOW)
+        self.assertEqual((result.state, result.outcome), ("idle", "failed"))
+        self.assertEqual((result.completed, result.failed), (1, 1))
+        self.assertNotIn(b"StrongholdProtocol", result.encode())
+        fresh = observer.log("StrongholdProtocol Start", NOW)
+        self.assertEqual((fresh.state, fresh.completed, fresh.failed), ("running", 0, 0))
+
+    def test_cli_079_task_chains_match_maacore_callbacks(self):
+        # Public TaskType names through maa-cli 0.7.9. No task name enters an observation.
+        names = (
+            "StartUp CloseDown Fight Recruit Infrast Mall Award Roguelike Copilot SSSCopilot "
+            "ParadoxCopilot Depot OperBox Reclamation Custom SingleStep VideoRecognition "
+            "SwitchTheme OperProgress StrongholdProtocol"
+        ).split()
+        stamp = NOW.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        for name in names:
+            for level, action, msg in (
+                ("INFO ", "Completed", 10002),
+                ("ERROR", "Error", 10000),
+                ("WARN ", "Stopped", 10004),
+            ):
+                for prefixed in (False, True):
+                    cli = TaskObserver("maa-cli")
+                    core = TaskObserver("maa-core")
+                    with self.subTest(name=name, action=action, prefixed=prefixed):
+                        for label, line, code in (
+                            ("INFO ", f"{name} Start", 10001),
+                            (level, f"{name} {action}", msg),
+                            ("INFO ", "AllTasksCompleted", 3),
+                        ):
+                            raw = f"[{stamp} {label}] {line}\r\n" if prefixed else line
+                            value = cli.log(raw, NOW)
+                            self.assertIsNotNone(value)
+                            observed = json.loads(value.encode())
+                            expected = json.loads(core.callback(code, NOW).encode())
+                            self.assertEqual(observed, dict(expected, kind="maa-cli"))
+
+    def test_cli_similar_and_unrelated_names_remain_ignored(self):
+        cli = TaskObserver("maa-cli")
+        for line in (
+            "StrongholdProtocolX Start",
+            "Private-StrongholdProtocol Error",
+            "StrongholdProtocol Completed extra",
+            "strongholdprotocol Stopped",
+            "Network Error",
+            "StrongholdProtocol Unstarted",
+        ):
+            self.assertIsNone(cli.log(line, NOW))
+
     def test_regressing_log_cannot_poison_next_observation(self):
         stream = TaskObserver("maa-cli")
         self.assertEqual(stream.log("Fight Start", NOW).state, "running")

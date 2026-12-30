@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
@@ -31,6 +32,24 @@ def ha_worker():
             invalid = scene in ("客户端断线", "快照损坏")
             write_scene(self.dir, "运行中" if invalid else scene)
             sources = self.path.parent / "sources"
+            if scene in ("作战失败", "已完成"):
+                # Derive the shared observation from the packaged parser, not a final-state stub.
+                from custom_components.automaa.automaa_status.ecosystem import TaskObserver
+
+                observer = TaskObserver("maa-cli")
+                action = "Error" if scene == "作战失败" else "Completed"
+                now = datetime.now(timezone.utc)
+                for line in (
+                    "Fight Start",
+                    "Fight Completed",
+                    "StrongholdProtocol Start",
+                    f"StrongholdProtocol {action}",
+                    "AllTasksCompleted",
+                ):
+                    value = observer.log(line, now)
+                    self.assertIsNotNone(value, line)
+                self.assertEqual(value.completed, 1 if scene == "作战失败" else 2)
+                (sources / "maa-cli.json").write_bytes(value.encode())
             if invalid:
                 path = self.path if scene == "快照损坏" else sources / "maa-cli.json"
                 path.write_text('{"private":"fixture-only-value"}', encoding="utf-8")
@@ -189,6 +208,7 @@ async def exercise(root, settings, core):
     async def take(ws, expected):
         echo, who, text = await read(ws)
         assert who == lab.FRIEND and "fixture-only-value" not in text
+        assert "StrongholdProtocol" not in text
         assert expected in text, (expected, text)
         await receipt(ws, echo)
         return text
