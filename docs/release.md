@@ -55,7 +55,20 @@ make release
 python3 -I -S -B tools/release.py build
 ```
 
-当前源码会在 `dist/release/v0.10.0/` 生成三个安装包和 `SHA256SUMS`。核对时请使用同一目录的校验清单。只需要 HA 时可用 `make ha-zip` 或 `python3 -I -S -B tools/release.py build-ha`，得到 `dist/automaa-homeassistant.zip`。它和同一份源码执行 `make release` 的本地 HA 包使用同一份清单和打包逻辑。开发用的 `make dist` 还会运行测试、生成网页预览和 Python wheel。
+当前源码会在 `dist/release/v0.10.0/` 生成三个安装包和 `SHA256SUMS`。只需要一个组件时，可以单独构建到 `dist/`。开发用的 `make dist` 还会运行测试、生成网页预览和 Python wheel。
+
+| 组件 | 单独构建 | 不使用 make |
+| --- | --- | --- |
+| AstrBot | `make astrbot` | `python3 -I -S -B tools/build_astrbot.py` |
+| Home Assistant | `make ha-zip` | `python3 -I -S -B tools/release.py build-ha` |
+| Watch | `make watch` | `python3 -I -S -B tools/build_watch.py` |
+
+三个单独构建的文件与相同源码及环境下 `make release` 生成的本地安装包逐字节一致。单独构建时，文件在写入并通过完整性检查后才会替换同名旧包。若同时运行过两种构建，可在仓库根目录分别检查两组文件。
+
+```sh
+(cd dist/release/v0.10.0 && shasum -a 256 -c SHA256SUMS)
+(cd dist && shasum -a 256 -c release/v0.10.0/SHA256SUMS)
+```
 
 本地构建时，插件内跨目录的说明链接指向 `main`，HA 的文档入口指向仓库首页的安装小节。预发布时，这两处都指向发布所用的提交。即便版本号相同，链接不同也会改变校验值。
 

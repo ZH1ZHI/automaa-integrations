@@ -16,12 +16,13 @@ from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import build_astrbot  # noqa: E402
 import build_watch  # noqa: E402
+from install_archive import pack  # noqa: E402
 
 REPO = build_astrbot.REPO
 BOT = "astrbot_plugin_automaa.zip"
@@ -68,36 +69,21 @@ def tag() -> str:
     return plugin_tag((build_astrbot.PLUGIN / "metadata.yaml").read_text(encoding="utf-8"))
 
 
-def pack(path: Path, entries: dict[str, bytes]):
-    # Stable ordering, member timestamps and permissions across clean checkouts.
-    with ZipFile(path, "w") as z:
-        for name, data in sorted(entries.items()):
-            info = ZipInfo(name)
-            info.create_system = 3
-            info.external_attr = 0o100644 << 16
-            z.writestr(info, data, compress_type=ZIP_DEFLATED)
-    with ZipFile(path) as z:
-        if z.testzip() is not None or set(z.namelist()) != entries.keys():
-            raise ReleaseError("压缩包验证失败。")
-
-
 def build_ha(directory: Path, *, repo: str = REPO, source_commit: str | None = None) -> Path:
     """Use one allowlist for the developer ZIP and the published HA installer."""
-    directory.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=directory) as tmp:
-        work = Path(tmp)
-        files = {n: (build_astrbot.COMPONENT / n).read_bytes() for n in HA_FILES}
-        if source_commit or repo != REPO:
-            manifest = json.loads(files["manifest.json"])
-            root = f"https://github.com/{repo}"
-            guide = f"{root}/blob/{source_commit}/README.md" if source_commit else root
-            manifest["documentation"] = guide + "#" + urlsplit(manifest["documentation"]).fragment
-            manifest["issue_tracker"] = root + "/issues"
-            files["manifest.json"] = (
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-            ).encode()
-        pack(work / HA, {"custom_components/automaa/" + n: data for n, data in files.items()})
-        return (work / HA).replace(directory / HA)
+    files = {n: (build_astrbot.COMPONENT / n).read_bytes() for n in HA_FILES}
+    if source_commit or repo != REPO:
+        manifest = json.loads(files["manifest.json"])
+        root = f"https://github.com/{repo}"
+        guide = f"{root}/blob/{source_commit}/README.md" if source_commit else root
+        manifest["documentation"] = guide + "#" + urlsplit(manifest["documentation"]).fragment
+        manifest["issue_tracker"] = root + "/issues"
+        files["manifest.json"] = (
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+        ).encode()
+    return pack(
+        directory / HA, {"custom_components/automaa/" + n: data for n, data in files.items()}
+    )
 
 
 def build(
@@ -106,12 +92,8 @@ def build(
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory) as tmp:
         work = Path(tmp)
-        bot = build_astrbot.build(work / "plugin.zip", repo=repo, ref=source_commit or "main")
-        watch = build_watch.build(work / "watch.zip")
-        for name, source in ((BOT, bot), (WATCH, watch)):
-            with ZipFile(source) as z:
-                entries = {n: z.read(n) for n in z.namelist()}
-            pack(work / name, entries)
+        build_astrbot.build(work / BOT, repo=repo, ref=source_commit or "main")
+        build_watch.build(work / WATCH)
         build_ha(work, repo=repo, source_commit=source_commit)
         (work / SUMS).write_bytes(
             "".join(

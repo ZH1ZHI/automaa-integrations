@@ -168,6 +168,46 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(data[12:16], b"IHDR")
                 self.assertEqual(data[16:24], size.to_bytes(4, "big") * 2)
 
+    def test_development_builds_match_the_local_release_byte_for_byte(self):
+        for name, build in (
+            (release.BOT, release.build_astrbot.build),
+            (release.WATCH, release.build_watch.build),
+        ):
+            with self.subTest(asset=name):
+                output = self.folder / "standalone" / name
+                self.assertEqual(build(output), output)
+                self.assertEqual(digest(output.read_bytes()), digest(self.files[name].read_bytes()))
+        for name in (release.BOT, release.HA, release.WATCH):
+            with self.subTest(asset=name), ZipFile(self.files[name]) as archive:
+                self.assertEqual(archive.namelist(), sorted(archive.namelist()))
+                for member in archive.infolist():
+                    self.assertEqual(member.date_time, (1980, 1, 1, 0, 0, 0))
+                    self.assertEqual(member.create_system, 3)
+                    self.assertEqual(member.external_attr >> 16, 0o100644)
+
+    def test_failed_standalone_build_keeps_the_previous_install_package(self):
+        for name, build in (
+            (release.BOT, release.build_astrbot.build),
+            (release.HA, lambda path: release.build_ha(path.parent)),
+            (release.WATCH, release.build_watch.build),
+        ):
+            with self.subTest(asset=name):
+                output = self.folder / name
+                before = digest(output.read_bytes())
+                with (
+                    patch.object(ZipFile, "writestr", side_effect=OSError("full")),
+                    self.assertRaisesRegex(OSError, "full"),
+                ):
+                    build(output)
+                self.assertEqual(digest(output.read_bytes()), before)
+                with (
+                    patch.object(ZipFile, "testzip", return_value="invalid member"),
+                    self.assertRaises(OSError),
+                ):
+                    build(output)
+                self.assertEqual(digest(output.read_bytes()), before)
+                self.assertEqual(set(self.folder.iterdir()), set(self.files.values()))
+
     def test_ha_only_build_matches_release_and_does_not_publish(self):
         folder = self.folder / "ha-only"
         args = ["release.py", "build-ha", "--output", str(folder)]
